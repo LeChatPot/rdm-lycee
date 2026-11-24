@@ -4,6 +4,8 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 
 ## [Non publié]
 
+## [2.0.0] — 2026-11-24
+
 ### Modifié
 - Interface v2 : organisation de l'écran, démarche et vocabulaire de RDM 7 – Flexion ; charge appliquée dès OK, outil actif affiché, recalcul automatique, Annuler / Rétablir, notice.
 - kmod, γM, catégories G/Q, combinaisons ELU/ELS et « Je calcule d'abord » retirés de l'écran principal.
