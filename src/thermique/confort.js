@@ -2,12 +2,12 @@
    Thermique – confort d'été : paroi soumise à une température extérieure
    qui varie en sinusoïde sur 24 h. Matrices de transfert (méthode de
    NF EN ISO 13786 pour les couches planes homogènes) : déphasage, facteur
-   d'amortissement, capacité thermique côté intérieur. INDICATIF : le
-   texte de la norme n'a pas été relu, et ce n'est pas un calcul de
-   confort du logement (apports solaires, ventilation, occupation).
+   d'amortissement, capacité thermique côté intérieur. Contrôlé sur les
+   exemples des Règles Th-Bat 2020 (29/04/2026), § 6.3.1bis.3. Ce n'est pas
+   un calcul de confort du logement (soleil, ventilation, occupation).
    Sans dépendance ni DOM. Unités SI.
    ===================================================================== */
-export const SOURCE_CONFORT = 'Régime périodique de 24 h, en section courante (méthode de NF EN ISO 13786) : indicatif, ce n\'est pas un calcul de confort du logement. ρ et Cp : Règles Th-bat (ρ au milieu de la plage donnée).';
+export const SOURCE_CONFORT = 'Régime périodique de 24 h, en section courante (NF EN ISO 13786, reprise par les Règles Th-Bat, § 6.3.1bis) ; ce n\'est pas un calcul de confort du logement. Capacité intérieure sans Rsi ni Rse, comme pour la RE2020. ρ et Cp : Règles Th-Bat (ρ au milieu de la plage donnée).';
 export const PERIODE = 86400;
 
 // nombres complexes [réel, imaginaire] et matrices 2 × 2 [[a, b], [c, d]]
@@ -45,6 +45,9 @@ function matriceParoi(p, k) {
   return produit(resistancePure(p.Rse), z);
 }
 
+/** Capacité thermique surfacique intérieure, J/(m²·K) : |Y11 − Y12| / ω. */
+function capacite(z) { return PERIODE / (2 * Math.PI) * module(sur(plus(z[0][0], [-1, 0]), z[0][1])); }
+
 /** p = { couches: [{ e, lambda, rho, cp } ou { R } ou { membrane }], Rsi, Rse } */
 export function calculerConfort(p) {
   if (!p.couches.length) return { ok: false, message: 'Ajoute au moins une couche.' };
@@ -65,6 +68,7 @@ export function calculerConfort(p) {
   return {
     ok: true, U: U, Y12: Y12, f: Y12 / U, dephasage: phase * heures,
     Y11: module(Y11), avance11: angle(Y11) * heures, Y22: module(Y22), avance22: angle(Y22) * heures,
-    kappa: PERIODE / (2 * Math.PI) * module(sur(plus(z[0][0], [-1, 0]), Z12)) // J/(m²·K), côté intérieur
+    kappa: capacite(z), // avec Rsi et Rse (exemples de la norme)
+    chi: capacite(matriceParoi({ couches: p.couches, Rsi: 0, Rse: 0 }, 1)) // sans (RT2012, RE2020 : § 6.3.1bis.1.5.1)
   };
 }

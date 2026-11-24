@@ -12,11 +12,24 @@ export const TYPES_PAROI = {
   plafond: { nom: 'Plafond, toiture (flux vers le haut)', Rsi: 0.10, Rse: 0.04 },
   plancher: { nom: 'Plancher bas (flux vers le bas)', Rsi: 0.17, Rse: 0.04 }
 };
-// VALEURS INDICATIVES : usuelles pour NF EN ISO 6946, relevées dans une
-// source secondaire (Knauf) et cohérentes avec les h des TP (7,7 ; 10 ; 25).
-export const SOURCE_RS = 'Rsi et Rse : valeurs usuelles (NF EN ISO 6946), indicatives. Vérifie-les dans ton dossier ressource.';
+// Règles Th-Bat 2020 (29/04/2026), § 1.3.2 tableau 1 et § 4.3.1.1.3 tableau 62 ;
+// lame fortement ventilée : § 4.3.1.1.1.2.3 (Rsi appliquée des deux côtés).
+export const SOURCE_RS = 'Rsi et Rse : Règles Th-Bat 2020 (29/04/2026), tableau 1.';
 
-export const SOURCE_OSSATURE = 'Couche avec montants : moyenne des limites haute et basse de la résistance (méthode de NF EN ISO 6946), indicatif.';
+// Lame d'air non ventilée, émissivités ≥ 0,8 : Règles Th-Bat 2020, § 4.3.1.1.1.2.2,
+// tableau 57 : [épaisseur mm, flux ascendant, horizontal, descendant] ; interpolation linéaire admise.
+export const SOURCE_LAME = 'Règles Th-Bat 2020 (29/04/2026), tableau 57 (lame d\'air non ventilée)';
+const LAMES = [[0, 0, 0, 0], [5, 0.11, 0.11, 0.11], [7, 0.13, 0.13, 0.13], [10, 0.15, 0.15, 0.15], [15, 0.16, 0.17, 0.17], [25, 0.16, 0.18, 0.19], [50, 0.16, 0.18, 0.21], [100, 0.16, 0.18, 0.22], [300, 0.16, 0.18, 0.23]];
+const SENS = { plafond: 1, plancher: 3 };
+/** R d'une lame d'air non ventilée d'épaisseur e (m) ; null au-delà de 300 mm. */
+export function resistanceLame(e, type) {
+  var mm = e * 1000, j = SENS[type] || 2;
+  if (!(mm > 0) || mm > 300) return null;
+  var i = LAMES.findIndex(function (l) { return mm <= l[0]; }), a = LAMES[i - 1], b = LAMES[i];
+  return a[j] + (b[j] - a[j]) * (mm - a[0]) / (b[0] - a[0]);
+}
+
+export const SOURCE_OSSATURE = 'Couche avec montants : moyenne des limites haute et basse de la résistance (méthode de NF EN ISO 6946), indicatif. Les Règles Th-Bat demandent des ponts thermiques intégrés ou un calcul numérique (§ 4.3.1.2).';
 
 /** Part de la surface occupée par les montants d'une couche (0 si aucun). */
 export function fractionMontant(c) { return c.montant ? c.montant.largeur / c.montant.entraxe : 0; }

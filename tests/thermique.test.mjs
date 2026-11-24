@@ -4,7 +4,7 @@
 // =====================================================================
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculerParoi, ecart, TYPES_PAROI } from '../src/thermique/paroi.js';
+import { calculerParoi, ecart, TYPES_PAROI, resistanceLame } from '../src/thermique/paroi.js';
 import { pressionSaturante, pointDeRosee, calculerHumidite, DELTA0 } from '../src/thermique/humidite.js';
 import { calculerConfort, profondeur, PERIODE } from '../src/thermique/confort.js';
 import { calculerCarbone } from '../src/thermique/carbone.js';
@@ -197,4 +197,35 @@ test('exemples : ils se calculent et se relisent', () => {
   assert.equal(EXEMPLES_THERMIQUE.length, 3);
   EXEMPLES_THERMIQUE.forEach(x => { const e = x.etude(), f = E.lireEtudeThermique(JSON.stringify(e)); [0, 1].slice(0, e.comparer ? 2 : 1).forEach(k => { const r = calculerParoi(E.pourCalcul(f, k)); assert.ok(r.ok && calculerHumidite(E.pourCalcul(f, k), r).ok && calculerConfort(E.pourCalcul(f, k)).ok, x.nom); }); });
   CONDUCTIVITES.forEach(m => assert.ok(m.cp >= 450 && m.cp <= 1700, m.nom));
+});
+
+test('Règles Th-Bat 2020, § 6.3.1bis.3 : exemples 1, 2 et 4 (inertie quotidienne)', () => {
+  // tolérance : la moitié du dernier chiffre publié (colonne « Calcul matriciel NF EN ISO 13786 : 2017 »)
+  const a = (v, w, d, q) => assert.ok(Math.abs(v - w) <= d, q + ' : ' + v + ' au lieu de ' + w);
+  const beton = { nom: 'Béton', e: 0.2, lambda: 1.8, rho: 2400, cp: 1000 }, iso = { nom: 'Isolant', e: 0.1, lambda: 0.04, rho: 30, cp: 1400 };
+  const cas = [
+    [{ Rsi: 0.13, Rse: 0.04, couches: [beton] }, 5.70, 1.83, 0.95, 5.68, 86],
+    [{ Rsi: 0.13, Rse: 0.04, couches: [beton, iso, { nom: 'Crépi', e: 0.005, lambda: 1, rho: 1200, cp: 1500 }] }, 5.94, 0.06, 0.85, 8.11, 82],
+    [{ Rsi: 0, Rse: 0, couches: [{ nom: 'Plâtre', e: 0.0125, lambda: 0.25, rho: 825, cp: 1000 }, { nom: 'Air', e: 0.02, lambda: 0.109, rho: 1.23, cp: 1008 }, iso, beton] }, 0.91, 0.19, 4.36, 5.84, 15]];
+  cas.forEach(([p, y11, y12, dy, df, chi], i) => {
+    const r = calculerConfort(p), n = 'exemple ' + [1, 2, 4][i] + ' ';
+    a(r.Y11, y11, 0.005, n + 'Y11'); a(r.Y12, y12, 0.005, n + 'Y12'); a(r.avance11, dy, 0.005, n + 'Δty'); if (i < 2) a(r.dephasage, df, 0.005, n + 'Δtf');
+    // exemple 4 : 5,84 h par matrices dans le document, [5,82 ; 5,84] par simulation ; un calcul pas à pas
+    // indépendant (trois maillages, 24/11/2026) donne 5,8314 h : la plage officielle est retenue, et cette valeur à 0,1 %
+    else { assert.ok(r.dephasage >= 5.82 && r.dephasage <= 5.84, n + 'Δtf ' + r.dephasage); proche(r.dephasage, 5.8314, n + 'Δtf (pas à pas)'); }
+    a(r.kappa / 1000, chi, 0.5, n + 'χ1');
+  });
+  // la capacité affichée est celle sans résistances superficielles
+  const s = calculerConfort({ Rsi: 0.13, Rse: 0.04, couches: cas[2][0].couches }); a(s.chi / 1000, 15, 0.5, 'χ1 sans Rs');
+});
+
+test('lame d\'air non ventilée : Règles Th-Bat 2020, tableau 57', () => {
+  [[0.005, 'mur', 0.11], [0.015, 'mur', 0.17], [0.025, 'plafond', 0.16], [0.05, 'plancher', 0.21], [0.3, 'plancher', 0.23], [0.02, 'mur', 0.175], [0.006, 'perso', 0.12]].forEach(([e, s, R]) => proche(resistanceLame(e, s), R, e + ' ' + s, 1e-9));
+  assert.equal(resistanceLame(0.31, 'mur'), null); assert.equal(resistanceLame(0, 'mur'), null);
+});
+
+test('Règles Th-Bat 2020 : béton armé (tableau modifié le 29/04/2026), Rsi et Rse (tableau 1)', () => {
+  assert.deepEqual(CONDUCTIVITES.filter(m => /^Béton armé/.test(m.nom)).map(m => m.lambda), [2.3, 2.4, 2.5]);
+  assert.deepEqual(['mur', 'plafond', 'plancher'].map(k => [TYPES_PAROI[k].Rsi, TYPES_PAROI[k].Rse]), [[0.13, 0.04], [0.1, 0.04], [0.17, 0.04]]);
+  CONDUCTIVITES.forEach(m => assert.match(m.par, /^2\.2\.\d/, m.nom));
 });

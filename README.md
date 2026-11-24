@@ -99,7 +99,7 @@ Données matériaux, profilés et charges (citées aussi dans le code, à côté
 - NF EN 1992-1-1 — calcul des structures en béton (C25/30).
 - ISO 10211 (cas 1 et 2) et ISO 13786 (mur de béton), valeurs publiées par QuickField : <https://quickfield.com/advanced/iso_10211_2007_case2.htm> ; géométrie du cas 2 : documentation COMSOL.
 - Y. Debard, *RDM – Éléments finis*, exercices TS L1 et TS L8.
-- Règles Th-bat, fascicule matériaux (20 décembre 2017) — λ, μ, ρ et Cp par défaut.
+- Règles Th-Bat 2020, version du 29 avril 2026 (ministère chargé de la construction) — λ, μ, ρ, Cp, Rsi, Rse, lames d'air, exemples d'inertie, valeurs repères de ψ.
 - NF EN 1990 et NF EN 1991-1-1 — bases de calcul (combinaisons ELU / ELS), poids volumiques et charges d'exploitation.
 
 Les normes NF EN sont publiées par l'AFNOR : <https://www.boutique.afnor.org>.

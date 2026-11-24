@@ -19,7 +19,7 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 - [x] **Ossature et humidité** (indicatif, textes officiels des méthodes à relire).
   Critère : limites haute et basse à la main ; calcul 2D indépendant à 2 % ; débit condensé d'un cas à deux couches à 0,1 %.
 - [x] **Confort d'été et carbone** (indicatif ; carbone : valeurs saisies).
-  Critère : mur de béton 20 cm d'ISO 13786 (valeurs citées par QuickField) au dernier chiffre publié ; calcul pas à pas dans le temps à 1 %.
+  Critère : exemples 1, 2 et 4 des Règles Th-Bat 2020 (§ 6.3.1bis.3) au dernier chiffre publié (sauf le décalage de l'exemple 4 : plage officielle de simulation, 5,831 h confirmé par un calcul indépendant) ; calcul pas à pas dans le temps à 1 %.
 - [x] **B. Pont thermique en 2D** (isothermes, flux, ψ), indicatif.
   Critère : cas 1 et 2 d'ISO 10211 (valeurs publiées par QuickField), TS L1 du manuel à 0,1 %, coin exact, accord avec le 1D, écart de maillage affiché.
   TS L8 : 17,42 W/m², entre les deux bornes rigoureuses (17,18 et 17,46) ; le 17,72 affiché par RDM 7 dans le manuel les dépasse, la référence 17,5 est retrouvée à 0,5 %.

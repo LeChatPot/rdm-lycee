@@ -4,7 +4,7 @@
    l'année, et les textes officiels de la méthode n'ont pas été relus.
    Sans dépendance ni DOM.
    ===================================================================== */
-export const SOURCE_HUMIDITE = 'Diagramme de Glaser en régime permanent, pour ces ambiances seulement : indicatif, ce n\'est pas un bilan sur l\'année. μ : Règles Th-bat (valeur « sec »).';
+export const SOURCE_HUMIDITE = 'Diagramme de Glaser en régime permanent, pour ces ambiances seulement : indicatif, ce n\'est pas un bilan sur l\'année. μ : Règles Th-Bat (valeur « sec »).';
 export const DELTA0 = 2e-10; // perméabilité de l'air à la vapeur, kg/(m·s·Pa) (valeur usuelle)
 
 /** Pression de vapeur saturante (Pa), formule de Magnus-Tetens, eau ou glace. */
@@ -17,7 +17,7 @@ export function pointDeRosee(p) {
   return p >= 610.5 ? 237.3 * l / (17.269 - l) : 265.5 * l / (21.875 - l);
 }
 /** Épaisseur d'air équivalente Sd (m) ; NaN si elle n'est pas connue.
- *  Métal (λ ≥ 15 W/(m·K)) : étanche à la vapeur, μ pris égal à 1 000 000. */
+ *  Métal (λ ≥ 15 W/(m·K)) : étanche à la vapeur (μ infini, Règles Th-Bat § 2.2.8), pris égal à 1 000 000. */
 export const MU_METAL = 1e6;
 export function sdCouche(c) {
   if (c.sd > 0) return c.sd;

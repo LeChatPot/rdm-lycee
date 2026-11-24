@@ -78,6 +78,8 @@ test('plancher dans un mur isolé par l\'intérieur ou par l\'extérieur', () =>
   assert.ok(iti.psi > 0.5 && iti.psi < 1.2, 'ITI ' + iti.psi); assert.ok(ite.psi > 0 && ite.psi < 0.15, 'ITE ' + ite.psi);
   assert.ok(iti.Tmin < ite.Tmin); assert.deepEqual(iti.parois.map(p => p.bord), ['bas', 'haut']); iti.parois.forEach(p => pres(p.l, 1, 1e-9, 'l'));
   [iti, ite].forEach(r => { pres(r.bilan, 0, 1e-7, 'bilan'); assert.ok(r.ecartMaillage < 0.01, 'maillage ' + r.ecartMaillage); });
+  // Règles Th-Bat 2020, § 5.3.1.4, ligne 22 : valeurs par défaut « défavorables » 1,14 et 0,11
+  assert.ok(iti.psi < 1.14 && ite.psi < 0.11);
   // symétrie haut / bas
   pres(temperatureEn(iti, mur(true), 0.25, 0.9), temperatureEn(iti, mur(true), 0.25, 1.3), 1e-8, 'symétrie');
 });

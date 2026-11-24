@@ -13,7 +13,7 @@ import { etudePontVide, ajouterBloc, modifierBloc, supprimerBloc, ordonnerBloc, 
 import { EXEMPLES_PONT, zoneAir } from './exemples.js';
 
 const CLE = 'rdm-lycee-pont', TEINTES = ['#8fa3b8', '#c9b48a', '#d98f7a', '#7fb3a0', '#b59ac9', '#d6c36a'];
-const SOURCE_PONT = 'Conduction 2D en régime permanent, pour 1 m de profondeur. ψ : dimensions intérieures, parois courantes prises aux bords de la coupe. Indicatif : les règles de coupe de NF EN ISO 10211 sont à respecter pour un calcul réglementaire.';
+const SOURCE_PONT = 'Conduction 2D en régime permanent, pour 1 m de profondeur. ψ = Φ/ΔT − Σ U·l, dimensions intérieures (Règles Th-Bat 2020 du 29/04/2026, formule 273). Coupe à plus de 1 m de la liaison (figure 142). Indicatif : les règles complètes sont dans NF EN ISO 10211.';
 const historique = creerHistorique(etudePontVide());
 let et, res, vue = 'coupe', message = null, garde = true, point = null, repere = null;
 
@@ -92,7 +92,7 @@ function boiteNouvelle() {
 function boiteExemples() {
   const b = ouvrirBoite({ id: 'exemples', titre: 'Exemples', sansOK: true, corps: [html('div', { class: 'bibliotheque' }, EXEMPLES_PONT.map((x, i) => html('button', {
     type: 'button', 'data-exemple': i, onclick: () => { b.close(); remplacer(x.etude()); }
-  }, x.nom))), html('p', { class: 'aide' }, 'L\'exemple remplace l\'étude en cours (Ctrl+Z pour revenir).')] });
+  }, x.nom))), html('p', { class: 'aide' }, 'L\'exemple remplace l\'étude en cours (Ctrl+Z pour revenir). Repère : pour un plancher intermédiaire et un mur en béton, les Règles Th-Bat (§ 5.3.1.4) donnent par défaut ψ = 1,14 isolé par l\'intérieur et 0,11 par l\'extérieur, avec des hypothèses défavorables.')] });
 }
 
 /* ---------------- dessin ---------------- */
@@ -210,6 +210,7 @@ function afficherMessage() {
   else if (!et.blocs.length) { texte = 'Ajoute les blocs de la coupe, puis les zones d\'air intérieur et extérieur.'; genre = 'info'; }
   else if (!res.ok) { texte = res.message; genre = 'info'; }
   else if (res.ecartMaillage > 0.01) { texte = phrase() + '\nAttention : le résultat dépend encore du maillage (écart ' + fr(res.ecartMaillage * 100, 1) + ' %).'; genre = 'attention'; }
+  else if (res.psi !== undefined && Math.abs(res.psi) > 1e-6 && res.parois.some(p => p.l < 1 - 1e-9)) { texte = phrase() + '\nAttention : un bord de la coupe est à moins de 1 m de la liaison ; éloigne-le pour que ψ soit juste.'; genre = 'attention'; }
   else { texte = phrase() + (vue === 'isothermes' ? '\nClique sur la coupe pour lire une température.' : ''); genre = 'ok'; }
   m.textContent = texte;
   m.className = genre;

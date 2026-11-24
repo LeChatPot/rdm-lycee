@@ -7,7 +7,7 @@ import { ouvrirBoite, champ, lire } from '../interface/boite.js';
 import { creerHistorique } from '../modele/historique.js';
 import { fr, pourChamp } from '../modele/nombres.js';
 import { CONDUCTIVITES, SOURCE_LAMBDA } from './materiaux.js';
-import { TYPES_PAROI, SOURCE_RS, SOURCE_OSSATURE, calculerParoi, fractionMontant, ecart } from './paroi.js';
+import { TYPES_PAROI, SOURCE_RS, SOURCE_OSSATURE, SOURCE_LAME, resistanceLame, calculerParoi, fractionMontant, ecart } from './paroi.js';
 import { SOURCE_HUMIDITE, calculerHumidite, sdCouche } from './humidite.js';
 import { SOURCE_CONFORT, calculerConfort } from './confort.js';
 import { SOURCE_CARBONE, calculerCarbone } from './carbone.js';
@@ -104,6 +104,16 @@ function boiteCouche(k, c) {
     b.querySelector('[name=sd]').closest('label').hidden = !membrane;
     b.querySelector('.montants:not(.plus)').hidden = membrane || parR;
   };
+  // lame d'air : R proposée d'après l'épaisseur, tant que l'élève ne l'a pas changée
+  let rAuto = false;
+  const lameAuto = () => {
+    if (!parR || !rAuto) return;
+    let r = null;
+    try { r = resistanceLame(lire(b, 'e', 'e') / 1000, et.type); } catch (err) { /* pas encore saisie */ }
+    b.querySelector('[name=R]').value = r === null ? '' : pourChamp(+r.toFixed(3));
+  };
+  b.querySelector('[name=e]').addEventListener('input', lameAuto);
+  b.querySelector('[name=R]').addEventListener('input', () => { rAuto = false; });
   const choisir = bouton => listeM.querySelectorAll('button').forEach(q => q.classList.toggle('choisi', q === bouton));
   listeM.append(html('strong', {}, 'Membrane'), html('button', {
     type: 'button', 'data-materiau': 'membrane', onclick: ev => {
@@ -117,10 +127,11 @@ function boiteCouche(k, c) {
       membrane = false; parR = true; montrer(); choisir(ev.currentTarget);
       b.querySelector('[name=nom]').value = 'Lame d\'air non ventilée';
       b.querySelector('[name=mu]').value = '1';
-      $('#sourceLambda').textContent = 'Couche donnée par sa résistance R : lis R dans ton dossier ressource. Lame fortement ventilée : ne l\'ajoute pas, ni ce qui est derrière ; choisis ce type de mur dans Ambiances.';
+      rAuto = true; lameAuto();
+      $('#sourceLambda').textContent = 'R proposée : ' + SOURCE_LAME + ', selon l\'épaisseur et le sens du flux. Remplace-la si ton dossier ressource en donne une autre. Lame fortement ventilée : ne l\'ajoute pas, ni ce qui est derrière ; choisis ce type de mur dans Ambiances.';
       b.querySelector('[name=e]').focus();
     }
-  }, 'Lame d\'air non ventilée (R donnée)'));
+  }, 'Lame d\'air non ventilée'));
   CONDUCTIVITES.forEach(m => {
     if (m.groupe !== groupe) { groupe = m.groupe; listeM.append(html('strong', {}, groupe)); }
     listeM.append(html('button', {
@@ -352,7 +363,7 @@ function afficherMessage() {
     const l = conf.slice(0, nombreParois()), faux = l.findIndex(q => !q.ok);
     genre = faux >= 0 ? 'info' : 'ok';
     texte = faux >= 0 ? (et.comparer ? 'Paroi ' + 'AB'[faux] + ' : ' : '') + l[faux].message + ' Clique sur la couche pour la modifier.'
-      : l.map((q, k) => (et.comparer ? 'Paroi ' + 'AB'[k] + ' : ' : '') + 'la chaleur arrive ' + fr(q.dephasage, 1) + ' h plus tard, amplitude ' + (q.f < 1 ? 'divisée par ' + fr(1 / q.f, 1) : 'non réduite') + ', inertie intérieure ' + fr(q.kappa / 1000, 0) + ' kJ/(m²·K)').join('   |   ') + '.  Indicatif.';
+      : l.map((q, k) => (et.comparer ? 'Paroi ' + 'AB'[k] + ' : ' : '') + 'la chaleur arrive ' + fr(q.dephasage, 1) + ' h plus tard, amplitude ' + (q.f < 1 ? 'divisée par ' + fr(1 / q.f, 1) : 'non réduite') + ', inertie intérieure ' + fr(q.chi / 1000, 0) + ' kJ/(m²·K)').join('   |   ') + '.';
   } else if (vue === 'carbone' && a.ok && (!et.comparer || b.ok)) {
     const l = carb.slice(0, nombreParois()), faux = l.findIndex(q => !q.ok);
     genre = faux >= 0 ? 'info' : 'ok';
@@ -439,7 +450,7 @@ function contenuNotice() {
     !juste(r) ? null : html('p', {}, 'U = 1 / RT = ' + fr(r.U, 3) + ' W/(m²·K)'),
     !juste(r) ? null : html('p', {}, 'φ = U × (Ti − Te) = ' + fr(r.U, 3) + ' × (' + fr(et.Ti) + ' − ' + (et.Te < 0 ? '(' + fr(et.Te) + ')' : fr(et.Te)) + ') = ' + fr(r.phi, 2) + ' W/m²'),
     html('p', {}, 'Humidité : ' + phraseHumidite(k) + (hum[k].ok ? ' Point de rosée de l\'air intérieur : ' + fr(hum[k].rosee, 1) + ' °C.' : '')), html('p', { class: 'aide' }, SOURCE_HUMIDITE),
-    conf[k].ok ? html('p', {}, 'Confort d\'été : déphasage ' + fr(conf[k].dephasage, 1) + ' h ; facteur d\'amortissement f = ' + fr(conf[k].f, 3) + ' ; capacité thermique intérieure κ = ' + fr(conf[k].kappa / 1000, 1) + ' kJ/(m²·K)') : null, conf[k].ok ? html('p', { class: 'aide' }, SOURCE_CONFORT) : null,
+    conf[k].ok ? html('p', {}, 'Confort d\'été : déphasage ' + fr(conf[k].dephasage, 1) + ' h ; facteur d\'amortissement f = ' + fr(conf[k].f, 3) + ' ; capacité thermique intérieure χ = ' + fr(conf[k].chi / 1000, 0) + ' kJ/(m²·K)') : null, conf[k].ok ? html('p', { class: 'aide' }, SOURCE_CONFORT) : null,
     carb[k].ok ? html('p', {}, 'Carbone : ' + carb[k].valeurs.map(v => fr(v, 1)).join(' + ') + ' = ' + fr(carb[k].total, 1) + ' kg CO₂ éq./m²') : null, carb[k].ok ? html('p', { class: 'aide' }, SOURCE_CARBONE) : null));
   }
   z.append(html('p', { class: 'aide' }, 'Les conductivités choisies dans la bibliothèque viennent de : ' + SOURCE_LAMBDA + '. Les autres ont été saisies.'));

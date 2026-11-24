@@ -14,6 +14,8 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 - Flexion : rapport L/flèche, exemples prêts à ouvrir, section en T avec l'aile en bas ou en haut, comparaison de deux études côte à côte.
 
 ### Modifié
+- Thermique : données reprises des Règles Th-Bat 2020 (version du 29/04/2026) ; Rsi, Rse et lames d'air ne sont plus indicatifs, R des lames d'air proposée d'après l'épaisseur, béton armé en trois classes d'acier, capacité intérieure sans résistances superficielles.
+- Pont thermique : alerte si la coupe est à moins de 1 m de la liaison.
 - Flexion : charges et liaisons à valeur dans l'ordre des clics de RDM 7 (la valeur, puis le nœud), sans cumul.
 - Section en T : aile en bas par défaut, comme dans RDM 7 ; les études déjà enregistrées gardent l'aile en haut.
 - README et captures : une poutre de démonstration remplace la solive de référence, réservée aux tests.
