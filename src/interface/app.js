@@ -135,7 +135,7 @@ const BARRE = [
   ['vue-sInf', 'σ inf', () => app.montrerVue('sInf'), 'Contrainte, fibre inférieure'], ['valeur', 'Valeur en un point', valeurEnUnPoint]
 ];
 const MENUS = [
-  ['Fichier', () => [['Nouvelle étude', () => boiteNouvelleEtude(app)], ['Ouvrir…', ouvrir], ['Reprendre la dernière étude', reprendre], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Imprimer', imprimerDessin, 'Ctrl+P'], ['Éditer la notice', editerNotice]]],
+  ['Fichier', () => [['Nouvelle étude', () => boiteNouvelleEtude(app)], ['Ouvrir…', ouvrir], ['Reprendre la dernière étude', reprendre], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Enregistrer pour RDM 7 (.fle)', enregistrerFle], ['Imprimer', imprimerDessin, 'Ctrl+P'], ['Éditer la notice', editerNotice]]],
   ['Modéliser', () => [['Nœuds', demarche('noeuds')], ['Matériau', demarche('materiau')], ['Section droite', demarche('section')], ['Liaisons', demarche('liaisons')], ['Charges', demarche('charges')]]],
   ['Résultats', () => ['deformee', 'pente', 'T', 'Mf', 'sSup', 'sInf'].map(v => [VUES[v].nom, () => app.montrerVue(v), '', app.vue === v])
     .concat([['Valeur en un point', valeurEnUnPoint]])],
@@ -211,7 +211,7 @@ function afficher() {
   // barre d'état
   const et = $('#etat');
   et.innerHTML = '';
-  const s = e.section ? M.section(e.section).description : 'à choisir';
+  const s = e.section ? M.section(e.section).description.replace(/(\d)\.(\d)/g, '$1,$2') : 'à choisir';
   [['Nœuds', String(e.noeuds.length)], ['Matériau', e.materiau.nom], ['Section', s], ['Unités', app.aff.x.nom + ', ' + app.aff.force.nom + ', ' + app.aff.pente.nom + ', mm, MPa'], ['g', D.fr(e.g) + ' m/s²']]
     .forEach(([a, b]) => et.append(html('span', {}, html('em', {}, a + ' : '), b)));
   afficherMessage();
@@ -331,18 +331,33 @@ function nomFichier() {
 }
 function enregistrer() {
   if (!pret()) return;
-  const url = URL.createObjectURL(new Blob([D.versFichier(app.etude)], { type: 'application/json' }));
-  const a = html('a', { href: url, download: nomFichier() + '.json' });
+  telecharger(D.versFichier(app.etude), 'application/json', nomFichier() + '.json');
+  app.enregistre = true;
+}
+function enregistrerFle() {
+  if (!pret()) return;
+  try {
+    const nom = nomFichier() + '.fle';
+    telecharger(D.octetsFle(D.ecrireFle(app.etude, nom, new Date().toLocaleDateString('fr-FR'))), 'application/octet-stream', nom);
+  } catch (err) { app.signaler(err.message); }
+}
+function telecharger(contenu, type, nom) {
+  const url = URL.createObjectURL(new Blob([contenu], { type }));
+  const a = html('a', { href: url, download: nom });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-  app.enregistre = true;
-  app.signaler('Étude enregistrée : ' + a.download + ' (dossier Téléchargements).', 'info');
+  app.signaler('Étude enregistrée : ' + nom + ' (dossier Téléchargements).', 'info');
 }
 function ouvrir() { $('#fichier').value = ''; $('#fichier').click(); }
 function fichierChoisi() {
   const f = $('#fichier').files[0];
   if (!f) return;
-  f.text().then(t => remplacerEtude(D.depuisFichier(t))).catch(err => app.signaler(err.message));
+  f.arrayBuffer().then(b => {
+    if (!/\.fle$/i.test(f.name)) { remplacerEtude(D.depuisFichier(new TextDecoder().decode(b))); return; }
+    const r = D.lireFle(new TextDecoder('windows-1252').decode(b)); // fichier de RDM 7
+    remplacerEtude(r.etude);
+    if (r.avertissements.length) app.signaler(r.avertissements.join(' '), 'info');
+  }).catch(err => app.signaler(err.message));
 }
 
 /* ---------------- notice et impression ---------------- */

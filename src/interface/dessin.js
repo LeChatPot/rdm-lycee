@@ -152,7 +152,7 @@ function hachures(g, x1, x2, y) {
 function liaison(g, ctx, l) {
   const n = ctx.etude.noeuds, i = n.findIndex(q => q.id === l.noeud), px = xPix(n[i].x), y = geo.yP;
   const k = svg('g', { class: 'objet', 'data-liaison': l.id }, g);
-  const d = D.LIAISONS[l.type], val = d.grandeur ? D.fr(l.valeur / d.k) + ' ' + d.unite : '';
+  const d = D.LIAISONS[l.type], val = d.grandeur ? D.frCourt(l.valeur / d.k, 5) + ' ' + d.unite : '';
   const bout = i === 0 ? -1 : (i === n.length - 1 ? 1 : 0);
   const dire = (t, positions) => etiquette(t, 'valeurLiaison', { 'data-liaison': l.id }, positions);
   switch (l.type) {

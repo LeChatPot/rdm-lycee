@@ -5,7 +5,7 @@
    Module sans accès au DOM. Unités SI.
    ===================================================================== */
 import M from '../moteur/index.js';
-import { UNITES_DEFAUT, fr } from './nombres.js';
+import { UNITES_DEFAUT, fr, frCourt } from './nombres.js';
 
 export const FORMAT = 'rdm-lycee-flexion';
 
@@ -174,7 +174,7 @@ export function supprimerCharge(e, id) { e.charges = e.charges.filter(function (
 /* ---------------- libellés ---------------- */
 export function decrireLiaison(e, l) {
   var d = LIAISONS[l.type];
-  return d.nom + ' au nœud ' + numero(e, l.noeud) + (d.grandeur ? ' (' + fr(l.valeur / d.k) + ' ' + d.unite + ')' : '');
+  return d.nom + ' au nœud ' + numero(e, l.noeud) + (d.grandeur ? ' (' + frCourt(l.valeur / d.k, 5) + ' ' + d.unite + ')' : '');
 }
 export function decrireCharge(e, c, aff) {
   var t = CHARGES[c.type].nom;

@@ -166,6 +166,17 @@ ok(tel.suggestedFilename() === 'Exemple-1.json' && JSON.parse(readFileSync(fichi
 await page.click('#b-nouvelle'); await saisir('x1', '4'); await page.click('[data-action=ok]');
 await page.setInputFiles('#fichier', fichier); await page.waitForTimeout(200);
 ok(await page.locator('#dessin .noeud').count() === 6 && await charges() === 2, 'réouverture de l\'étude');
+// fichiers de RDM 7
+await page.click('[data-menu="Fichier"]');
+const [telFle] = await Promise.all([page.waitForEvent('download'), page.click('#menu button:has-text("RDM 7")')]);
+const fichierFle = join(tmpdir(), 'rdm-exemple-1.fle'); await telFle.saveAs(fichierFle);
+ok(telFle.suggestedFilename() === 'Exemple-1.fle' && /trapeze 1 3 -2\.00000000000E\+004/.test(readFileSync(fichierFle, 'latin1')), 'enregistrer pour RDM 7 : ' + telFle.suggestedFilename());
+await page.setInputFiles('#fichier', join(racine, 'tests', 'donnees', 'toutes_liaisons.fle')); await page.waitForTimeout(250);
+ok(await page.locator('#dessin .noeud').count() === 9 && (await texte('#message')).startsWith('Calcul à jour'), 'ouvrir un fichier de RDM 7 : 9 nœuds, calcul fait');
+await page.click('#b-vue-deformee'); await photo('29_fichier_rdm7');
+ok(/min = −126,5\d\d mm à x = 8,00 m/.test(await texte('#dessin')), 'même flèche que RDM 7 (−1.265E-001 m)');
+await page.setInputFiles('#fichier', fichierFle); await page.waitForTimeout(250);
+ok(await page.locator('#dessin .noeud').count() === 6 && await charges() === 2, 'le fichier écrit pour RDM 7 se rouvre ici');
 // outil : Échap, clic droit
 await page.click('#g-charges'); await page.click('[data-outil=force]');
 await page.keyboard.press('Escape');

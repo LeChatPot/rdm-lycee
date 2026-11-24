@@ -1,0 +1,62 @@
+
+   RDM - Flexion
+   Calcul des Structures par la Méthode des Éléments Finis
+
+   Version  - 7.04 - 5 mars 2020
+
+   Utilisateur : test
+
+$debut du fichier
+$version
+7.04
+$SI unites
+$nom du fichier
+ac-rdm7_essai_format.fle
+$date
+24/11/2026
+$materiau
+nom Acier
+mod 2.10000E+011
+mas 8.00000E+003
+lim 2.50000E+008
+///
+$noeuds
+9
+1  0.00000000000E+000
+2  1.00000000000E+000
+3  2.00000000000E+000
+4  3.00000000000E+000
+5  4.00000000000E+000
+6  5.00000000000E+000
+7  6.00000000000E+000
+8  7.00000000000E+000
+9  8.00000000000E+000
+$sections
+1
+noe 1 9
+nom Té à ailes égales
+des H = 100.0  L = 60.0  tw = 10.0
+air  2.00000000000E-003
+izz  1.66666666667E-006
+vys  7.00000000000E-002
+vyi  3.00000000000E-002
+///
+$liaisons
+8
+enc  1
+sup 2 3
+imp 2 -2.00000000000E-003 4
+imp 6  1.00000000000E-003 5
+ela 2  5.00000000000E+005 6
+ela 6  1.00000000000E+005 7
+sup 6 9
+rot 2
+$gpesanteur
+10.000
+$charges
+nodale 8 -1.23450000000E+004  5.67000000000E+002
+trapeze 3 5 -1.00000000000E+003 -1.00000000000E+003
+trapeze 6 8 -5.00000000000E+002 -1.50000000000E+003
+pesanteur
+////
+$fin du fichier

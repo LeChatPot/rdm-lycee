@@ -11,6 +11,7 @@ import {
 import { creerHistorique } from './historique.js';
 import { manques, versMoteur, estMecanisme, resoudre, valeursEnUnPoint } from './resolution.js';
 import { construireNotice } from './notice.js';
+import { estFle, lireFle, ecrireFle, octetsFle } from './fichier_rdm7.js';
 import { sauvegarder, relireSauvegarde, effacerSauvegarde } from './sauvegarde.js';
 
 const ModeleRDM = {
@@ -19,6 +20,6 @@ const ModeleRDM = {
   supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier,
   creerHistorique, manques, versMoteur, estMecanisme, resoudre, valeursEnUnPoint, construireNotice,
-  sauvegarder, relireSauvegarde, effacerSauvegarde
+  estFle, lireFle, ecrireFle, octetsFle, sauvegarder, relireSauvegarde, effacerSauvegarde
 };
 export default ModeleRDM;

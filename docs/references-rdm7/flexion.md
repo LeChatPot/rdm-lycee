@@ -24,7 +24,9 @@ Données utilisateur : dossier `RDM7` des Documents. Fichiers d'étude : `.fle` 
 ## Pièges de pilotage (IMPORTANT)
 - Désigner un nœud : `mouse_move` sur le nœud **au niveau de l'axe de la poutre** (pas sur le numéro), petite pause, puis clic.
 - Un outil de palette reste actif : **Échap avant de changer d'outil**, sinon le nouvel outil n'est pas pris (on a encastré 2-3-4 au lieu d'appuis simples).
-- **Charges : le 1er clic sur le nœud ouvre la boîte de valeur ; après OK, il faut recliquer sur le(s) nœud(s) pour appliquer la charge** (force : nœud ; répartie : origine puis extrémité). Chaque clic supplémentaire AJOUTE une charge identique (cumul).
+- **Charges et liaisons à valeur : la boîte s'ouvre dès le choix de l'outil ; après OK, il faut cliquer sur le(s) nœud(s) pour appliquer** (force : « Désigner un noeud » ; répartie : « Désigner l'origine » puis « Désigner l'extrémité », petits messages en bas à gauche). Vérifié à l'écran le 24/11/2026. Chaque clic supplémentaire AJOUTE une charge identique (cumul).
+- **Virgule : la touche est ignorée sans message.** « -1234,5 » devient -12345 (vérifié le 24/11/2026). Toujours écrire un point.
+- Té : aile en BAS par défaut ; case « Rotation = 180° » pour la mettre en haut.
 - L'écran se rafraîchit avec un temps de retard ; vérifier dans Éditer (section « Cas de charge(s) ») plutôt que sur le dessin.
 - Champs numériques : un triple-clic ne sélectionne pas ; faire clic + End + BackSpace×n puis taper.
 - Enregistrer sous : taper un chemin complet (ex. `C:\Users\Utilisateur\Downloads\nom.fle`).

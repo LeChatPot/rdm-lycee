@@ -4,6 +4,9 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 
 ## [Non publié]
 
+### Ajouté
+- Ouverture et enregistrement des fichiers de RDM 7 – Flexion (.fle).
+
 ### Modifié
 - README et captures : une poutre de démonstration remplace la solive de référence, réservée aux tests.
 

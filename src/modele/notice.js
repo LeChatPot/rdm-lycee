@@ -24,7 +24,7 @@ export function construireNotice(e, res) {
   if (e.section) {
     var s = M.section(e.section);
     partie('Données – Section droite', [
-      s.description, 'Aire A = ' + frCourt(s.A * 1e4, 5) + ' cm²', 'Moment quadratique Iz = ' + frCourt(s.Iz * 1e8, 5) + ' cm⁴',
+      s.description.replace(/(\d)\.(\d)/g, '$1,$2'), 'Aire A = ' + frCourt(s.A * 1e4, 5) + ' cm²', 'Moment quadratique Iz = ' + frCourt(s.Iz * 1e8, 5) + ' cm⁴',
       'Fibre supérieure vy = ' + frCourt(s.vsup * 1e3, 4) + ' mm ; fibre inférieure vy = ' + frCourt(s.vinf * 1e3, 4) + ' mm'
     ]);
   }
