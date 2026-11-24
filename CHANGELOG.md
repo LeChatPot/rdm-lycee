@@ -5,6 +5,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 ## [Non publié]
 
 ### Ajouté
+- Page Thermique (`dist/thermique.html`) : paroi multicouche (R, U, densité de flux, températures), bibliothèque de conductivités Th-bat, comparaison de deux parois en option.
 - Ouverture et enregistrement des fichiers de RDM 7 – Flexion (.fle).
 
 ### Modifié

@@ -1,0 +1,67 @@
+// =====================================================================
+// Recette de la page Thermique (Chrome sans affichage, vrais clics).
+// Captures dans docs/captures/T*.png.
+// =====================================================================
+import { chromium } from 'playwright-core';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..'), cap = join(racine, 'docs', 'captures');
+mkdirSync(cap, { recursive: true });
+const echecs = [], erreursJS = [];
+function ok(c, m) { console.log((c ? 'OK  ' : 'KO  ') + m); if (!c) echecs.push(m); }
+const nav = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' });
+const ouvrirPage = async (w, h, o = {}) => { const c = await nav.newContext({ viewport: { width: w, height: h }, locale: 'fr-FR', ...o }); const p = await c.newPage(); p.on('pageerror', e => erreursJS.push(String(e))); p.on('dialog', d => d.accept()); await p.goto(pathToFileURL(join(racine, 'dist', 'thermique.html')).href); return p; };
+const page = await ouvrirPage(1366, 768);
+const texte = async (s, p = page) => (await (s === '#dessin' ? p.textContent(s) : p.innerText(s))).replace(/[\u00a0\u202f]/g, ' ');
+const photo = (n, p = page) => p.screenshot({ path: join(cap, n + '.png') });
+const couche = async (mat, e, l, bouton = '#ajouter-A', p = page) => { await p.click(bouton); if (mat.lib) await p.click(`[data-materiau="${mat.lib}"]`); else await p.fill('[name=nom]', mat); await p.fill('[name=e]', e); if (l) await p.fill('[name=lambda]', l); await p.click('[data-action=ok]'); };
+
+console.log('\nThermique : paroi');
+await photo('T00_accueil');
+await page.click('#b-ambiances'); await page.fill('[name=Te]', '-5'); await photo('T01_ambiances'); await page.click('[data-action=ok]');
+await couche({ lib: 'Plaque de plâtre' }, '13');
+await page.click('#ajouter-A'); await page.click('[data-materiau="Laine de roche (40 à 100 kg/m³)"]'); await page.fill('[name=e]', '140'); await photo('T02_couche'); await page.keyboard.press('Enter');
+await couche('Béton du dossier', '200', '2,0');
+const m = await texte('#message');
+ok(m.includes('R = 3,66 m²·K/W') && m.includes('U = 0,274 W/(m²·K)') && m.includes('φ = 6,57 W/m²'), 'résultats : ' + m);
+ok((await texte('#dessin')).includes('18,1 °C'), 'température de la face intérieure affichée');
+await photo('T03_paroi');
+await page.click('#b-editer'); ok((await texte('#boite')).includes('RT = Rsi + ΣR + Rse = 0,13 + 3,485 + 0,04 = 3,655 m²·K/W'), 'notice : détail du calcul'); await photo('T04_notice'); await page.click('[data-action=fermer]');
+// comparaison, en option
+ok(await page.locator('.paroi').count() === 1, 'une seule paroi au départ');
+await page.click('#b-comparer');
+ok(await page.locator('.paroi').count() === 2 && (await texte('#message')).includes('mêmes performances'), 'comparer : B est une copie de A');
+await page.locator('table.couches').nth(1).locator('tr').nth(1).click(); await photo('T05_menu_couche');
+await page.click('#menu button:has-text("Déplacer vers l\'extérieur")');
+ok((await texte('#message')).includes('mêmes performances'), 'déplacer l\'isolant dehors : même U, températures différentes');
+const teintes = await page.evaluate(() => [0, 1].map(k => Object.fromEntries(Array.from(document.querySelectorAll('.couche[data-paroi="' + k + '"]')).map((q, i) => [document.querySelectorAll('table.couches')[k].rows[i].cells[1].textContent, q.querySelector('rect').getAttribute('fill')]))));
+ok(JSON.stringify(Object.entries(teintes[0]).sort()) === JSON.stringify(Object.entries(teintes[1]).sort()), 'même matériau, même couleur dans A et B');
+await photo('T06_comparer_ITI_ITE');
+await page.locator('table.couches').nth(1).locator('tr').nth(2).click(); await page.click('#menu button:has-text("Modifier")'); await page.fill('[name=e]', '200'); await page.keyboard.press('Enter');
+ok((await texte('#message')).includes('la plus isolante : paroi B') && (await texte('#message')).includes('flux −28 %'), 'écarts : ' + await texte('#message'));
+await photo('T07_comparer_epaisseur');
+await page.keyboard.press('Control+z'); ok((await texte('#message')).includes('mêmes performances'), 'Ctrl+Z'); await page.keyboard.press('Control+y');
+// fichier
+const [tel] = await Promise.all([page.waitForEvent('download'), page.click('#b-enregistrer')]); const f = join(tmpdir(), 'paroi.json'); await tel.saveAs(f);
+ok(JSON.parse(readFileSync(f, 'utf8')).parois[1].couches.length === 3, 'enregistrement : ' + tel.suggestedFilename());
+await page.click('#b-comparer'); await page.click('#b-nouvelle'); await page.click('[data-action=ok]'); ok(await page.locator('.couche').count() === 0, 'nouvelle paroi vide');
+await page.setInputFiles('#fichier', f); await page.waitForTimeout(200); ok(await page.locator('.couche').count() === 6, 'réouverture des deux parois');
+// erreurs
+await page.click('#ajouter-A'); await page.fill('[name=nom]', 'Essai'); await page.click('[data-action=ok]'); ok((await texte('#boite .erreur')).includes('Il manque une valeur : Épaisseur e'), 'épaisseur manquante : ' + await texte('#boite .erreur')); await photo('T08_erreur'); await page.keyboard.press('Escape');
+// reprise
+await page.reload(); ok((await texte('#message')).includes('Étude gardée'), 'étude gardée proposée'); await page.click('#reprendre'); ok(await page.locator('.couche').count() === 6, 'étude reprise');
+// impression
+await page.evaluate(() => { window.print = () => {}; }); await page.click('#b-editer'); await page.click('[data-action=imprimer]'); await page.click('[data-action=fermer]'); await page.emulateMedia({ media: 'print' }); await page.screenshot({ path: join(cap, 'T09_notice_imprimee.png'), fullPage: true });
+ok(await page.locator('#impression svg').isVisible() && (await page.innerText('#impression')).includes('Paroi B'), 'page imprimée : dessin et deux parois'); await page.emulateMedia({ media: 'screen' });
+// écrans
+for (const [n, w, h, o] of [['1024x600', 1024, 600, {}], ['telephone', 412, 850, { hasTouch: true, isMobile: true }]]) {
+  const p = await ouvrirPage(w, h, o); await couche({ lib: 'Laine de roche (40 à 100 kg/m³)' }, '140', null, '#ajouter-A', p); await couche({ lib: 'Béton plein (2300 à 2600 kg/m³)' }, '200', null, '#ajouter-A', p); await p.click('#b-comparer'); await photo('T10_' + n, p);
+  ok(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight)), n + ' : rien ne dépasse');
+  ok(await p.evaluate(() => document.querySelector('#dessin').clientHeight >= 150), n + ' : dessin lisible');
+}
+await nav.close();
+if (erreursJS.length) console.log('Erreurs JavaScript :', erreursJS);
+if (echecs.length || erreursJS.length) { console.log(`\nÉCHEC : ${echecs.length} vérification(s), ${erreursJS.length} erreur(s) JavaScript`); process.exit(1); }
+console.log('\nRecette Thermique : toutes les vérifications sont conformes.');

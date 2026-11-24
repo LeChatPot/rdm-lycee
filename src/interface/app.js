@@ -4,8 +4,9 @@
    ===================================================================== */
 import { $, html, icone } from './base.js';
 import { VUES, geo, xPix, xReel, dessiner, lireSurvol } from './dessin.js';
+import { ouvrirBoite } from './boite.js';
 import {
-  ouvrirBoite, boiteNouvelleEtude, boiteAbscisses, boiteNoeud, boiteMateriau, boiteSection, boiteLiaison,
+  boiteNouvelleEtude, boiteAbscisses, boiteNoeud, boiteMateriau, boiteSection, boiteLiaison,
   boiteForce, boiteRepartie, boitePesanteur, boiteValeur
 } from './boites.js';
 

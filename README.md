@@ -12,6 +12,7 @@ C'est **une seule page web autonome** : elle fonctionne hors ligne, sans install
 - Liaisons : appui simple, encastrement, rotule, pente nulle, appuis élastiques, déplacement et pente imposés.
 - Charges : force nodale (et couple), uniformément répartie, linéaire, poids propre (g = 10 m/s² comme RDM 7).
 - Résultats : déformée, pente, T, Mf, contraintes, valeur en un point, extrêmes marqués sur le graphe, notice imprimable.
+- Page **Thermique** à part (`dist/thermique.html`) : paroi multicouche et, en option, deux parois comparées côte à côte.
 - Fichiers de RDM 7 (.fle) : ouverture et enregistrement, vérifiés dans les deux sens.
 - Corrigé par rapport à RDM 7 : charge appliquée dès OK et jamais doublée, outil actif toujours affiché, calcul et dessin à jour en permanence, Annuler / Rétablir, pas de limite de nœuds, virgule acceptée, messages clairs.
 
@@ -55,6 +56,7 @@ src/moteur/      moteur de calcul (modules ES, sans dépendance)
   calcul.js      méthode des déplacements (éléments poutre d'Euler-Bernoulli)
   index.js       point d'entrée (objet MoteurRDM)
 src/modele/      étude, annuler / rétablir, passage au moteur, notice (sans écran)
+src/thermique/   page Thermique : moteur paroi, conductivités, interface
 src/interface/   page HTML, feuille de style, dessin, boîtes de dialogue, application
 scripts/         build.mjs (construction de dist/) et serveur.mjs (serveur local)
 tests/           validation du moteur (node --test) et recette d'interface (Playwright)
@@ -92,6 +94,7 @@ Données matériaux, profilés et charges (citées aussi dans le code, à côté
 - NF EN 12369-1, NF EN 312, NF EN 622-5 — panneaux à base de bois (valeurs indicatives).
 - NF EN 1999-1-1 — calcul des structures en aluminium.
 - NF EN 1992-1-1 — calcul des structures en béton (C25/30).
+- Règles Th-bat, fascicule matériaux (20 décembre 2017) — conductivités thermiques utiles par défaut.
 - NF EN 1990 et NF EN 1991-1-1 — bases de calcul (combinaisons ELU / ELS), poids volumiques et charges d'exploitation.
 
 Les normes NF EN sont publiées par l'AFNOR : <https://www.boutique.afnor.org>.

@@ -12,6 +12,15 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 - [x] Même structure d'écran, même démarche et même vocabulaire que RDM 7 – Flexion, sans ses pièges (voir CLAUDE.md).
   Critère : test Playwright vert — solive de référence vérifiée dans RDM 7, en moins de 10 clics après « Nouvelle étude » ; exemple 1 du manuel (réactions identiques).
 
+## Module Thermique
+
+- [x] **A. Paroi multicouche** (R, U, φ, températures), comparaison de deux parois.
+  Critère : calcul à la main et flux de RDM 7 Éléments finis (1,37533508 W/m²) retrouvés à 0,1 %.
+- [ ] **B. Pont thermique en 2D** (isothermes, flux, ψ), seulement si A sert en classe.
+  Critère : exercices TS L1 et TS L8 du manuel RDM – Éléments finis, cas 1 et 2 de NF EN ISO 10211, résultat stable quand on affine le maillage.
+- [ ] **C. Lecture des fichiers `.cal`** de RDM 7.
+  Critère : températures de RDM 7 retrouvées nœud par nœud.
+
 ## v2.1 — Menu Outils (seulement sur demande)
 
 - [ ] Vérifications ELU / ELS, kmod, γM, catégories G/Q, mode « Je calcule d'abord », rangés hors de l'écran principal.

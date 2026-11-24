@@ -3,55 +3,9 @@
    Chaque boîte appelle app.modifier(...) : le dessin et le calcul suivent.
    ===================================================================== */
 import { $, html } from './base.js';
+import { ouvrirBoite, champ, lire } from './boite.js';
 import { croquisSection } from './dessin.js';
 
-/** Ouvre une boîte. valider(boite) lève une erreur (message affiché) ou laisse la boîte se fermer. */
-export function ouvrirBoite({ titre, corps, valider, large, boutons, sansOK, id }) {
-  const b = $('#boite');
-  b.innerHTML = '';
-  b.className = large ? 'large' : '';
-  b.dataset.boite = id || '';
-  const erreur = html('p', { class: 'erreur', role: 'alert' });
-  const ok = () => {
-    erreur.textContent = '';
-    b.querySelectorAll('.fautif').forEach(q => q.classList.remove('fautif'));
-    try { if (valider) valider(b); } catch (err) {
-      erreur.textContent = err.message;
-      if (err.champ) { err.champ.classList.add('fautif'); err.champ.focus(); err.champ.select && err.champ.select(); }
-      return;
-    }
-    b.close();
-  };
-  b.append(
-    html('h2', {}, titre), html('div', { class: 'corps' }, corps), erreur,
-    html('div', { class: 'actions' }, boutons || [],
-      sansOK ? html('button', { type: 'button', class: 'principal', 'data-action': 'fermer', onclick: () => b.close() }, 'Fermer')
-        : [html('button', { type: 'button', class: 'principal', 'data-action': 'ok', onclick: ok }, 'OK'),
-          html('button', { type: 'button', 'data-action': 'annuler', onclick: () => b.close() }, 'Annuler')]));
-  b.onkeydown = ev => {
-    if (ev.key !== 'Enter' || sansOK) return;
-    if (ev.target.dataset && ev.target.dataset.action) return;
-    ev.preventDefault();
-    if (b.dataset.entree === 'non') { delete b.dataset.entree; return; }
-    ok();
-  };
-  if (!b.open) b.showModal();
-  const f = b.querySelector('[autofocus]') || b.querySelector('input:not([type=radio])');
-  if (f) { f.focus(); f.select && f.select(); }
-  return b;
-}
-
-/** Champ numérique ou texte avec son unité. */
-export function champ(nom, libelle, valeur, unite, attrs) {
-  return html('label', { class: 'champ' }, html('span', {}, libelle),
-    html('input', Object.assign({ name: nom, type: 'text', autocomplete: 'off', spellcheck: 'false', value: valeur === undefined ? '' : valeur }, attrs || {})),
-    unite !== undefined ? html('span', { class: 'unite' }, unite) : null);
-}
-/** Lit un champ obligatoire ; en cas d'erreur, le champ est désigné. */
-export function lire(b, nom, libelle, regles) {
-  const c = b.querySelector(`[name="${nom}"]`);
-  try { return D.nombreObligatoire(c.value, libelle, regles); } catch (err) { err.champ = c; throw err; }
-}
 function liste(nom, libelle, options, valeur) {
   return html('label', { class: 'champ' }, html('span', {}, libelle),
     html('select', { name: nom }, options.map(([v, t]) => html('option', { value: v, selected: v === valeur }, t))));

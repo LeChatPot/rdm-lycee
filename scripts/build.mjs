@@ -17,7 +17,7 @@ const lire = (...p) => readFileSync(join(racine, ...p), 'utf8');
 const MODULES = {
   moteur: ['outils.js', 'materiaux.js', 'sections.js', 'calcul.js', 'index.js'],
   modele: ['nombres.js', 'etude.js', 'historique.js', 'resolution.js', 'notice.js', 'sauvegarde.js', 'fichier_rdm7.js', 'index.js'],
-  interface: ['base.js', 'dessin.js', 'boites.js', 'app.js']
+  interface: ['base.js', 'boite.js', 'dessin.js', 'boites.js', 'app.js']
 };
 
 /** Assemble les modules ES d'un dossier de src/ (imports et exports retirés). */
@@ -43,6 +43,19 @@ export function regrouperModele() {
 /** Interface (utilise ModeleRDM, noté D, et MoteurRDM, noté M). */
 function regrouperInterface() {
   return `(function (D, M) {\n'use strict';\n${assembler('interface')}\n})(ModeleRDM, MoteurRDM);\n`;
+}
+/** Page Thermique : tout dans une seule fonction (sans le moteur des poutres). */
+function regrouperThermique() {
+  MODULES.thermique = ['../modele/nombres.js', '../modele/historique.js', 'materiaux.js', 'paroi.js', 'etude.js', '../interface/base.js', '../interface/boite.js', 'app.js'];
+  return `(function () {\n'use strict';\n${assembler('thermique')}\n})();\n`.replace("'use strict';", "'use strict';\nvar D = { nombreObligatoire: function (a, b, c) { return nombreObligatoire(a, b, c); } };");
+}
+/** Produit la page Thermique autonome (dist/thermique.html). */
+export function construireThermique() {
+  const code = regrouperThermique(), css = lire('src', 'interface', 'style.css') + lire('src', 'thermique', 'style.css');
+  if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code thermique');
+  return lire('src', 'thermique', 'index.html')
+    .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${css}</style>`)
+    .replace('<script id="thermique" src="thermique.bundle.js"></script>', () => `<script id="thermique">\n${code}</script>`);
 }
 /** Produit le HTML autonome complet. */
 export function construire() {
@@ -71,5 +84,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   mkdirSync(join(racine, 'dist'), { recursive: true });
   writeFileSync(join(racine, 'dist', 'index.html'), html);
   writeFileSync(join(racine, 'dist', '.nojekyll'), '');
-  console.log(`dist/index.html généré (${(html.length / 1024).toFixed(0)} Ko, autonome, hors ligne)`);
+  writeFileSync(join(racine, 'dist', 'thermique.html'), construireThermique());
+  console.log(`dist/index.html généré (${(html.length / 1024).toFixed(0)} Ko, autonome, hors ligne) et dist/thermique.html`);
 }

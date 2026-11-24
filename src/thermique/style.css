@@ -1,0 +1,17 @@
+
+/* page Thermique */
+.thermique .module { padding: 7px 14px; }
+#listes { width: 320px; flex: none; padding: 8px; border-right: 1px solid var(--bord); background: #f6f8fa; overflow-y: auto; }
+#listes .ajouter { width: 100%; margin-bottom: 8px; }
+.couches { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 13px; background: #fff; }
+.couches caption { text-align: left; font-weight: 600; padding: 2px 0 4px; }
+.couches td { border: 1px solid var(--bord); padding: 4px 6px; } .couches td:nth-child(n+3) { text-align: right; white-space: nowrap; }
+.couches tr { cursor: pointer; } .couches tr:hover { background: var(--accentClair); }
+.choixType { display: grid; gap: 4px; margin-bottom: 10px; }
+.bibliotheque strong { margin-top: 6px; font-size: 13px; }
+.remplissage { fill-opacity: .55; stroke: var(--clair); stroke-width: 1; }
+.courbe.chaud { stroke: #ffb35c; stroke-width: 3; }
+svg .epaisseur { font-size: 12px; } svg .resume { font-weight: 600; }
+@media (max-width: 760px) { .thermique main { flex-direction: column; } #listes { width: auto; max-height: 38%; border-right: 0; border-bottom: 1px solid var(--bord); } #centre { min-height: 0; } }
+@media (max-height: 560px) and (min-width: 761px) { #listes { width: 250px; } }
+@media print { .remplissage { fill-opacity: .4; stroke: #111; } .courbe.chaud { stroke: #b34700; } }
