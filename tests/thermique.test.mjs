@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calculerParoi, ecart, TYPES_PAROI } from '../src/thermique/paroi.js';
+import { pressionSaturante, pointDeRosee, calculerHumidite, DELTA0 } from '../src/thermique/humidite.js';
 import { CONDUCTIVITES } from '../src/thermique/materiaux.js';
 import * as E from '../src/thermique/etude.js';
 
@@ -39,17 +40,85 @@ test('bibliothèque : valeurs positives, paragraphe de la source, pas de doublon
 
 test('étude : couches, ordre, comparaison, fichier', () => {
   const e = E.etudeThermiqueVide();
-  const a = E.ajouterCouche(e, 0, 'Plâtre', 0.013, 0.25), b = E.ajouterCouche(e, 0, 'Laine', 0.14, 0.042);
+  const a = E.ajouterCouche(e, 0, { nom: 'Plâtre', e: 0.013, lambda: 0.25, mu: 10 }), b = E.ajouterCouche(e, 0, { nom: 'Laine', e: 0.14, lambda: 0.042, montant: { lambda: 0.13, largeur: 0.045, entraxe: 0.6 } });
   E.deplacerCouche(e, 0, b.id, -1); assert.deepEqual(e.parois[0].couches.map(c => c.nom), ['Laine', 'Plâtre']);
   assert.throws(() => E.deplacerCouche(e, 0, b.id, -1), /au bord/);
   E.comparer(e, true); assert.equal(e.parois[1].couches.length, 2); assert.notEqual(e.parois[1].couches[0].id, b.id);
-  E.modifierCouche(e, 1, e.parois[1].couches[0].id, 'Laine', 0.2, 0.042);
+  E.modifierCouche(e, 1, e.parois[1].couches[0].id, { nom: 'Laine', e: 0.2, lambda: 0.042 });
   proche(e.parois[0].couches[0].e, 0.14, 'A inchangée', 1e-12);
-  E.definirAmbiances(e, 'mur', 19, -5, 0.13, 0.04);
+  E.definirAmbiances(e, 'mur', 19, -5, 0.13, 0.04, 0.5, 0.8);
   const f = E.lireEtudeThermique(JSON.stringify(e));
   assert.equal(calculerParoi(E.pourCalcul(f, 1)).U, calculerParoi(E.pourCalcul(e, 1)).U); assert.equal(f.comparer, true);
   E.supprimerCouche(e, 0, a.id); assert.equal(e.parois[0].couches.length, 1);
-  assert.throws(() => E.ajouterCouche(e, 0, '', 0.1, 1), /nom de la couche/); assert.throws(() => E.ajouterCouche(e, 0, 'x', 0, 1), /plus grande que 0/); assert.throws(() => E.ajouterCouche(e, 0, 'x', 1, NaN), /λ/);
+  assert.throws(() => E.ajouterCouche(e, 0, { nom: '', e: 0.1, lambda: 1 }), /nom de la couche/); assert.throws(() => E.ajouterCouche(e, 0, { nom: 'x', e: 0, lambda: 1 }), /plus grande que 0/); assert.throws(() => E.ajouterCouche(e, 0, { nom: 'x', e: 1, lambda: NaN }), /λ/);
   assert.throws(() => E.lireEtudeThermique('x'), /lisible/); assert.throws(() => E.lireEtudeThermique('{}'), /Thermique/);
   assert.throws(() => E.lireEtudeThermique(JSON.stringify({ ...e, Ti: 'a' })), /abîmé/);
+});
+
+test('ossature bois : limites haute et basse calculées à la main', () => {
+  // laine 14 cm (λ 0,042) entre montants 45 mm (λ 0,13) tous les 60 cm, plâtre 13 mm
+  const p = { Ti: 20, Te: 0, Rsi: 0.13, Rse: 0.04, couches: [{ e: 0.013, lambda: 0.25 }, { e: 0.14, lambda: 0.042, montant: { lambda: 0.13, largeur: 0.045, entraxe: 0.6 } }] };
+  const r = calculerParoi(p), f = 0.075, ra = 0.17 + 0.052 + 0.14 / 0.042, rb = 0.17 + 0.052 + 0.14 / 0.13;
+  proche(r.haute, 1 / ((1 - f) / ra + f / rb), 'limite haute', 1e-9);
+  proche(r.basse, 0.17 + 0.052 + 0.14 / (0.925 * 0.042 + 0.075 * 0.13), 'limite basse', 1e-9);
+  proche(r.RT, (r.haute + r.basse) / 2, 'RT', 1e-9); proche(r.U, 0.3225, 'U', 2e-2);
+  assert.ok(r.U > r.Ucourant && r.valable && r.Tmontant[2] > 0 && r.T.length === 3);
+  const acier = calculerParoi({ ...p, couches: [{ e: 0.14, lambda: 0.042, montant: { lambda: 50, largeur: 0.0015, entraxe: 0.6 } }] });
+  assert.equal(acier.valable, false, 'montants en acier : méthode refusée');
+});
+
+test('ossature : un calcul 2D indépendant tombe entre les deux limites', () => {
+  // différences finies sur une demi-période (symétrie), convection des deux côtés
+  const couches = [{ e: 0.013, lambda: 0.25 }, { e: 0.14, lambda: 0.042, montant: { lambda: 0.13, largeur: 0.045, entraxe: 0.6 } }, { e: 0.012, lambda: 0.13 }];
+  const r = calculerParoi({ Ti: 1, Te: 0, Rsi: 0.13, Rse: 0.04, couches });
+  const dx = 0.0005 * 5, dy = 0.0025, nx = Math.round(0.165 / dx), ny = Math.round(0.3 / dy);
+  const k = (i, j) => { const x = (i + 0.5) * dx; return x < 0.013 ? 0.25 : (x < 0.153 ? ((j + 0.5) * dy < 0.0225 ? 0.13 : 0.042) : 0.13); };
+  const T = new Float64Array(nx * ny).fill(0.5), id = (i, j) => i * ny + j;
+  const gx = (i, j) => dy / (dx / 2 / k(i, j) + dx / 2 / k(i + 1, j)), gy = (i, j) => dx / (dy / 2 / k(i, j) + dy / 2 / k(i, j + 1));
+  for (let it = 0; it < 6000; it++) for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    let a = 0, b = 0, g;
+    if (i > 0) { g = gx(i - 1, j); a += g; b += g * T[id(i - 1, j)]; } else { g = dy / (0.13 + dx / 2 / k(0, j)); a += g; b += g; }
+    if (i < nx - 1) { g = gx(i, j); a += g; b += g * T[id(i + 1, j)]; } else a += dy / (0.04 + dx / 2 / k(nx - 1, j));
+    if (j > 0) { g = gy(i, j - 1); a += g; b += g * T[id(i, j - 1)]; }
+    if (j < ny - 1) { g = gy(i, j); a += g; b += g * T[id(i, j + 1)]; }
+    T[id(i, j)] += 1.9 * (b / a - T[id(i, j)]);
+  }
+  let q = 0, s = 0;
+  for (let j = 0; j < ny; j++) { q += dy / (0.13 + dx / 2 / k(0, j)) * (1 - T[id(0, j)]); s += dy / (0.04 + dx / 2 / k(nx - 1, j)) * T[id(nx - 1, j)]; }
+  proche(q, s, 'flux entrant = flux sortant', 1e-4);
+  const R2D = 0.3 / q;
+  // la limite haute n'est dépassée d'aucune façon par le calcul 2D ; marge 1 % pour le maillage (couche de 13 mm coupée à 12,5)
+  assert.ok(R2D < r.haute * 1.01 && R2D > r.basse * 0.99, `R 2D = ${R2D}, limites ${r.basse} et ${r.haute}`);
+  proche(r.RT, R2D, 'moyenne des limites et calcul 2D', 0.02);
+});
+
+test('vapeur d\'eau : pressions saturantes et point de rosée', () => {
+  proche(pressionSaturante(20), 2337, 'psat 20 °C', 2e-3); proche(pressionSaturante(0), 610.5, 'psat 0 °C', 1e-9); 
+  // tables : 259,9 Pa ; la formule approchée donne 259,33 Pa, écart connu de 0,23 % sur la glace
+  proche(pressionSaturante(-10), 259.9, 'psat −10 °C', 3e-3);
+  for (const t of [-8, 5, 18]) proche(pointDeRosee(pressionSaturante(t)), t, 'rosée', 1e-9);
+});
+
+test('Glaser : condensation sous un béton isolé par l\'intérieur (calcul à la main)', () => {
+  const p = { Ti: 20, Te: -5, HRi: 0.5, HRe: 0.8, Rsi: 0.13, Rse: 0.04, couches: [{ nom: 'isolant', e: 0.1, lambda: 0.04, mu: 1 }, { nom: 'béton', e: 0.2, lambda: 2, mu: 80 }] };
+  const r = calculerParoi(p), h = calculerHumidite(p, r);
+  const pc = pressionSaturante(r.T[1]), g = DELTA0 * ((h.pi - pc) / 0.1 - (pc - h.pe) / 16);
+  assert.equal(h.condense, true); proche(h.x0, 0.1, 'position', 1e-9); proche(h.debit, g * 86400 * 1000, 'débit', 1e-9); proche(h.debit, 124.6, 'débit (g/m²/jour)', 1e-2);
+  h.points.forEach(q => assert.ok(q.pv <= q.psat * (1 + 1e-9), 'jamais au-dessus de la saturation'));
+  // isolé par l'extérieur : pas de condensation
+  const o = { ...p, couches: [p.couches[1], p.couches[0]] }, ho = calculerHumidite(o, calculerParoi(o)); assert.equal(ho.condense, false);
+  proche(ho.points.at(-1).pv, ho.pe, 'pression extérieure', 1e-9);
+  // un pare-vapeur côté intérieur supprime la condensation
+  const v = { ...p, couches: [{ nom: 'pare-vapeur', membrane: true, e: 0.0002, lambda: 1, sd: 100 }, ...p.couches] }, rv = calculerParoi(v);
+  proche(rv.U, r.U, 'membrane sans résistance thermique', 1e-12); assert.equal(calculerHumidite(v, rv).condense, false);
+  assert.match(calculerHumidite({ ...p, couches: [{ nom: 'Acier', e: 0.01, lambda: 50 }] }, calculerParoi({ ...p, couches: [{ e: 0.01, lambda: 50 }] })).message, /manque μ ou Sd pour la couche 1 \(Acier\)/);
+});
+
+test('étude : montants, membrane, humidité contrôlés', () => {
+  const e = E.etudeThermiqueVide();
+  assert.throws(() => E.ajouterCouche(e, 0, { nom: 'x', e: 0.1, lambda: 1, montant: { lambda: 0.13, largeur: 0.6, entraxe: 0.6 } }), /entraxe/);
+  assert.throws(() => E.ajouterCouche(e, 0, { nom: 'pv', membrane: true }), /Sd/);
+  assert.equal(E.ajouterCouche(e, 0, { nom: 'pv', membrane: true, sd: 18 }).sd, 18);
+  assert.throws(() => E.definirAmbiances(e, 'mur', 20, 0, 0.13, 0.04, 0, 0.8), /Humidité/);
+  const f = E.lireEtudeThermique(JSON.stringify(e)); assert.equal(f.parois[0].couches[0].membrane, true); assert.equal(f.HRe, 0.8);
 });

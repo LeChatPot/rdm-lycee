@@ -16,6 +16,8 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 
 - [x] **A. Paroi multicouche** (R, U, φ, températures), comparaison de deux parois.
   Critère : calcul à la main et flux de RDM 7 Éléments finis (1,37533508 W/m²) retrouvés à 0,1 %.
+- [x] **Ossature et humidité** (indicatif, textes officiels des méthodes à relire).
+  Critère : limites haute et basse à la main ; calcul 2D indépendant à 2 % ; débit condensé d'un cas à deux couches à 0,1 %.
 - [ ] **B. Pont thermique en 2D** (isothermes, flux, ψ), seulement si A sert en classe.
   Critère : exercices TS L1 et TS L8 du manuel RDM – Éléments finis, cas 1 et 2 de NF EN ISO 10211, résultat stable quand on affine le maillage.
 - [ ] **C. Lecture des fichiers `.cal`** de RDM 7.

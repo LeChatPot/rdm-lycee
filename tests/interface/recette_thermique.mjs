@@ -48,6 +48,25 @@ const [tel] = await Promise.all([page.waitForEvent('download'), page.click('#b-e
 ok(JSON.parse(readFileSync(f, 'utf8')).parois[1].couches.length === 3, 'enregistrement : ' + tel.suggestedFilename());
 await page.click('#b-comparer'); await page.click('#b-nouvelle'); await page.click('[data-action=ok]'); ok(await page.locator('.couche').count() === 0, 'nouvelle paroi vide');
 await page.setInputFiles('#fichier', f); await page.waitForTimeout(200); ok(await page.locator('.couche').count() === 6, 'réouverture des deux parois');
+// ossature
+await page.click('#b-nouvelle'); await page.click('[data-action=ok]'); await page.click('#b-ambiances'); await page.fill('[name=Te]', '-5'); await page.click('[data-action=ok]');
+await couche({ lib: 'Plaque de plâtre' }, '13');
+await page.click('#ajouter-A'); await page.click('[data-materiau="Laine de roche (40 à 100 kg/m³)"]'); await page.fill('[name=e]', '140'); await page.click('.montants summary'); await page.fill('[name=mNom]', '0,13'); await page.fill('[name=mLargeur]', '45'); await page.fill('[name=mEntraxe]', '600'); await photo('T11_montants'); await page.click('[data-action=ok]');
+await couche({ lib: 'OSB (≤ 650 kg/m³)' }, '12');
+ok((await texte('#message')).includes('montants : U passe de 0,274 à 0,310') && (await texte('#listes')).includes('montants 7,5 %'), 'ossature : ' + (await texte('#message')).replace(/\n/g, ' '));
+await photo('T12_ossature');
+// humidité
+await page.click('#onglet-humidite'); ok((await texte('#message')).includes('condensation entre « Laine de roche » et « OSB »'), 'humidité : ' + await texte('#message')); await photo('T13_condensation');
+await page.click('#b-comparer'); await page.click('#ajouter-B'); await page.click('[data-materiau=membrane]'); await page.fill('[name=sd]', '18'); await photo('T14_membrane'); await page.click('[data-action=ok]');
+for (let i = 0; i < 2; i++) { await page.locator('table.couches').nth(1).locator('tr', { hasText: 'Pare-vapeur' }).click(); await page.click('#menu button:has-text("intérieur")'); }
+ok((await texte('#message')).includes('Paroi A : condensation') && (await texte('#message')).includes('Paroi B : pas de condensation'), 'pare-vapeur côté chaud : ' + await texte('#message'));
+await photo('T15_humidite_comparee');
+await page.click('#b-editer'); ok((await texte('#boite')).includes('Limite haute RT′') && (await texte('#boite')).includes('Point de rosée'), 'notice : ossature et humidité');
+ok(/Pare-vapeur \(Sd 18 m\)\s+—\s+—\s+—/.test(await texte('#boite')) && (await texte('#boite')).includes('montants 45 mm tous les 600 mm'), 'notice : membrane sans λ fictif, montants décrits'); await photo('T16_notice_ossature'); await page.click('[data-action=fermer]');
+await page.click('#onglet-temperature'); await page.click('#b-comparer');
+await page.click('#ajouter-A'); await page.click('[data-materiau="Acier"]'); await page.fill('[name=e]', '1'); await page.click('[data-action=ok]'); await page.click('#onglet-humidite');
+ok((await texte('#message')).includes('Il manque μ ou Sd pour la couche 4'), 'μ manquant : ' + await texte('#message')); await page.keyboard.press('Control+z'); await page.click('#onglet-temperature');
+await page.evaluate(() => { document.querySelector('#fichier').value = ''; }); await page.setInputFiles('#fichier', f); await page.waitForTimeout(200);
 // erreurs
 await page.click('#ajouter-A'); await page.fill('[name=nom]', 'Essai'); await page.click('[data-action=ok]'); ok((await texte('#boite .erreur')).includes('Il manque une valeur : Épaisseur e'), 'épaisseur manquante : ' + await texte('#boite .erreur')); await photo('T08_erreur'); await page.keyboard.press('Escape');
 // reprise

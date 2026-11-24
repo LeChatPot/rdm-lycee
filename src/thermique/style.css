@@ -2,6 +2,13 @@
 /* page Thermique */
 .thermique .module { padding: 7px 14px; }
 #listes { width: 320px; flex: none; padding: 8px; border-right: 1px solid var(--bord); background: #f6f8fa; overflow-y: auto; }
+#onglets { display: flex; gap: 2px; padding: 4px 8px 0; background: #dfe6ee; }
+#onglets button { border-bottom: 0; background: #f1f4f7; }
+#onglets button.actif { background: var(--nuit); color: #fff; border-color: var(--nuit); }
+.pv { fill: none; stroke: #7cc4ff; stroke-width: 2.6; } .psat { fill: none; stroke: #ff9a8d; stroke-width: 2; stroke-dasharray: 6 4; }
+.eau { fill: #3d8bff; fill-opacity: .6; stroke: #bfe0ff; } .courbe.montant { stroke: #ffd9a8; stroke-width: 1.8; stroke-dasharray: 5 4; }
+svg .lpv { fill: #7cc4ff; } svg .lpsat { fill: #ff9a8d; }
+.montants { border: 1px solid var(--bord); padding: 6px 10px; margin: 4px 0 8px; } .montants summary { cursor: pointer; }
 #listes .ajouter { width: 100%; margin-bottom: 8px; }
 .couches { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 13px; background: #fff; }
 .couches caption { text-align: left; font-weight: 600; padding: 2px 0 4px; }
@@ -14,4 +21,4 @@
 svg .epaisseur { font-size: 12px; } svg .resume { font-weight: 600; }
 @media (max-width: 760px) { .thermique main { flex-direction: column; } #listes { width: auto; max-height: 38%; border-right: 0; border-bottom: 1px solid var(--bord); } #centre { min-height: 0; } }
 @media (max-height: 560px) and (min-width: 761px) { #listes { width: 250px; } }
-@media print { .remplissage { fill-opacity: .4; stroke: #111; } .courbe.chaud { stroke: #b34700; } }
+@media print { .pv { stroke: #1a4f8a; } .psat { stroke: #a3271c; } svg .lpv { fill: #1a4f8a; } svg .lpsat { fill: #a3271c; } .courbe.montant { stroke: #b34700; } .remplissage { fill-opacity: .4; stroke: #111; } .courbe.chaud { stroke: #b34700; } }

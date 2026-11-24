@@ -8,20 +8,37 @@ import { TYPES_PAROI } from './paroi.js';
 export const FORMAT_THERMIQUE = 'rdm-lycee-thermique';
 export function etudeThermiqueVide() {
   return {
-    format: FORMAT_THERMIQUE, version: 1, titre: '', type: 'mur', Ti: 19, Te: 0,
+    format: FORMAT_THERMIQUE, version: 1, titre: '', type: 'mur', Ti: 19, Te: 0, HRi: 0.5, HRe: 0.8,
     Rsi: TYPES_PAROI.mur.Rsi, Rse: TYPES_PAROI.mur.Rse,
     parois: [{ couches: [] }, { couches: [] }], comparer: false, compteur: 0
   };
 }
-function verifier(nom, e, lambda) {
-  if (!String(nom).trim()) throw new Error('Il manque une valeur : nom de la couche.');
-  if (!(e > 0)) throw new Error('Épaisseur : la valeur doit être plus grande que 0.');
-  if (!(lambda > 0)) throw new Error('Conductivité λ : la valeur doit être plus grande que 0.');
+/** Contrôle une couche saisie et n'en garde que les champs connus. */
+function verifier(c) {
+  var nom = String(c.nom || '').trim(), v = { nom: nom };
+  if (!nom) throw new Error('Il manque une valeur : nom de la couche.');
+  if (c.membrane) {
+    if (!(c.sd > 0)) throw new Error('Sd : la valeur doit être plus grande que 0.');
+    v.membrane = true; v.e = 0.0002; v.lambda = 1; v.sd = c.sd;
+    return v;
+  }
+  if (!(c.e > 0)) throw new Error('Épaisseur : la valeur doit être plus grande que 0.');
+  if (!(c.lambda > 0)) throw new Error('Conductivité λ : la valeur doit être plus grande que 0.');
+  v.e = c.e; v.lambda = c.lambda;
+  if (c.mu !== undefined && c.mu !== null) { if (!(c.mu > 0)) throw new Error('μ : la valeur doit être plus grande que 0.'); v.mu = c.mu; }
+  if (c.montant) {
+    var m = c.montant;
+    if (!(m.lambda > 0)) throw new Error('λ des montants : la valeur doit être plus grande que 0.');
+    if (!(m.largeur > 0) || !(m.entraxe > m.largeur)) throw new Error('Montants : l\'entraxe doit être plus grand que la largeur.');
+    v.montant = { lambda: m.lambda, largeur: m.largeur, entraxe: m.entraxe };
+  }
+  return v;
 }
-export function ajouterCouche(et, k, nom, e, lambda) {
-  verifier(nom, e, lambda);
+export function ajouterCouche(et, k, couche) {
+  var c = verifier(couche);
+  if (c.montant && et.parois[k].couches.filter(function (q) { return q.montant; }).length >= 4) throw new Error('Quatre couches avec montants au plus.');
   et.compteur += 1;
-  var c = { id: 'c' + et.compteur, nom: String(nom).trim(), e: e, lambda: lambda };
+  c.id = 'c' + et.compteur;
   et.parois[k].couches.push(c);
   return c;
 }
@@ -30,9 +47,10 @@ function rang(et, k, id) {
   if (i < 0) throw new Error('Couche introuvable.');
   return i;
 }
-export function modifierCouche(et, k, id, nom, e, lambda) {
-  verifier(nom, e, lambda);
-  Object.assign(et.parois[k].couches[rang(et, k, id)], { nom: String(nom).trim(), e: e, lambda: lambda });
+export function modifierCouche(et, k, id, couche) {
+  var c = verifier(couche);
+  c.id = id;
+  et.parois[k].couches[rang(et, k, id)] = c;
 }
 export function supprimerCouche(et, k, id) { et.parois[k].couches.splice(rang(et, k, id), 1); }
 /** sens = −1 (vers l'intérieur) ou +1 (vers l'extérieur). */
@@ -41,10 +59,11 @@ export function deplacerCouche(et, k, id, sens) {
   if (j < 0 || j >= l.length) throw new Error('Cette couche est déjà au bord de la paroi.');
   var c = l[i]; l[i] = l[j]; l[j] = c;
 }
-export function definirAmbiances(et, type, Ti, Te, Rsi, Rse) {
+export function definirAmbiances(et, type, Ti, Te, Rsi, Rse, HRi, HRe) {
+  [HRi, HRe].forEach(function (h) { if (!(h > 0 && h <= 1)) throw new Error('Humidité relative : écris une valeur entre 1 et 100 %.'); });
   if (!isFinite(Ti) || !isFinite(Te)) throw new Error('Il manque une température.');
   if (Rsi < 0 || Rse < 0) throw new Error('Rsi et Rse ne peuvent pas être négatives.');
-  Object.assign(et, { type: type, Ti: Ti, Te: Te, Rsi: Rsi, Rse: Rse });
+  Object.assign(et, { type: type, Ti: Ti, Te: Te, Rsi: Rsi, Rse: Rse, HRi: HRi, HRe: HRe });
 }
 /** Active ou non la comparaison ; la paroi B vide reçoit une copie de A. */
 export function comparer(et, actif) {
@@ -52,11 +71,11 @@ export function comparer(et, actif) {
   if (actif && !et.parois[1].couches.length) {
     et.parois[1].couches = et.parois[0].couches.map(function (c) {
       et.compteur += 1;
-      return Object.assign({}, c, { id: 'c' + et.compteur });
+      return Object.assign(JSON.parse(JSON.stringify(c)), { id: 'c' + et.compteur });
     });
   }
 }
-export function pourCalcul(et, k) { return { couches: et.parois[k].couches, Rsi: et.Rsi, Rse: et.Rse, Ti: et.Ti, Te: et.Te }; }
+export function pourCalcul(et, k) { return { couches: et.parois[k].couches, Rsi: et.Rsi, Rse: et.Rse, Ti: et.Ti, Te: et.Te, HRi: et.HRi, HRe: et.HRe }; }
 
 /** Relit un fichier d'étude thermique. */
 export function lireEtudeThermique(texte) {
@@ -66,9 +85,9 @@ export function lireEtudeThermique(texte) {
   try {
     var e = etudeThermiqueVide();
     e.titre = String(o.titre || '');
-    definirAmbiances(e, TYPES_PAROI[o.type] ? o.type : 'perso', +o.Ti, +o.Te, +o.Rsi, +o.Rse);
+    definirAmbiances(e, TYPES_PAROI[o.type] ? o.type : 'perso', +o.Ti, +o.Te, +o.Rsi, +o.Rse, o.HRi === undefined ? 0.5 : +o.HRi, o.HRe === undefined ? 0.8 : +o.HRe);
     if (!isFinite(e.Rsi) || !isFinite(e.Rse)) throw new Error('résistances superficielles');
-    o.parois.slice(0, 2).forEach(function (p, k) { p.couches.forEach(function (c) { ajouterCouche(e, k, c.nom, +c.e, +c.lambda); }); });
+    o.parois.slice(0, 2).forEach(function (p, k) { p.couches.forEach(function (c) { ajouterCouche(e, k, c); }); });
     e.comparer = !!o.comparer;
     return e;
   } catch (err) { throw new Error('Le fichier est abîmé : ' + err.message); }
