@@ -20,6 +20,18 @@ export const MATERIAUX = {
     // ρ = 7850 kg/m³ : NF EN 1991-1-1 annexe A.
     source: 'NF EN 1993-1-1 (§3.2.6, tab. 3.1, γM0 = 1,0) ; ρ : NF EN 1991-1-1 annexe A'
   },
+  S275: {
+    nom: 'Acier S275', E: 210000e6, rho: 7850, fk: 275e6, kmod: 1, gammaM: 1.0,
+    nomResistance: 'fy', indicatif: false,
+    // fy = 275 MPa (t ≤ 40 mm) : NF EN 1993-1-1 tableau 3.1 ; E, ρ, γM0 : voir S235.
+    source: 'NF EN 1993-1-1 (§3.2.6, tab. 3.1, γM0 = 1,0) ; ρ : NF EN 1991-1-1 annexe A'
+  },
+  S355: {
+    nom: 'Acier S355', E: 210000e6, rho: 7850, fk: 355e6, kmod: 1, gammaM: 1.0,
+    nomResistance: 'fy', indicatif: false,
+    // fy = 355 MPa (t ≤ 40 mm) : NF EN 1993-1-1 tableau 3.1 ; E, ρ, γM0 : voir S235.
+    source: 'NF EN 1993-1-1 (§3.2.6, tab. 3.1, γM0 = 1,0) ; ρ : NF EN 1991-1-1 annexe A'
+  },
   C24: {
     nom: 'Bois massif C24', E: 11000e6, rho: 420, fk: 24e6, kmod: 0.8, gammaM: 1.3,
     nomResistance: 'fm,k', indicatif: false,
