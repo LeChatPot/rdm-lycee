@@ -4,6 +4,8 @@ dist/
 # Captures et fichiers produits par les tests d'interface (régénérables)
 docs/captures/*.pdf
 docs/captures/*.json
+# Captures de la solive de référence (sujet d'évaluation) : jamais publiées
+docs/captures-recette/
 # Système / éditeurs
 .DS_Store
 Thumbs.db

@@ -4,6 +4,9 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 
 ## [Non publié]
 
+### Modifié
+- README et captures : une poutre de démonstration remplace la solive de référence, réservée aux tests.
+
 ## [2.0.0] — 2026-11-24
 
 ### Modifié

@@ -16,7 +16,7 @@ C'est **une seule page web autonome** : elle fonctionne hors ligne, sans install
 
 ## Captures
 
-| Solive : charge appliquée | Déformée |
+| Poutre de 4 m : charge appliquée | Déformée |
 |---|---|
 | ![Charge](docs/captures/06_charge_appliquee.png) | ![Déformée](docs/captures/07_deformee.png) |
 

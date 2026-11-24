@@ -10,7 +10,7 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 ## v2.0 — Interface calquée sur RDM 7 – Flexion
 
 - [x] Même structure d'écran, même démarche et même vocabulaire que RDM 7 – Flexion, sans ses pièges (voir CLAUDE.md).
-  Critère : test Playwright vert — solive du TP CFA Saint-Lô (flèche 15,71 mm à 2,95 m) en moins de 10 clics après « Nouvelle étude » ; exemple 1 du manuel (réactions identiques).
+  Critère : test Playwright vert — solive de référence vérifiée dans RDM 7, en moins de 10 clics après « Nouvelle étude » ; exemple 1 du manuel (réactions identiques).
 
 ## v2.1 — Menu Outils (seulement sur demande)
 

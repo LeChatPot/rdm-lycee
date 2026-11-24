@@ -8,7 +8,7 @@ import D from '../src/modele/index.js';
 
 const proche = (a, b, tol = 1e-3) => assert.ok(Math.abs(a - b) <= tol * Math.abs(b), `${a} au lieu de ${b}`);
 
-/** Solive du TP CFA Saint-Lô (valeurs vérifiées dans RDM 7). */
+/** Solive de référence (valeurs vérifiées dans RDM 7). */
 function solive() {
   const e = D.etudeVide();
   D.creerNoeuds(e, [0, 5.905]);
@@ -50,7 +50,7 @@ test('affichage : unités lisibles en français', () => {
   assert.equal(a.repartie.donnee(-8112), '−8,112\u00a0kN/m'); assert.equal(D.afficheurs().force.donnee(-5000), '−5\u202f000\u00a0N');
 });
 
-test('solive CFA Saint-Lô : 15,71 mm à 2,95 m (RDM 7) et 5pL⁴/384EI', () => {
+test('solive de référence : 15,71 mm à 2,95 m (RDM 7) et 5pL⁴/384EI', () => {
   const r = D.resoudre(solive());
   assert.equal(r.etat, 'ok');
   proche(r.extrema.v.min, -15.71e-3); proche(r.extrema.v.xmin, 2.9525, 1e-4);
