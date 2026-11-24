@@ -8,6 +8,7 @@
 /** Types de paroi : résistances superficielles (sens du flux). */
 export const TYPES_PAROI = {
   mur: { nom: 'Mur (flux horizontal)', Rsi: 0.13, Rse: 0.04 },
+  ventile: { nom: 'Mur avec lame d\'air fortement ventilée', Rsi: 0.13, Rse: 0.13 },
   plafond: { nom: 'Plafond, toiture (flux vers le haut)', Rsi: 0.10, Rse: 0.04 },
   plancher: { nom: 'Plancher bas (flux vers le bas)', Rsi: 0.17, Rse: 0.04 }
 };
@@ -34,7 +35,8 @@ function limiteHaute(p) {
   });
   return 1 / bandes.reduce(function (s, b) { return s + b.f / b.R; }, 0);
 }
-function resistance(c) { return c.membrane ? 0 : c.e / c.lambda; }
+/** Membrane : négligée. Couche donnée par son R (lame d'air) : R. Sinon e/λ. */
+function resistance(c) { return c.membrane ? 0 : (c.R > 0 ? c.R : c.e / c.lambda); }
 /** Résistance d'une couche homogénéisée (isolant et montants en parallèle). */
 function resistanceMoyenne(c) {
   var f = fractionMontant(c);

@@ -23,6 +23,12 @@ function verifier(c) {
     return v;
   }
   if (!(c.e > 0)) throw new Error('Épaisseur : la valeur doit être plus grande que 0.');
+  if (c.R !== undefined) { // couche donnée par sa résistance (lame d'air)
+    if (!(c.R > 0)) throw new Error('Résistance R : la valeur doit être plus grande que 0.');
+    v.e = c.e; v.R = c.R; v.lambda = c.e / c.R;
+    if (c.mu !== undefined && c.mu !== null) { if (!(c.mu > 0)) throw new Error('μ : la valeur doit être plus grande que 0.'); v.mu = c.mu; }
+    return v;
+  }
   if (!(c.lambda > 0)) throw new Error('Conductivité λ : la valeur doit être plus grande que 0.');
   v.e = c.e; v.lambda = c.lambda;
   if (c.mu !== undefined && c.mu !== null) { if (!(c.mu > 0)) throw new Error('μ : la valeur doit être plus grande que 0.'); v.mu = c.mu; }

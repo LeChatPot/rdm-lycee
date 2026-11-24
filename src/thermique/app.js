@@ -42,6 +42,18 @@ const nombreParois = () => (et.comparer ? 2 : 1);
 
 /* ---------------- boîtes ---------------- */
 function boiteCouche(k, c) {
+  // moins de 1 mm : sans doute des mètres ; un second OK confirme
+  let confirmee = c ? c.e : null;
+  const epaisseur = bo => {
+    const mm = lire(bo, 'e', 'Épaisseur e', { positif: true });
+    if (mm < 1 && confirmee !== mm / 1000) {
+      confirmee = mm / 1000;
+      const err = new Error('Épaisseur de ' + fr(mm) + ' mm : as-tu écrit des mètres ? ' + fr(mm) + ' m = ' + fr(mm * 1000) + ' mm. Corrige, ou valide encore pour garder ' + fr(mm) + ' mm.');
+      err.champ = bo.querySelector('[name=e]');
+      throw err;
+    }
+    return mm / 1000;
+  };
   const listeM = html('div', { class: 'bibliotheque' });
   const b = ouvrirBoite({
     id: 'couche', large: true, titre: (c ? 'Modifier la couche' : 'Ajouter une couche') + (et.comparer ? ' – paroi ' + 'AB'[k] : ''),
@@ -49,6 +61,7 @@ function boiteCouche(k, c) {
       champ('nom', 'Nom', c ? c.nom : ''),
       champ('e', 'Épaisseur e', c ? pourChamp(c.e * 1000) : '', 'mm', { autofocus: true }),
       champ('lambda', 'Conductivité λ', c ? pourChamp(c.lambda) : '', 'W/(m·K)'),
+      champ('R', 'Résistance R', c && c.R ? pourChamp(c.R) : '', 'm²·K/W'),
       champ('mu', 'Résistance à la vapeur μ (facultatif)', c && c.mu ? pourChamp(c.mu) : '', ''),
       champ('sd', 'Épaisseur d\'air équivalente Sd', c && c.sd ? pourChamp(c.sd) : '', 'm'),
       html('details', { class: 'montants', open: !!(c && c.montant) }, html('summary', {}, 'Ossature : montants dans cette couche'),
@@ -61,8 +74,8 @@ function boiteCouche(k, c) {
       const nom = bo.querySelector('[name=nom]').value.trim();
       if (!nom) { const err = new Error('Il manque une valeur : nom de la couche.'); err.champ = bo.querySelector('[name=nom]'); throw err; }
       const v = { nom }, rempli = n => bo.querySelector('[name=' + n + ']').value.trim() !== '';
-      if (membrane) { v.membrane = true; v.sd = lire(bo, 'sd', 'Sd', { positif: true }); } else {
-        v.e = lire(bo, 'e', 'Épaisseur e', { positif: true }) / 1000;
+      if (parR) { v.e = epaisseur(bo); v.R = lire(bo, 'R', 'Résistance R', { positif: true }); if (rempli('mu')) v.mu = lire(bo, 'mu', 'μ', { positif: true }); } else if (membrane) { v.membrane = true; v.sd = lire(bo, 'sd', 'Sd', { positif: true }); } else {
+        v.e = epaisseur(bo);
         v.lambda = lire(bo, 'lambda', 'Conductivité λ', { positif: true });
         if (rempli('mu')) v.mu = lire(bo, 'mu', 'μ', { positif: true });
         if (rempli('mNom') || rempli('mLargeur') || rempli('mEntraxe')) {
@@ -72,27 +85,36 @@ function boiteCouche(k, c) {
       modifier(q => { if (c) modifierCouche(q, k, c.id, v); else ajouterCouche(q, k, v); });
     }
   });
-  let groupe = '', membrane = !!(c && c.membrane);
+  let groupe = '', membrane = !!(c && c.membrane), parR = !!(c && c.R);
   const montrer = () => {
-    ['e', 'lambda', 'mu'].forEach(n => { b.querySelector('[name=' + n + ']').closest('label').hidden = membrane; });
+    const cache = (n, oui) => { b.querySelector('[name=' + n + ']').closest('label').hidden = oui; };
+    cache('e', membrane); cache('lambda', membrane || parR); cache('mu', membrane); cache('R', !parR);
     b.querySelector('[name=sd]').closest('label').hidden = !membrane;
-    b.querySelector('.montants').hidden = membrane;
+    b.querySelector('.montants').hidden = membrane || parR;
   };
   const choisir = bouton => listeM.querySelectorAll('button').forEach(q => q.classList.toggle('choisi', q === bouton));
   listeM.append(html('strong', {}, 'Membrane'), html('button', {
     type: 'button', 'data-materiau': 'membrane', onclick: ev => {
-      membrane = true; montrer(); choisir(ev.currentTarget);
+      membrane = true; parR = false; montrer(); choisir(ev.currentTarget);
       b.querySelector('[name=nom]').value = 'Pare-vapeur';
       $('#sourceLambda').textContent = 'Membrane : sa résistance thermique est négligée. Lis Sd sur la fiche du produit.';
       b.querySelector('[name=sd]').focus();
     }
-  }, 'Pare-vapeur, frein-vapeur'));
+  }, 'Pare-vapeur, frein-vapeur'), html('strong', {}, 'Lame d\'air'), html('button', {
+    type: 'button', 'data-materiau': 'parR', onclick: ev => {
+      membrane = false; parR = true; montrer(); choisir(ev.currentTarget);
+      b.querySelector('[name=nom]').value = 'Lame d\'air non ventilée';
+      b.querySelector('[name=mu]').value = '1';
+      $('#sourceLambda').textContent = 'Couche donnée par sa résistance R : lis R dans ton dossier ressource. Lame fortement ventilée : ne l\'ajoute pas, ni ce qui est derrière ; choisis ce type de mur dans Ambiances.';
+      b.querySelector('[name=e]').focus();
+    }
+  }, 'Lame d\'air non ventilée (R donnée)'));
   CONDUCTIVITES.forEach(m => {
     if (m.groupe !== groupe) { groupe = m.groupe; listeM.append(html('strong', {}, groupe)); }
     listeM.append(html('button', {
       type: 'button', 'data-materiau': m.nom, onclick: ev => {
         b.querySelector('[name=nom]').value = m.nom.replace(/ \(.*\)$/, '');
-        membrane = false; montrer();
+        membrane = false; parR = false; montrer();
         b.querySelector('[name=lambda]').value = pourChamp(m.lambda);
         b.querySelector('[name=mu]').value = m.mu ? pourChamp(m.mu) : '';
         $('#sourceLambda').textContent = m.nom + ' : λ = ' + fr(m.lambda) + ' W/(m·K), valeur par défaut. Source : ' + SOURCE_LAMBDA + ', § ' + m.par + '.';
@@ -194,7 +216,7 @@ function paroi(s, k, x0, L, H) {
   });
   texteSvg(g, x0 + 10, Y(et.Ti) - 10, 'Intérieur', { class: 'discret' }); texteSvg(g, x0 + 10, Y(et.Ti) + 18, fr(et.Ti) + ' °C');
   texteSvg(g, x0 + L - 10, Y(et.Te) - 10, 'Extérieur', { class: 'discret', 'text-anchor': 'end' }); texteSvg(g, x0 + L - 10, Y(et.Te) + 18, fr(et.Te) + ' °C', { 'text-anchor': 'end' });
-  texteSvg(g, x0 + L / 2, H - 14, 'R = ' + fr(r.RT, 2) + ' m²·K/W  |  U = ' + fr(r.U, 3) + ' W/(m²·K)  |  φ = ' + fr(r.phi, 2) + ' W/m²', { class: 'resume', 'text-anchor': 'middle' });
+  texteSvg(g, x0 + L / 2, H - 14, resume(r), { class: 'resume', 'text-anchor': 'middle' });
 }
 
 /** Diagramme de Glaser : pression de vapeur et pression saturante. */
@@ -218,12 +240,16 @@ function vapeur(g, k, xs, y0, y1, x0, L, H) {
   texteSvg(g, x0 + L / 2, H - 14, 'Sd = ' + fr(h.Sd, 1) + ' m  |  ' + (h.condense ? 'condensation : ' + fr(h.debit, 1) + ' g/m² par jour' : 'pas de condensation'), { class: 'resume', 'text-anchor': 'middle' });
 }
 
+const juste = r => r.ok && r.valable !== false;
+function resume(r) {
+  return juste(r) ? 'R = ' + fr(r.RT, 2) + ' m²·K/W  |  U = ' + fr(r.U, 3) + ' W/(m²·K)  |  φ = ' + fr(r.phi, 2) + ' W/m²' : 'R, U et φ non calculables ici : montants trop conducteurs';
+}
 /* ---------------- affichage ---------------- */
 function tableauCouches(k) {
   const r = res[k], l = et.parois[k].couches;
   return html('table', { class: 'couches' }, html('caption', {}, NOM(k)),
     html('tbody', {}, l.map((c, i) => html('tr', { tabindex: 0, 'data-couche': c.id, 'data-paroi': k, title: 'Modifier ou supprimer' },
-      html('td', {}, String(i + 1)), html('td', {}, c.nom + (c.montant ? ' + montants ' + fr(fractionMontant(c) * 100, 1) + ' %' : '')), html('td', {}, c.membrane ? '' : fr(c.e * 1000) + ' mm'), html('td', {}, vue === 'humidite' ? (sdCouche(c) > 0 ? 'Sd ' + fr(sdCouche(c), 2) : 'Sd ?') : (c.membrane ? '' : 'λ ' + fr(c.lambda))), html('td', {}, c.membrane ? (vue === 'humidite' ? '' : 'Sd ' + fr(c.sd)) : 'R ' + fr(r.R[i], 3))))));
+      html('td', {}, String(i + 1)), html('td', {}, c.nom + (c.montant ? ' + montants ' + fr(fractionMontant(c) * 100, 1) + ' %' : '')), html('td', {}, c.membrane ? '' : fr(c.e * 1000) + ' mm'), html('td', {}, vue === 'humidite' ? (sdCouche(c) > 0 ? 'Sd ' + fr(sdCouche(c), 2) : 'Sd ?') : (c.membrane ? '' : (c.R ? 'R donnée' : 'λ ' + fr(c.lambda)))), html('td', {}, c.membrane ? (vue === 'humidite' ? '' : 'Sd ' + fr(c.sd)) : 'R ' + fr(r.R[i], 3))))));
 }
 function afficher() {
   document.title = (et.titre ? et.titre + ' – ' : '') + 'RDM Lycée – Thermique';
@@ -256,6 +282,9 @@ function afficherMessage() {
     const l = (et.comparer ? [0, 1] : [0]).map(k => (et.comparer ? 'Paroi ' + 'AB'[k] + ' : ' : '') + phraseHumidite(k));
     texte = l.join('   |   ') + '  Indicatif.';
     genre = hum.slice(0, nombreParois()).some(h => !h.ok) ? 'info' : (hum.slice(0, nombreParois()).some(h => h.condense || h.surface) ? 'attention' : 'ok');
+  } else if (vue === 'temperature' && res.slice(0, nombreParois()).some(r => r.ok && !juste(r))) {
+    texte = 'Montants trop conducteurs' + (et.comparer ? ' (paroi ' + [0, 1].filter(k => res[k].ok && !juste(res[k])).map(k => 'AB'[k]).join(' et ') + ')' : '') + ' : cette méthode donnerait un R faux. Il faut un calcul 2D, ou le λ équivalent de ton dossier ressource.';
+    genre = 'attention';
   } else if (et.comparer && b.ok && a.ok) {
     texte = 'De A vers B :  résistance ' + pourcent(a.RT, b.RT) + '   |   flux ' + (a.phi ? pourcent(a.phi, b.phi) : '—') + '   |   épaisseur ' + fr((b.epaisseur - a.epaisseur) * 1000) + ' mm' +
       (Math.abs(a.U - b.U) < 1e-9 ? '   |   mêmes performances.' : '   |   la plus isolante : paroi ' + (b.U < a.U ? 'B' : 'A') + '.');
@@ -264,8 +293,7 @@ function afficherMessage() {
   else { texte = 'Calcul à jour.  R = ' + fr(a.RT, 2) + ' m²·K/W   |   U = ' + fr(a.U, 3) + ' W/(m²·K)   |   Densité de flux φ = ' + fr(a.phi, 2) + ' W/m²   |   Face intérieure : ' + fr(a.Tsi, 1) + ' °C'; genre = 'ok'; }
   if (!message && vue === 'temperature') {
     const o = res.slice(0, nombreParois()).map((r, k) => ({ r, k })).filter(q => q.r.ok && q.r.ossature);
-    if (o.some(q => !q.r.valable)) { texte += '\nMontants trop conducteurs : la méthode n\'est pas valable ici, il faut un calcul 2D.'; genre = 'attention'; }
-    else if (o.length) texte += '\n' + o.map(q => (et.comparer ? 'Paroi ' + 'AB'[q.k] + ' : ' : '') + 'montants : U passe de ' + fr(q.r.Ucourant, 3) + ' à ' + fr(q.r.U, 3) + ', soit ' + fr((q.r.U / q.r.Ucourant - 1) * 100, 0) + ' % de pertes en plus').join('   |   ') + '. Indicatif.';
+    if (o.length && o.every(q => juste(q.r))) texte += '\n' + o.map(q => (et.comparer ? 'Paroi ' + 'AB'[q.k] + ' : ' : '') + 'montants : U passe de ' + fr(q.r.Ucourant, 3) + ' à ' + fr(q.r.U, 3) + ', soit ' + fr((q.r.U / q.r.Ucourant - 1) * 100, 0) + ' % de pertes en plus').join('   |   ') + '. Indicatif.';
   }
   m.textContent = texte;
   m.className = genre;
@@ -329,11 +357,11 @@ function contenuNotice() {
     const ligne = (a, t) => html(t || 'td', {}, a);
     z.append(html('section', {}, html('h2', {}, NOM(k)), html('table', {},
       html('thead', {}, html('tr', {}, ['Couche', 'e (mm)', 'λ (W/(m·K))', 'R = e/λ (m²·K/W)', 'T côté int. (°C)', 'T côté ext. (°C)'].map(t => ligne(t, 'th')))),
-      html('tbody', {}, et.parois[k].couches.map((c, i) => html('tr', {}, [(i + 1) + '. ' + c.nom + (c.membrane ? ' (Sd ' + fr(c.sd) + ' m)' : '') + (c.montant ? ', montants ' + fr(c.montant.largeur * 1000) + ' mm tous les ' + fr(c.montant.entraxe * 1000) + ' mm, λ ' + fr(c.montant.lambda) : ''), c.membrane ? '—' : fr(c.e * 1000), c.membrane ? '—' : fr(c.lambda), c.membrane ? '—' : fr(r.R[i], 3), fr(r.T[i], 2), fr(r.T[i + 1], 2)].map(t => ligne(t)))))),
+      html('tbody', {}, et.parois[k].couches.map((c, i) => html('tr', {}, [(i + 1) + '. ' + c.nom + (c.membrane ? ' (Sd ' + fr(c.sd) + ' m)' : '') + (c.montant ? ', montants ' + fr(c.montant.largeur * 1000) + ' mm tous les ' + fr(c.montant.entraxe * 1000) + ' mm, λ ' + fr(c.montant.lambda) : ''), c.membrane ? '—' : fr(c.e * 1000), c.membrane || c.R ? '—' : fr(c.lambda), c.membrane ? '—' : fr(r.R[i], 3), fr(r.T[i], 2), fr(r.T[i + 1], 2)].map(t => ligne(t)))))),
     r.ossature ? [html('p', {}, 'Limite haute RT′ = ' + fr(r.haute, 3) + ' ; limite basse RT″ = ' + fr(r.basse, 3) + ' ; RT = (RT′ + RT″) / 2 = ' + fr(r.RT, 3) + ' m²·K/W (erreur au plus ' + fr(r.erreurMax * 100, 1) + ' %)'), html('p', { class: 'aide' }, SOURCE_OSSATURE + (r.valable ? '' : ' Ici la méthode n\'est pas valable.'))]
       : html('p', {}, 'RT = Rsi + ΣR + Rse = ' + fr(et.Rsi) + ' + ' + fr(r.somme, 3) + ' + ' + fr(et.Rse) + ' = ' + fr(r.RT, 3) + ' m²·K/W'),
-    html('p', {}, 'U = 1 / RT = ' + fr(r.U, 3) + ' W/(m²·K)'),
-    html('p', {}, 'φ = U × (Ti − Te) = ' + fr(r.U, 3) + ' × (' + fr(et.Ti) + ' − ' + (et.Te < 0 ? '(' + fr(et.Te) + ')' : fr(et.Te)) + ') = ' + fr(r.phi, 2) + ' W/m²'),
+    !juste(r) ? null : html('p', {}, 'U = 1 / RT = ' + fr(r.U, 3) + ' W/(m²·K)'),
+    !juste(r) ? null : html('p', {}, 'φ = U × (Ti − Te) = ' + fr(r.U, 3) + ' × (' + fr(et.Ti) + ' − ' + (et.Te < 0 ? '(' + fr(et.Te) + ')' : fr(et.Te)) + ') = ' + fr(r.phi, 2) + ' W/m²'),
     html('p', {}, 'Humidité : ' + phraseHumidite(k) + (hum[k].ok ? ' Point de rosée de l\'air intérieur : ' + fr(hum[k].rosee, 1) + ' °C.' : '')), html('p', { class: 'aide' }, SOURCE_HUMIDITE)));
   }
   z.append(html('p', { class: 'aide' }, 'Les conductivités choisies dans la bibliothèque viennent de : ' + SOURCE_LAMBDA + '. Les autres ont été saisies.'));

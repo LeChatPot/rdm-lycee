@@ -111,7 +111,10 @@ test('Glaser : condensation sous un béton isolé par l\'intérieur (calcul à l
   // un pare-vapeur côté intérieur supprime la condensation
   const v = { ...p, couches: [{ nom: 'pare-vapeur', membrane: true, e: 0.0002, lambda: 1, sd: 100 }, ...p.couches] }, rv = calculerParoi(v);
   proche(rv.U, r.U, 'membrane sans résistance thermique', 1e-12); assert.equal(calculerHumidite(v, rv).condense, false);
-  assert.match(calculerHumidite({ ...p, couches: [{ nom: 'Acier', e: 0.01, lambda: 50 }] }, calculerParoi({ ...p, couches: [{ e: 0.01, lambda: 50 }] })).message, /manque μ ou Sd pour la couche 1 \(Acier\)/);
+  const chanvre = [{ nom: 'Chanvre', e: 0.1, lambda: 0.039 }];
+  assert.match(calculerHumidite({ ...p, couches: chanvre }, calculerParoi({ ...p, couches: chanvre })).message, /manque μ ou Sd pour la couche 1 \(Chanvre\)/);
+  const tole = [...p.couches, { nom: 'Acier', e: 0.0008, lambda: 50 }], ht = calculerHumidite({ ...p, couches: tole }, calculerParoi({ ...p, couches: tole }));
+  assert.equal(ht.ok, true, 'métal étanche sans μ saisi'); proche(ht.sd[2], 800, 'Sd du métal', 1e-9);
 });
 
 test('étude : montants, membrane, humidité contrôlés', () => {
@@ -121,4 +124,13 @@ test('étude : montants, membrane, humidité contrôlés', () => {
   assert.equal(E.ajouterCouche(e, 0, { nom: 'pv', membrane: true, sd: 18 }).sd, 18);
   assert.throws(() => E.definirAmbiances(e, 'mur', 20, 0, 0.13, 0.04, 0, 0.8), /Humidité/);
   const f = E.lireEtudeThermique(JSON.stringify(e)); assert.equal(f.parois[0].couches[0].membrane, true); assert.equal(f.HRe, 0.8);
+});
+
+test('parois des TP : mêmes R et U que les dossiers (lame ventilée, R donnée)', () => {
+  const V = TYPES_PAROI.ventile, N = TYPES_PAROI.mur, P = { e: 0.0125, lambda: 0.25 }, BA = { e: 0.2, lambda: 2.3 }, L = e => ({ e, lambda: 0.04 });
+  const U = (t, couches) => calculerParoi({ Ti: 19, Te: 5.5, Rsi: t.Rsi, Rse: t.Rse, couches });
+  proche(U(V, [P, BA, L(0.24)]).RT, 6.397, 'A', 1e-3); proche(U(V, [P, { e: 0.14, lambda: 0.07 }, L(0.1)]).U, 0.2079, 'B', 1e-3); proche(U(V, [P, L(0.16), BA]).U, 0.2274, 'C', 1e-3);
+  const lame = U(N, [{ e: 0.013, lambda: 0.325 }, { e: 0.015, R: 0.16 }, { e: 0.2, lambda: 0.039 }, { e: 0.04, lambda: 0.042 }, { e: 0.015, lambda: 1.15 }]);
+  proche(lame.RT, 0.17 + 0.04 + 0.16 + 0.2 / 0.039 + 0.04 / 0.042 + 0.015 / 1.15, 'lame d\'air', 1e-9);
+  const e = E.etudeThermiqueVide(); assert.equal(E.ajouterCouche(e, 0, { nom: 'Lame', e: 0.015, R: 0.16 }).R, 0.16); assert.throws(() => E.ajouterCouche(e, 0, { nom: 'Lame', e: 0.015, R: 0 }), /Résistance R/);
 });

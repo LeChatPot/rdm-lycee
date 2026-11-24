@@ -7,6 +7,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 ### Ajouté
 - Page Thermique (`dist/thermique.html`) : paroi multicouche (R, U, densité de flux, températures), bibliothèque de conductivités Th-bat, comparaison de deux parois en option.
 - Thermique : couches à ossature (montants) et onglet Humidité (diagramme de Glaser, pare-vapeur), indicatifs.
+- Thermique : couche donnée par son R, mur à lame d'air ventilée, alerte si l'épaisseur semble en mètres, métaux étanches à la vapeur, aucun R affiché quand des montants trop conducteurs le rendraient faux.
 - Ouverture et enregistrement des fichiers de RDM 7 – Flexion (.fle).
 
 ### Modifié

@@ -16,8 +16,14 @@ export function pointDeRosee(p) {
   var l = Math.log(p / 610.5);
   return p >= 610.5 ? 237.3 * l / (17.269 - l) : 265.5 * l / (21.875 - l);
 }
-/** Épaisseur d'air équivalente Sd (m) d'une couche ; NaN si elle n'est pas connue. */
-export function sdCouche(c) { return c.sd > 0 ? c.sd : (c.mu > 0 ? c.mu * c.e : NaN); }
+/** Épaisseur d'air équivalente Sd (m) ; NaN si elle n'est pas connue.
+ *  Métal (λ ≥ 15 W/(m·K)) : étanche à la vapeur, μ pris égal à 1 000 000. */
+export const MU_METAL = 1e6;
+export function sdCouche(c) {
+  if (c.sd > 0) return c.sd;
+  var mu = c.mu > 0 ? c.mu : (c.lambda >= 15 ? MU_METAL : NaN);
+  return mu * c.e;
+}
 
 /** p = { couches, Ti, Te, HRi, HRe (0 à 1) } ; r = résultat de calculerParoi(p). */
 export function calculerHumidite(p, r) {
