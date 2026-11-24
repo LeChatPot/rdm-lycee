@@ -11,12 +11,14 @@ import {
 import { creerHistorique } from './historique.js';
 import { manques, versMoteur, estMecanisme, resoudre, valeursEnUnPoint } from './resolution.js';
 import { construireNotice } from './notice.js';
+import { sauvegarder, relireSauvegarde, effacerSauvegarde } from './sauvegarde.js';
 
 const ModeleRDM = {
   lireNombre, nombreObligatoire, fr, frCourt, pourChamp, afficheurs, UNITES,
   LIAISONS, CHARGES, etudeVide, materiauBibliotheque, longueur, numero, noeud, creerNoeuds, ajouterNoeud, deplacerNoeud, modifierAbscisses,
   supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier,
-  creerHistorique, manques, versMoteur, estMecanisme, resoudre, valeursEnUnPoint, construireNotice
+  creerHistorique, manques, versMoteur, estMecanisme, resoudre, valeursEnUnPoint, construireNotice,
+  sauvegarder, relireSauvegarde, effacerSauvegarde
 };
 export default ModeleRDM;

@@ -16,8 +16,8 @@ const app = {
   modifier(operation) {
     const r = historique.modifier(operation);
     app.message = null;
-    app.enregistre = false;
     app.actualiser();
+    garder();
     return r;
   },
   /** Même chose hors d'une boîte : l'erreur s'affiche dans la zone de message. */
@@ -45,6 +45,23 @@ const app = {
   },
   fermerPalette() { app.palette = null; afficher(); }
 };
+/** Navigateur sans stockage (navigation privée, réglage du lycée) : null. */
+function stockage() { try { return window.localStorage; } catch (err) { return null; } }
+/** Sauvegarde automatique ; si elle échoue, le navigateur prévient avant de fermer. */
+function garder() {
+  if (app.etude.noeuds.length >= 2) app.enregistre = D.sauvegarder(stockage(), app.etude, Date.now());
+}
+function reprendre() {
+  const s = D.relireSauvegarde(stockage());
+  if (!s) { app.signaler('Aucune étude gardée sur cet ordinateur.', 'info'); return; }
+  remplacerEtude(s.etude);
+}
+function remplacerEtude(e) {
+  app.modifier(q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, e); });
+  app.palette = null;
+  app.choisirOutil(null);
+  app.montrerVue('modele');
+}
 function pret() {
   if (app.etude.noeuds.length >= 2) return true;
   app.signaler('Commence par Nouvelle étude : donne le nombre de nœuds et leurs abscisses.');
@@ -118,7 +135,7 @@ const BARRE = [
   ['vue-sInf', 'σ inf', () => app.montrerVue('sInf'), 'Contrainte, fibre inférieure'], ['valeur', 'Valeur en un point', valeurEnUnPoint]
 ];
 const MENUS = [
-  ['Fichier', () => [['Nouvelle étude', () => boiteNouvelleEtude(app)], ['Ouvrir…', ouvrir], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Imprimer', imprimerDessin, 'Ctrl+P'], ['Éditer la notice', editerNotice]]],
+  ['Fichier', () => [['Nouvelle étude', () => boiteNouvelleEtude(app)], ['Ouvrir…', ouvrir], ['Reprendre la dernière étude', reprendre], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Imprimer', imprimerDessin, 'Ctrl+P'], ['Éditer la notice', editerNotice]]],
   ['Modéliser', () => [['Nœuds', demarche('noeuds')], ['Matériau', demarche('materiau')], ['Section droite', demarche('section')], ['Liaisons', demarche('liaisons')], ['Charges', demarche('charges')]]],
   ['Résultats', () => ['deformee', 'pente', 'T', 'Mf', 'sSup', 'sInf'].map(v => [VUES[v].nom, () => app.montrerVue(v), '', app.vue === v])
     .concat([['Valeur en un point', valeurEnUnPoint]])],
@@ -218,6 +235,17 @@ function afficherMessage() {
   m.textContent = texte;
   m.className = genre;
   m.hidden = !texte;
+  // écran d'accueil : proposer l'étude gardée, sans l'ouvrir d'office (ordinateur partagé)
+  const s = !texte && !e.noeuds.length && D.relireSauvegarde(stockage());
+  if (s) {
+    m.hidden = false;
+    m.className = 'info';
+    const d = new Date(s.date);
+    m.append('Étude gardée sur cet ordinateur : ' + (s.etude.titre || 'sans nom') + ', ' + s.etude.noeuds.length + ' nœuds (' +
+      d.toLocaleDateString('fr-FR') + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '). ',
+      html('button', { type: 'button', id: 'reprendre', onclick: reprendre }, 'Reprendre'), ' ',
+      html('button', { type: 'button', id: 'oublier', onclick: () => { D.effacerSauvegarde(stockage()); afficher(); } }, 'Effacer'));
+  }
 }
 
 /* ---------------- souris et clavier ---------------- */
@@ -281,8 +309,8 @@ function articlesLiaison(l) {
     : [['Remplacer : ' + nom, () => { app.palette = 'liaisons'; app.choisirOutil(null); app.signaler('Choisis la nouvelle liaison puis clique sur le nœud ' + D.numero(app.etude, l.noeud) + ' : elle remplacera l\'ancienne.', 'info'); }]];
   return m.concat([['Supprimer : ' + nom, () => app.essayer(e => D.supprimerLiaison(e, l.id))]]);
 }
-function annuler() { if (historique.peutAnnuler()) { historique.annuler(); app.message = null; app.actualiser(); } }
-function retablir() { if (historique.peutRetablir()) { historique.retablir(); app.message = null; app.actualiser(); } }
+function annuler() { if (historique.peutAnnuler()) { historique.annuler(); app.message = null; app.actualiser(); garder(); } }
+function retablir() { if (historique.peutRetablir()) { historique.retablir(); app.message = null; app.actualiser(); garder(); } }
 function clavier(ev) {
   if ($('#boite').open) return;
   if (ev.key === 'Escape') {
@@ -314,14 +342,7 @@ function ouvrir() { $('#fichier').value = ''; $('#fichier').click(); }
 function fichierChoisi() {
   const f = $('#fichier').files[0];
   if (!f) return;
-  f.text().then(t => {
-    const e = D.depuisFichier(t);
-    app.modifier(q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, e); });
-    app.enregistre = true;
-    app.palette = null;
-    app.choisirOutil(null);
-    app.montrerVue('modele');
-  }).catch(err => app.signaler(err.message));
+  f.text().then(t => remplacerEtude(D.depuisFichier(t))).catch(err => app.signaler(err.message));
 }
 
 /* ---------------- notice et impression ---------------- */

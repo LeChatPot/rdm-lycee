@@ -257,6 +257,27 @@ const deb = await page.evaluate(() => document.documentElement.scrollWidth > inn
 ok(!deb, 'rien ne dépasse de l\'écran en 1024 × 600');
 ok(!/kmod|γM|ELU|ELS|Je calcule/.test(await page.innerText('body')), 'écran principal sans kmod, γM, ELU/ELS ni « Je calcule d\'abord »');
 
+// sauvegarde automatique : fermer sans enregistrer, rouvrir, reprendre
+{
+  const c = await nav.newContext({ viewport: { width: 1366, height: 768 } });
+  const t = await c.newPage(); t.on('pageerror', e => erreursJS.push('sauvegarde : ' + e));
+  let demandes = 0; t.on('dialog', d => { demandes += 1; d.accept(); });
+  const url = pathToFileURL(join(racine, 'dist', 'index.html')).href;
+  await t.goto(url);
+  ok(await t.locator('#message').isHidden(), 'première ouverture : aucune étude proposée');
+  await t.click('#b-nouvelle'); await t.fill('[name=titre]', 'Poutre oubliée'); await t.fill('[name=x1]', '4'); await t.click('[data-action=ok]');
+  await t.click('#g-section'); await t.click('[data-profil="IPE 200"]'); await t.click('[data-action=ok]');
+  await t.reload();
+  ok(demandes === 0, 'rechargement sans question : l\'étude est déjà gardée');
+  ok((await t.innerText('#message')).includes('Étude gardée sur cet ordinateur : Poutre oubliée, 2 nœuds'), 'étude proposée : ' + (await t.innerText('#message')).replace(/\n/g, ' '));
+  ok(await t.locator('#dessin .noeud').count() === 0, 'elle n\'est pas ouverte d\'office');
+  await t.screenshot({ path: join(cap, '42_reprendre.png') });
+  await t.click('#reprendre');
+  ok(await t.locator('#dessin .noeud').count() === 2 && (await t.innerText('#etat')).includes('IPE 200'), 'étude reprise avec sa section');
+  await t.reload(); await t.click('#oublier'); await t.reload();
+  ok(await t.locator('#message').isHidden(), 'étude effacée : plus rien n\'est proposé');
+  await c.close();
+}
 // tablette et téléphone : au doigt, sans clavier ni clic droit
 for (const [nom, w, h] of [['tablette', 820, 1180], ['telephone', 412, 850]]) {
   const c = await nav.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });

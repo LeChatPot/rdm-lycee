@@ -170,6 +170,21 @@ test('fichier : aller-retour, fichiers abîmés refusés', () => {
   assert.throws(() => D.depuisFichier(JSON.stringify(Object.assign({}, e, { noeuds: [{ id: 'a', x: 0 }] }))), /abîmé/);
 });
 
+test('sauvegarde automatique : aller-retour, absence, contenu abîmé, stockage refusé', () => {
+  const boite = new Map();
+  const stockage = { getItem: k => (boite.has(k) ? boite.get(k) : null), setItem: (k, v) => boite.set(k, v), removeItem: k => boite.delete(k) };
+  assert.equal(D.relireSauvegarde(stockage), null);
+  const e = exemple1(); e.titre = 'Exemple 1';
+  assert.equal(D.sauvegarder(stockage, e, 1795540000000), true);
+  const r = D.relireSauvegarde(stockage);
+  assert.equal(r.date, 1795540000000); assert.equal(r.etude.titre, 'Exemple 1');
+  proche(D.resoudre(r.etude).noeuds[1].reaction.Fy, 15133.93, 1e-5);
+  boite.set([...boite.keys()][0], '{abîmé'); assert.equal(D.relireSauvegarde(stockage), null);
+  D.sauvegarder(stockage, e, 1); D.effacerSauvegarde(stockage); assert.equal(D.relireSauvegarde(stockage), null);
+  const refus = { getItem() { throw new Error('refus'); }, setItem() { throw new Error('plein'); }, removeItem() { throw new Error('refus'); } };
+  assert.equal(D.sauvegarder(refus, e, 1), false); assert.equal(D.relireSauvegarde(refus), null); D.effacerSauvegarde(refus);
+});
+
 test('notice : parties dans l\'ordre de RDM 7 et réactions de l\'exemple 1', () => {
   const e = exemple1(), n = D.construireNotice(e, D.resoudre(e)), titres = n.map(p => p.titre);
   const ordre = ['Nœuds', 'Matériau', 'Section', 'Liaisons', 'Charges', 'Déplacements nodaux', 'Efforts', 'Actions de liaison'];
