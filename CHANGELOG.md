@@ -13,6 +13,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 - Sauvegarde automatique de l'étude dans le navigateur ; à l'ouverture, proposition de la reprendre ou de l'effacer.
 - Étiquettes du dessin placées sans se recouvrir.
 - Sections T, U, carrées, I inégales ; IPE, HEA et HEB complets ; aciers S275 et S355.
+- Barres resserrées et dessin réduit d'un bloc dans les petites fenêtres.
 - Bouton « Arrêter » pour l'outil actif et palette adaptée aux écrans étroits (tablette, téléphone).
 - Modèle d'étude testé (`src/modele/`) et recette Playwright (`npm run test:interface`).
 

@@ -257,6 +257,24 @@ const deb = await page.evaluate(() => document.documentElement.scrollWidth > inn
 ok(!deb, 'rien ne dépasse de l\'écran en 1024 × 600');
 ok(!/kmod|γM|ELU|ELS|Je calcule/.test(await page.innerText('body')), 'écran principal sans kmod, γM, ELU/ELS ni « Je calcule d\'abord »');
 
+// très petite fenêtre (écran partagé, panneau latéral)
+for (const [w, h] of [[532, 342], [800, 480]]) {
+  const c = await nav.newContext({ viewport: { width: w, height: h } });
+  const t = await c.newPage(); t.on('pageerror', e => erreursJS.push(w + 'x' + h + ' : ' + e));
+  const nom = w + 'x' + h;
+  await t.goto(pathToFileURL(join(racine, 'dist', 'index.html')).href);
+  await t.click('#b-nouvelle'); await t.fill('[name=x1]', '5,905'); await t.keyboard.press('Enter');
+  await t.click('#g-section'); await t.click('[data-profil="IPE 240"]'); await t.screenshot({ path: join(cap, '43_' + nom + '_section.png') }); await t.keyboard.press('Enter');
+  const n = async k => { const b = await t.locator('#dessin .noeud .point').nth(k).boundingBox(); await t.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
+  await t.click('#g-liaisons'); await t.click('[data-outil=appui]'); await n(0); await n(1);
+  await t.click('#g-charges'); await t.click('[data-outil=uniforme]'); await n(0); await t.fill('[name=p1]', '-8112'); await t.keyboard.press('Enter'); await t.keyboard.press('Escape');
+  await t.screenshot({ path: join(cap, '44_' + nom + '_modele.png') });
+  await t.click('#b-vue-deformee'); await t.screenshot({ path: join(cap, '45_' + nom + '_deformee.png') });
+  ok((await t.innerText('#message')).includes('−15,713'), nom + ' : solive faite, −15,713 mm');
+  const m = await t.evaluate(() => { const g = document.querySelector('#gauche'), d = document.querySelector('#dessin').getBoundingClientRect(); return { dessin: Math.round(d.height), barre: g.scrollHeight <= g.clientHeight + 1 && g.scrollWidth <= g.clientWidth + 1, page: document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight }; });
+  ok(m.dessin >= h * 0.5 && m.barre && m.page, nom + ' : dessin ' + m.dessin + ' px de haut, barre de gauche entière, rien ne dépasse ' + JSON.stringify(m));
+  await c.close();
+}
 // sauvegarde automatique : fermer sans enregistrer, rouvrir, reprendre
 {
   const c = await nav.newContext({ viewport: { width: 1366, height: 768 } });

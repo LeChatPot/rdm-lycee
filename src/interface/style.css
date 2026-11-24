@@ -108,6 +108,25 @@ svg .reaction { fill: var(--reaction); font-size: 12px; }
 .guide { stroke: #fff; stroke-width: .8; } .guidePoint { fill: #fff; } svg .guideTexte { fill: #fff; }
 #guide { pointer-events: none; }
 
+#gauche { overflow-x: hidden; }
+/* écran bas ou étroit : barres resserrées, la place va au dessin */
+@media (max-width: 760px), (max-height: 560px) {
+  #barre { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding: 4px 6px; }
+  #barre button { flex: none; padding: 3px 8px; }
+  #barre .sep { flex: none; }
+  #outil { padding: 3px 8px; min-height: 0; font-size: 13px; }
+  #outil .fin { display: none; }
+  #message { padding: 4px 8px; font-size: 13px; }
+}
+@media (max-height: 560px) {
+  #menus button { padding: 3px 12px; }
+  #gauche { padding: 4px; }
+  #gauche button { padding: 5px 2px; }
+  #gauche svg { display: none; }
+  #palette button { padding: 2px 6px; margin-bottom: 2px; }
+  .corps { padding-top: 8px; } .actions { padding: 6px 14px 8px; }
+}
+@media (max-height: 420px) { #etat { display: none; } }
 @media (max-width: 760px) {
   #gauche { width: 72px; } #palette { position: absolute; left: 72px; top: 0; bottom: 0; z-index: 5; } .deux, .trois { grid-template-columns: 1fr; } dialog.large { width: 94vw; }
 }

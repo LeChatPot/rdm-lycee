@@ -22,7 +22,10 @@ export function xReel(px) { return geo.xA + (geo.xB - geo.xA) * (px - geo.X0) / 
 export function dessiner(ctx) {
   const s = $('#dessin');
   s.innerHTML = '';
-  const W = Math.max(320, s.clientWidth), H = Math.max(260, s.clientHeight);
+  // fenêtre trop petite : on dessine plus grand, l'ensemble est réduit à l'affichage
+  const cw = Math.max(1, s.clientWidth), ch = Math.max(1, s.clientHeight);
+  const k = Math.max(1, 320 / cw, (ctx.vue !== 'modele' && ctx.res.etat === 'ok' ? 390 : 250) / ch);
+  const W = cw * k, H = ch * k;
   s.setAttribute('viewBox', `0 0 ${W} ${H}`);
   geo.W = W; geo.H = H; geo.diag = null;
   const e = ctx.etude;
