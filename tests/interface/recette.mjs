@@ -39,7 +39,7 @@ async function clicNoeud(k, options) {
 async function saisir(nom, v) { await page.fill(`#boite [name="${nom}"]`, String(v)); }
 const entree = () => page.keyboard.press('Enter');
 const boiteOuverte = () => page.evaluate(() => document.querySelector('#boite').open);
-const charges = () => page.locator('#dessin [data-charge]').count();
+const charges = () => page.locator('#gPoutre > [data-charge]').count(); // sans les étiquettes
 
 // ------------------------------------------------------------------ A
 console.log('\nA. Solive du TP CFA Saint-Lô');
@@ -140,9 +140,10 @@ await page.click('[data-action=imprimer]');
 ok(await page.evaluate(() => window.imprime === true), 'impression de la notice demandée');
 await page.click('[data-action=fermer]');
 await page.emulateMedia({ media: 'print' });
-await page.pdf({ path: join(tmpdir(), 'rdm-notice.pdf'), format: 'A4', printBackground: true });
 await page.setViewportSize({ width: 794, height: 1123 });
 await page.screenshot({ path: join(cap, '28_ex1_notice_imprimee.png'), fullPage: true });
+ok(/Actions de liaison/.test(await page.innerText('#impression')) && await page.locator('#impression svg').isVisible(), 'page imprimée : dessin et notice présents');
+await page.pdf({ path: join(tmpdir(), 'rdm-notice.pdf'), format: 'A4' });
 await page.emulateMedia({ media: 'screen' });
 await page.setViewportSize({ width: 1366, height: 768 });
 
@@ -168,9 +169,9 @@ await saisir('Fy', '-6000'); await entree();
 ok(await charges() === 2, 'toujours 2 charges (pas de cumul)');
 // annuler / rétablir
 await page.keyboard.press('Escape'); await page.keyboard.press('Control+z');
-ok((await texte('#dessin')).includes('−5 000,00 N'), 'Ctrl+Z rend −5000 N');
+ok((await texte('#dessin')).includes('−5 000 N'), 'Ctrl+Z rend −5000 N');
 await page.keyboard.press('Control+y');
-ok((await texte('#dessin')).includes('−6 000,00 N'), 'Ctrl+Y remet −6000 N, calcul relancé');
+ok((await texte('#dessin')).includes('−6 000 N'), 'Ctrl+Y remet −6000 N, calcul relancé');
 // recalcul immédiat en vue résultat
 await page.click('#b-vue-Mf'); const avant = await texte('#message');
 await page.keyboard.press('Control+z');
@@ -239,16 +240,40 @@ await page.click('[data-outil=force]'); await clicNoeud(6); await saisir('Fy', '
 await page.click('[data-outil=force]'); await clicNoeud(7); await saisir('Fy', '-3000'); await saisir('Mz', '-500'); await entree();
 await page.click('[data-outil=poids_propre]');
 await photo('36_toutes_liaisons_et_charges');
+const recouvre = () => page.evaluate(() => {
+  const r = Array.from(document.querySelectorAll('#gTextes text')).map(t => [t.textContent, t.getBoundingClientRect()]), n = [];
+  r.forEach(([a, p], i) => r.slice(i + 1).forEach(([b, q]) => { if (p.left < q.right - 1 && p.right > q.left + 1 && p.top < q.bottom - 2 && p.bottom > q.top + 2) n.push(a + ' / ' + b); }));
+  return n;
+});
+ok((await recouvre()).length === 0, 'aucune étiquette ne se recouvre ' + (await recouvre()).join(' ; '));
 await page.click('#b-vue-T'); await photo('37_toutes_resultats');
 ok((await texte('#message')).startsWith('Calcul à jour'), 'calcul avec toutes les liaisons');
 await page.click('[data-menu="Unités"]'); await photo('38_menu_unites'); await page.click('#menu button:has-text("Forces en kN")');
 ok((await texte('#message')).includes('kN·m'), 'unités : passage en kN');
 // petit écran
 await page.setViewportSize({ width: 1024, height: 600 }); await page.waitForTimeout(150); await photo('39_petit_ecran');
+ok((await recouvre()).length === 0, 'aucune étiquette ne se recouvre en 1024 × 600 ' + (await recouvre()).join(' ; '));
 const deb = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight);
 ok(!deb, 'rien ne dépasse de l\'écran en 1024 × 600');
 ok(!/kmod|γM|ELU|ELS|Je calcule/.test(await page.innerText('body')), 'écran principal sans kmod, γM, ELU/ELS ni « Je calcule d\'abord »');
 
+// tablette et téléphone : au doigt, sans clavier ni clic droit
+for (const [nom, w, h] of [['tablette', 820, 1180], ['telephone', 412, 850]]) {
+  const c = await nav.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
+  const t = await c.newPage(); t.on('pageerror', e => erreursJS.push(nom + ' : ' + e));
+  await t.goto(pathToFileURL(join(racine, 'dist', 'index.html')).href);
+  const doigt = async k => { const b = await t.locator('#dessin .noeud .point').nth(k).boundingBox(); await t.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
+  await t.tap('#b-nouvelle'); await t.fill('[name=x1]', '5,905'); await t.tap('[data-action=ok]');
+  await t.tap('#g-section'); await t.tap('[data-profil="IPE 240"]'); await t.screenshot({ path: join(cap, '40_' + nom + '_section.png') }); await t.tap('[data-action=ok]');
+  await t.tap('#g-liaisons'); await t.tap('[data-outil=appui]'); await doigt(0); await doigt(1); await t.tap('#arreter');
+  ok((await t.innerText('#outil')).startsWith('Aucun outil'), nom + ' : le bouton Arrêter désactive l\'outil');
+  await t.tap('#g-charges'); await t.tap('[data-outil=uniforme]'); await doigt(0); await t.fill('[name=p1]', '-8112'); await t.tap('[data-action=ok]');
+  await t.tap('#arreter'); await t.tap('#b-vue-deformee');
+  ok((await t.innerText('#message')).includes('−15,713'), nom + ' : solive faite au doigt, −15,713 mm');
+  await t.screenshot({ path: join(cap, '41_' + nom + '_deformee.png') });
+  ok(!(await t.evaluate(() => document.documentElement.scrollWidth > innerWidth)), nom + ' : rien ne dépasse en largeur');
+  await c.close();
+}
 await nav.close();
 if (erreursJS.length) console.log('Erreurs JavaScript :', erreursJS);
 if (echecs.length || erreursJS.length) { console.log(`\nÉCHEC : ${echecs.length} vérification(s), ${erreursJS.length} erreur(s) JavaScript`); process.exit(1); }

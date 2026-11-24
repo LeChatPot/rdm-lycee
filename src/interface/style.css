@@ -20,7 +20,7 @@ header { display: flex; align-items: center; background: #fff; border-bottom: 1p
 #titre { margin-left: auto; padding: 0 14px; color: #5b6978; }
 #barre { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--bord); }
 #barre .sep { width: 1px; background: var(--bord); margin: 2px 4px; }
-main { flex: 1; display: flex; min-height: 0; }
+main { position: relative; flex: 1; display: flex; min-height: 0; }
 #gauche { width: 88px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-right: 1px solid var(--bord); overflow-y: auto; }
 #gauche button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-left: 4px solid var(--bord); }
 #gauche button.fait { border-left-color: #2f8f55; }
@@ -32,6 +32,7 @@ main { flex: 1; display: flex; min-height: 0; }
 #outil { padding: 6px 12px; background: #dfe6ee; border-bottom: 1px solid var(--bord); min-height: 32px; }
 #outil.actif { background: #ffe9a8; }
 #outil .fin { color: #5b4a12; }
+#outil button { float: right; padding: 0 10px; margin-left: 8px; }
 #dessin { flex: 1; width: 100%; min-height: 0; background: var(--nuit); display: block; }
 #message { padding: 7px 12px; border-top: 1px solid var(--bord); white-space: pre-line; background: #eef2f6; }
 #message.ok { background: #dff2e5; } #message.info { background: #e3ecf7; } #message.attention { background: #ffe9a8; } #message.erreur { background: #fbdcd7; }
@@ -108,7 +109,7 @@ svg .reaction { fill: var(--reaction); font-size: 12px; }
 #guide { pointer-events: none; }
 
 @media (max-width: 760px) {
-  #gauche { width: 72px; } #palette { width: 170px; } .deux, .trois { grid-template-columns: 1fr; } dialog.large { width: 94vw; }
+  #gauche { width: 72px; } #palette { position: absolute; left: 72px; top: 0; bottom: 0; z-index: 5; } .deux, .trois { grid-template-columns: 1fr; } dialog.large { width: 94vw; }
 }
 @media print {
   :root { --nuit: #fff; --clair: #111; --discret: #555; --noeud: #111; --liaison: #14603a; --charge: #a3271c; --courbe: #1a4f8a; --reaction: #14603a; }

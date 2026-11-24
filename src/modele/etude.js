@@ -179,11 +179,11 @@ export function decrireLiaison(e, l) {
 export function decrireCharge(e, c, aff) {
   var t = CHARGES[c.type].nom;
   if (c.type === 'force') {
-    return t + ' au nœud ' + numero(e, c.noeud) + ' : ' + [c.Fy ? 'Fy = ' + aff.force.txt(c.Fy) : '', c.Mz ? 'Mz = ' + aff.moment.txt(c.Mz) : ''].filter(Boolean).join(' ; ');
+    return t + ' au nœud ' + numero(e, c.noeud) + ' : ' + [c.Fy ? 'Fy = ' + aff.force.donnee(c.Fy) : '', c.Mz ? 'Mz = ' + aff.moment.donnee(c.Mz) : ''].filter(Boolean).join(' ; ');
   }
   if (c.type === 'poids_propre') return t + ' (g = ' + fr(e.g) + ' m/s²)';
   var ou = ' du nœud ' + numero(e, c.origine) + ' au nœud ' + numero(e, c.extremite) + ' : ';
-  return t + ou + (c.type === 'uniforme' ? 'py = ' + aff.repartie.txt(c.p1) : 'py de ' + aff.repartie.txt(c.p1) + ' à ' + aff.repartie.txt(c.p2));
+  return t + ou + (c.type === 'uniforme' ? 'py = ' + aff.repartie.donnee(c.p1) : 'py de ' + aff.repartie.donnee(c.p1) + ' à ' + aff.repartie.donnee(c.p2));
 }
 
 /* ---------------- fichier ---------------- */

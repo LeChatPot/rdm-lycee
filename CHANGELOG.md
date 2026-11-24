@@ -10,7 +10,9 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 - g = 10 m/s² par défaut (RDM 7) au lieu de 9,81.
 
 ### Ajouté
+- Étiquettes du dessin placées sans se recouvrir.
 - Sections T, U, carrées, I inégales ; IPE, HEA et HEB complets ; aciers S275 et S355.
+- Bouton « Arrêter » pour l'outil actif et palette adaptée aux écrans étroits (tablette, téléphone).
 - Modèle d'étude testé (`src/modele/`) et recette Playwright (`npm run test:interface`).
 
 ## [1.0.0] — 2026-11-24

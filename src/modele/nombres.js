@@ -46,12 +46,10 @@ export function fr(v, d) {
   return (v < 0 ? '−' : '') + ent + (p[1] ? ',' + p[1] : '');
 }
 
-/** Nombre avec n chiffres significatifs (au moins), sans notation scientifique. */
-export function frSig(v, n) {
+/** Au plus n chiffres significatifs, sans zéros inutiles (39,12 et non 39,120). */
+export function frCourt(v, n) {
   if (v === undefined || v === null || !isFinite(v)) return '—';
-  if (v === 0) return '0';
-  var d = Math.max(0, (n || 4) - 1 - Math.floor(Math.log10(Math.abs(v))));
-  return fr(v, Math.min(d, 8));
+  return fr(+v.toPrecision(n || 5));
 }
 
 /** Pour remplir un champ : virgule, sans espace de milliers. */
@@ -78,7 +76,9 @@ export function afficheurs(choix) {
     return {
       nom: nom, k: k,
       val: function (v) { return fr(v / k, d); },
-      txt: function (v) { return fr(v / k, d) + ' ' + nom; }
+      txt: function (v) { return fr(v / k, d) + '\u00a0' + nom; },
+      // valeur saisie par l'élève : sans zéros inutiles
+      donnee: function (v) { return fr(v / k) + '\u00a0' + nom; }
     };
   }
   return {

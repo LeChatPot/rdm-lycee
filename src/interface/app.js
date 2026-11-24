@@ -69,7 +69,10 @@ const OUTILS = {
   lineaire: { id: 'lineaire', nom: 'charge linéaire', attente: 'clique sur le nœud d\'origine', cible: 'noeud', agir: id => boiteRepartie(app, 'lineaire', id) }
 };
 Object.keys(D.LIAISONS).forEach(t => { OUTILS[t] = outilLiaison(t); });
-function prendre(nom) { app.choisirOutil(OUTILS[nom]); }
+function prendre(nom) {
+  if (innerWidth <= 760) app.palette = null; // écran étroit : laisser la place au dessin
+  app.choisirOutil(OUTILS[nom]);
+}
 function retirerNoeud(id) {
   const n = D.numero(app.etude, id), k = app.essayer(e => D.supprimerNoeud(e, id));
   if (k) app.signaler('Nœud ' + n + ' supprimé, avec ' + k + (k > 1 ? ' liaisons ou charges qui y étaient attachées.' : ' liaison ou charge qui y était attachée.') + ' Ctrl+Z pour revenir en arrière.', 'info');
@@ -184,7 +187,8 @@ function afficher() {
   o.classList.toggle('actif', !!app.outil);
   o.innerHTML = '';
   if (app.outil) {
-    o.append(html('strong', {}, 'Outil : ' + app.outil.nom), ' – ' + app.outil.attente + '. ', html('span', { class: 'fin' }, 'Échap ou clic droit pour arrêter.'));
+    o.append(html('strong', {}, 'Outil : ' + app.outil.nom), ' – ' + app.outil.attente + '. ', html('span', { class: 'fin' }, 'Échap ou clic droit pour arrêter.'),
+      html('button', { type: 'button', id: 'arreter', onclick: () => app.choisirOutil(null) }, 'Arrêter'));
   } else if (e.noeuds.length) o.append('Aucun outil. Choisis une étape à gauche, ou clique sur un nœud, une liaison ou une charge pour modifier ou supprimer.');
   else o.append('Aucune étude ouverte.');
   // barre d'état
@@ -336,6 +340,9 @@ function copieDessin() {
   c.removeAttribute('id');
   const g = c.querySelector('#guide');
   if (g) g.remove();
+  // identifiants propres à la copie : sinon les pointes de flèches renvoient au dessin masqué
+  c.querySelectorAll('[id]').forEach(q => { q.id = 'copie-' + q.id; });
+  c.querySelectorAll('[marker-end]').forEach(q => q.setAttribute('marker-end', q.getAttribute('marker-end').replace('#', '#copie-')));
   return c;
 }
 function imprimer(...contenu) {

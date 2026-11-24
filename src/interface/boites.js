@@ -209,7 +209,7 @@ export function boiteSection(app) {
     let d, s;
     try { d = definition(false); if (!d) return; s = M.section(d); } catch (err) { return; }
     croquisSection(croquis, d, s);
-    [['A', D.frSig(s.A * 1e4, 5) + ' cm²'], ['Iz', D.frSig(s.Iz * 1e8, 5) + ' cm⁴'], ['vy sup.', D.frSig(s.vsup * 1e3, 4) + ' mm'], ['vy inf.', D.frSig(s.vinf * 1e3, 4) + ' mm']]
+    [['A', D.frCourt(s.A * 1e4, 5) + ' cm²'], ['Iz', D.frCourt(s.Iz * 1e8, 5) + ' cm⁴'], ['vy sup.', D.frCourt(s.vsup * 1e3, 4) + ' mm'], ['vy inf.', D.frCourt(s.vinf * 1e3, 4) + ' mm']]
       .forEach(([a, v]) => car.append(html('tr', {}, html('th', {}, a), html('td', {}, v))));
   }
   function afficher() {

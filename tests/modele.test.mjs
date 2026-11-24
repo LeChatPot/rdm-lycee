@@ -45,7 +45,9 @@ test('affichage : unités lisibles en français', () => {
   assert.equal(a.fleche.txt(-0.0157128), '−15,713 mm'); assert.equal(a.x.txt(2.9525), '2,953 m');
   assert.equal(a.x.txt(0.7), '0,70 m'); assert.equal(a.moment.txt(35357.19), '35,357 kN·m');
   assert.equal(D.fr(-8112, 0), '−8 112'); assert.equal(D.fr(0.00001, 2), '0,00'); assert.equal(D.pourChamp(5.905), '5,905');
-  assert.equal(D.fr(210000), '210 000');
+  assert.equal(D.fr(210000), '210\u202f000');
+  assert.equal(D.frCourt(39.12, 5), '39,12'); assert.equal(D.frCourt(166.66667, 5), '166,67'); assert.equal(D.frCourt(109234.4, 4), '109\u202f200');
+  assert.equal(a.repartie.donnee(-8112), '−8,112\u00a0kN/m'); assert.equal(D.afficheurs().force.donnee(-5000), '−5\u202f000\u00a0N');
 });
 
 test('solive CFA Saint-Lô : 15,71 mm à 2,95 m (RDM 7) et 5pL⁴/384EI', () => {

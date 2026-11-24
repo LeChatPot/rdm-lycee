@@ -5,8 +5,8 @@
 import { $, svg, texteSvg } from './base.js';
 
 export const VUES = {
-  deformee: { nom: 'Déformée', cle: 'v', grandeur: 'Flèche v', aff: 'fleche' },
-  pente: { nom: 'Pente', cle: 'th', grandeur: 'Pente θ', aff: 'pente' },
+  deformee: { nom: 'Déformée', cle: 'v', grandeur: 'v', aff: 'fleche' },
+  pente: { nom: 'Pente', cle: 'th', grandeur: 'θ', aff: 'pente' },
   T: { nom: 'Effort tranchant', cle: 'T', grandeur: 'Ty', aff: 'force' },
   Mf: { nom: 'Moment fléchissant', cle: 'Mf', grandeur: 'Mfz', aff: 'moment' },
   sSup: { nom: 'Contrainte, fibre supérieure', cle: 'sSup', grandeur: 'σ sup', aff: 'contrainte' },
@@ -32,13 +32,24 @@ export function dessiner(ctx) {
     texteSvg(s, W / 2, H / 2 + 20, 'Tu donneras le nombre de nœuds et leurs abscisses.', { class: 'discret', 'text-anchor': 'middle' });
     return;
   }
-  geo.X0 = Math.min(110, W * 0.1); geo.X1 = W - Math.min(110, W * 0.1);
+  const marge = Math.max(66, Math.min(110, W * 0.1));
+  geo.X0 = marge; geo.X1 = W - marge;
   geo.xA = e.noeuds[0].x; geo.xB = e.noeuds[e.noeuds.length - 1].x;
   const resultat = ctx.vue !== 'modele' && ctx.res.etat === 'ok';
   const Hs = resultat ? Math.max(230, H * 0.52) : H;
   geo.yP = resultat ? Hs - 126 : H * 0.5;
   definirFleches(s);
   const g = svg('g', { id: 'gPoutre' }, s);
+  // étiquettes : dessinées au-dessus du reste, sans se recouvrir
+  coucheTexte = svg('g', { id: 'gTextes' });
+  places = [];
+  e.charges.forEach(c => {
+    if (c.type !== 'force') return;
+    const px = xPix(D.noeud(e, c.noeud).x);
+    if (c.Fy) places.push([px - 6, geo.yP - 76, px + 6, geo.yP]);
+    if (c.Mz) places.push([px - 24, geo.yP - 24, px + 24, geo.yP + 8]);
+  });
+  e.liaisons.forEach(l => { const px = xPix(D.noeud(e, l.noeud).x); places.push([px - 17, geo.yP - 4, px + 17, geo.yP + 34]); });
   repere(g);
   repartitions(g, ctx);
   svg('line', { x1: geo.X0, y1: geo.yP, x2: geo.X1, y2: geo.yP, class: 'poutre' }, g);
@@ -48,13 +59,38 @@ export function dessiner(ctx) {
   const pp = e.charges.find(c => c.type === 'poids_propre');
   if (pp) poidsPropre(g, ctx, pp);
   noeuds(g, ctx, resultat);
+  g.appendChild(coucheTexte);
   if (resultat) diagramme(s, ctx, Hs, H);
 }
 
+let places = [], coucheTexte = null;
+/** Pose une étiquette à la première position libre. positions : [x, y, ancrage]. */
+function etiquette(texte, classe, donnees, positions) {
+  const l = texte.length * 6.7 + 6;
+  const rects = positions.map(([x, y, a]) => {
+    const x0 = a === 'start' ? x - 3 : (a === 'end' ? x - l + 3 : x - l / 2);
+    return [x0, y - 12, x0 + l, y + 4];
+  });
+  const dedans = r => r[0] >= 2 && r[2] <= geo.W - 2 && r[1] >= 2;
+  const libre = r => !places.some(p => r[0] < p[2] && r[2] > p[0] && r[1] < p[3] && r[3] > p[1]);
+  let i = rects.findIndex(r => dedans(r) && libre(r));
+  if (i < 0) i = Math.max(0, rects.findIndex(dedans));
+  const r = rects[i];
+  places.push(r);
+  const k = svg('g', Object.assign({ class: 'objet' }, donnees), coucheTexte);
+  svg('rect', { x: r[0], y: r[1], width: l, height: 16, class: 'fond' }, k);
+  texteSvg(k, positions[i][0], positions[i][1], texte, { class: classe, 'text-anchor': positions[i][2] });
+}
+/** Positions possibles de part et d'autre d'un point, de plus en plus haut (ou bas si pas > 0). */
+function autour(px, y, dx, pas, n) {
+  const p = [];
+  for (let i = 0; i < n; i++) p.push([px + dx, y + i * pas, 'start'], [px - dx, y + i * pas, 'end']);
+  return p;
+}
 function definirFleches(s) {
   const d = svg('defs', {}, s);
   [['fCharge', 'remplCharge'], ['fAxe', 'remplAxe'], ['fReac', 'remplReac']].forEach(([id, c]) => {
-    const m = svg('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, d);
+    const m = svg('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, d);
     svg('path', { d: 'M0,0 L10,5 L0,10 z', class: c }, m);
   });
 }
@@ -87,7 +123,7 @@ function noeuds(g, ctx, resultat) {
     const t = ctx.aff.x.val(n.x), k = rang(px, t.length * 3.6 + 6);
     if (k >= 0) texteSvg(gn, px, yN + 26 + 14 * k, t, { class: 'abscisse', 'text-anchor': 'middle' });
   });
-  texteSvg(g, geo.W - 10, yN + 26, 'x (' + ctx.aff.x.nom + ')', { class: 'discret', 'text-anchor': 'end' });
+  if (geo.W >= 640) texteSvg(g, geo.W - 10, yN + 26, 'x (' + ctx.aff.x.nom + ')', { class: 'discret', 'text-anchor': 'end' });
   // en résultats : actions de liaison sous les nœuds (toutes dans la notice si la place manque)
   if (resultat) {
     const lignes = [[], []];
@@ -115,13 +151,12 @@ function liaison(g, ctx, l) {
   const k = svg('g', { class: 'objet', 'data-liaison': l.id }, g);
   const d = D.LIAISONS[l.type], val = d.grandeur ? D.fr(l.valeur / d.k) + ' ' + d.unite : '';
   const bout = i === 0 ? -1 : (i === n.length - 1 ? 1 : 0);
-  const dehors = { 'text-anchor': bout === -1 ? 'end' : 'start', class: 'valeurLiaison' };
-  const dx = bout === -1 ? -18 : 18;
+  const dire = (t, positions) => etiquette(t, 'valeurLiaison', { 'data-liaison': l.id }, positions);
   switch (l.type) {
     case 'appui': case 'deplacement':
       svg('path', { d: `M${px},${y + 4} l-11,19 h22 z`, class: 'liaison' }, k);
       hachures(k, px - 16, px + 16, y + 25);
-      if (val) texteSvg(k, px + dx, y + 20, 'v = ' + val, dehors);
+      if (val) dire('v = ' + val, autour(px, y + 20, 20, 16, 1).concat(autour(px, y - 14, 12, -16, 6)));
       break;
     case 'encastrement':
       if (bout) {
@@ -138,16 +173,16 @@ function liaison(g, ctx, l) {
       break;
     case 'pente_nulle': case 'rotation':
       svg('path', { d: `M${px - 5},${y - 16} v32 M${px + 5},${y - 16} v32`, class: 'liaison' }, k);
-      texteSvg(k, px, y - 24, l.type === 'rotation' ? 'θ = ' + val : 'θ = 0', { class: 'valeurLiaison', 'text-anchor': 'middle' });
+      dire(l.type === 'rotation' ? 'θ = ' + val : 'θ = 0', [[px, y - 24, 'middle']].concat(autour(px, y - 22, 12, -16, 6)));
       break;
     case 'ressort_v':
       svg('path', { d: `M${px},${y + 4} v3 l7,3 l-14,4 l14,4 l-14,4 l7,3 v3`, class: 'liaison' }, k);
       hachures(k, px - 14, px + 14, y + 30);
-      texteSvg(k, px + dx, y + 22, 'k = ' + val, dehors);
+      dire('k = ' + val, autour(px, y + 22, 20, 16, 1).concat(autour(px, y - 14, 12, -16, 6)));
       break;
     case 'ressort_r':
       svg('path', { d: `M${px},${y} m0,-5 a5,5 0 1,1 -5,5 a10,10 0 1,0 10,-13 a12,12 0 0,0 -12,2`, class: 'liaison' }, k);
-      texteSvg(k, px + dx, y - 22, 'k = ' + val, dehors);
+      dire('k = ' + val, autour(px, y + 22, 14, 16, 1).concat(autour(px, y - 30, 12, -16, 8)));
   }
   svg('rect', { x: px - 18, y: l.type === 'encastrement' && bout ? y - 30 : y + 8, width: 36, height: l.type === 'encastrement' && bout ? 60 : 30, class: 'prise' }, k);
 }
@@ -156,17 +191,17 @@ function liaison(g, ctx, l) {
 function force(g, ctx, c) {
   const px = xPix(D.noeud(ctx.etude, c.noeud).x), y = geo.yP;
   const k = svg('g', { class: 'objet', 'data-charge': c.id }, g);
-  const droite = px > geo.W - 170, ancre = { class: 'valeurCharge', 'text-anchor': droite ? 'end' : 'start' }, dx = droite ? -8 : 8;
+  const dire = (t, positions) => etiquette(t, 'valeurCharge', { 'data-charge': c.id }, positions);
   if (c.Fy) {
     const bas = c.Fy < 0;
     svg('line', { x1: px, y1: bas ? y - 74 : y - 8, x2: px, y2: bas ? y - 8 : y - 74, class: 'charge epais', 'marker-end': 'url(#fCharge)' }, k);
-    fondTexte(k, px + dx, y - 66, ctx.aff.force.txt(c.Fy), ancre);
+    dire(ctx.aff.force.donnee(c.Fy), autour(px, y - 66, 9, -16, 8));
     svg('rect', { x: px - 10, y: y - 76, width: 20, height: 62, class: 'prise' }, k);
   }
   if (c.Mz) {
     const r = 20, trigo = c.Mz > 0;
     svg('path', { d: trigo ? `M${px + r},${y + 6} A${r},${r} 0 1,0 ${px - r},${y + 6}` : `M${px - r},${y + 6} A${r},${r} 0 1,1 ${px + r},${y + 6}`, class: 'charge epais', 'marker-end': 'url(#fCharge)' }, k);
-    fondTexte(k, px + (droite ? -26 : 26), y - 14 - (c.Fy ? 6 : 0), ctx.aff.moment.txt(c.Mz), ancre);
+    dire(ctx.aff.moment.donnee(c.Mz), autour(px, y - 30, 10, -16, 9));
     svg('circle', { cx: px, cy: y, r: r + 5, class: 'priseCouple' }, k);
   }
 }
@@ -203,8 +238,9 @@ function repartitions(g, ctx) {
       svg('line', sgn(p) < 0 ? { x1: x, y1: haut, x2: x, y2: base, class: 'charge', 'marker-end': 'url(#fCharge)' }
         : { x1: x, y1: base, x2: x, y2: haut, class: 'charge', 'marker-end': 'url(#fCharge)' }, k);
     }
-    const t = c.type === 'uniforme' ? ctx.aff.repartie.txt(c.p1) : ctx.aff.repartie.val(c.p1) + ' → ' + ctx.aff.repartie.txt(c.p2);
-    texteSvg(k, (xa + xb) / 2, base - Math.max((ha + hb) / 2, 10) - 6, t, { class: 'valeurCharge', 'text-anchor': 'middle' });
+    const t = c.type === 'uniforme' ? ctx.aff.repartie.donnee(c.p1) : 'de ' + ctx.aff.repartie.donnee(c.p1) + ' à ' + ctx.aff.repartie.donnee(c.p2);
+    const yt = base - Math.max(ha, hb) - 6;
+    etiquette(t, 'valeurCharge', { 'data-charge': c.id }, [0.5, 0.35, 0.65, 0.2, 0.8].map(q => [xa + (xb - xa) * q, yt, 'middle']).concat([[(xa + xb) / 2, yt - 16, 'middle']]));
     svg('rect', { x: xa, y: base - Math.max(ha, hb) - 18, width: Math.max(1, xb - xa), height: Math.max(ha, hb) + 14, class: 'prise' }, k);
     delete c._niveau;
   });

@@ -2,7 +2,7 @@
    ModeleRDM — point d'entrée du modèle d'étude (démarche de RDM 7 –
    Flexion). Regroupé par scripts/build.mjs, testé par tests/.
    ===================================================================== */
-import { lireNombre, nombreObligatoire, fr, frSig, pourChamp, afficheurs, UNITES } from './nombres.js';
+import { lireNombre, nombreObligatoire, fr, frCourt, pourChamp, afficheurs, UNITES } from './nombres.js';
 import {
   LIAISONS, CHARGES, etudeVide, materiauBibliotheque, longueur, numero, noeud, creerNoeuds, ajouterNoeud, deplacerNoeud, modifierAbscisses,
   supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
@@ -13,7 +13,7 @@ import { manques, versMoteur, estMecanisme, resoudre, valeursEnUnPoint } from '.
 import { construireNotice } from './notice.js';
 
 const ModeleRDM = {
-  lireNombre, nombreObligatoire, fr, frSig, pourChamp, afficheurs, UNITES,
+  lireNombre, nombreObligatoire, fr, frCourt, pourChamp, afficheurs, UNITES,
   LIAISONS, CHARGES, etudeVide, materiauBibliotheque, longueur, numero, noeud, creerNoeuds, ajouterNoeud, deplacerNoeud, modifierAbscisses,
   supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier,
