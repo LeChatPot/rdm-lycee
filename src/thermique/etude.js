@@ -13,6 +13,19 @@ export function etudeThermiqueVide() {
     parois: [{ couches: [] }, { couches: [] }], comparer: false, compteur: 0
   };
 }
+/** Champs facultatifs : inertie (ρ, Cp) et impact carbone. */
+function facultatifs(c, v) {
+  [['rho', 'Masse volumique ρ'], ['cp', 'Capacité Cp']].forEach(function (q) {
+    if (c[q[0]] === undefined || c[q[0]] === null) return;
+    if (!(c[q[0]] > 0)) throw new Error(q[1] + ' : la valeur doit être plus grande que 0.');
+    if (!c.membrane && c.R === undefined) v[q[0]] = c[q[0]];
+  });
+  if (c.carbone !== undefined && c.carbone !== null) {
+    if (typeof c.carbone !== 'number' || !isFinite(c.carbone)) throw new Error('Impact carbone : écris un nombre.');
+    v.carbone = c.carbone;
+  }
+  return v;
+}
 /** Contrôle une couche saisie et n'en garde que les champs connus. */
 function verifier(c) {
   var nom = String(c.nom || '').trim(), v = { nom: nom };
@@ -20,14 +33,14 @@ function verifier(c) {
   if (c.membrane) {
     if (!(c.sd > 0)) throw new Error('Sd : la valeur doit être plus grande que 0.');
     v.membrane = true; v.e = 0.0002; v.lambda = 1; v.sd = c.sd;
-    return v;
+    return facultatifs(c, v);
   }
   if (!(c.e > 0)) throw new Error('Épaisseur : la valeur doit être plus grande que 0.');
   if (c.R !== undefined) { // couche donnée par sa résistance (lame d'air)
     if (!(c.R > 0)) throw new Error('Résistance R : la valeur doit être plus grande que 0.');
     v.e = c.e; v.R = c.R; v.lambda = c.e / c.R;
     if (c.mu !== undefined && c.mu !== null) { if (!(c.mu > 0)) throw new Error('μ : la valeur doit être plus grande que 0.'); v.mu = c.mu; }
-    return v;
+    return facultatifs(c, v);
   }
   if (!(c.lambda > 0)) throw new Error('Conductivité λ : la valeur doit être plus grande que 0.');
   v.e = c.e; v.lambda = c.lambda;
@@ -38,7 +51,7 @@ function verifier(c) {
     if (!(m.largeur > 0) || !(m.entraxe > m.largeur)) throw new Error('Montants : l\'entraxe doit être plus grand que la largeur.');
     v.montant = { lambda: m.lambda, largeur: m.largeur, entraxe: m.entraxe };
   }
-  return v;
+  return facultatifs(c, v);
 }
 export function ajouterCouche(et, k, couche) {
   var c = verifier(couche);

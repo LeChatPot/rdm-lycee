@@ -46,7 +46,7 @@ function regrouperInterface() {
 }
 /** Page Thermique : tout dans une seule fonction (sans le moteur des poutres). */
 function regrouperThermique() {
-  MODULES.thermique = ['../modele/nombres.js', '../modele/historique.js', 'materiaux.js', 'paroi.js', 'humidite.js', 'etude.js', '../interface/base.js', '../interface/boite.js', 'app.js'];
+  MODULES.thermique = ['../modele/nombres.js', '../modele/historique.js', 'materiaux.js', 'paroi.js', 'humidite.js', 'confort.js', 'carbone.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', 'app.js'];
   return `(function () {\n'use strict';\n${assembler('thermique')}\n})();\n`.replace("'use strict';", "'use strict';\nvar D = { nombreObligatoire: function (a, b, c) { return nombreObligatoire(a, b, c); } };");
 }
 /** Produit la page Thermique autonome (dist/thermique.html). */

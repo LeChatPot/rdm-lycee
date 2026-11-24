@@ -6,6 +6,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calculerParoi, ecart, TYPES_PAROI } from '../src/thermique/paroi.js';
 import { pressionSaturante, pointDeRosee, calculerHumidite, DELTA0 } from '../src/thermique/humidite.js';
+import { calculerConfort, profondeur, PERIODE } from '../src/thermique/confort.js';
+import { calculerCarbone } from '../src/thermique/carbone.js';
+import { EXEMPLES_THERMIQUE } from '../src/thermique/exemples.js';
 import { CONDUCTIVITES } from '../src/thermique/materiaux.js';
 import * as E from '../src/thermique/etude.js';
 
@@ -133,4 +136,65 @@ test('parois des TP : mêmes R et U que les dossiers (lame ventilée, R donnée)
   const lame = U(N, [{ e: 0.013, lambda: 0.325 }, { e: 0.015, R: 0.16 }, { e: 0.2, lambda: 0.039 }, { e: 0.04, lambda: 0.042 }, { e: 0.015, lambda: 1.15 }]);
   proche(lame.RT, 0.17 + 0.04 + 0.16 + 0.2 / 0.039 + 0.04 / 0.042 + 0.015 / 1.15, 'lame d\'air', 1e-9);
   const e = E.etudeThermiqueVide(); assert.equal(E.ajouterCouche(e, 0, { nom: 'Lame', e: 0.015, R: 0.16 }).R, 0.16); assert.throws(() => E.ajouterCouche(e, 0, { nom: 'Lame', e: 0.015, R: 0 }), /Résistance R/);
+});
+
+test('confort d\'été : mur de béton de 20 cm, valeurs d\'ISO 13786 citées par QuickField', () => {
+  // quickfield.com/advanced/iso_13786_2007_case_d1.htm : δ 0,144 m ; U 3,56 ; Y11 5,70 (0,95 h) ; Y22 11,59 (1,87 h) ; Y12 1,83 (−5,68 h)
+  // tolérance : la moitié du dernier chiffre publié
+  const r = calculerConfort({ Rsi: 0.13, Rse: 0.04, couches: [{ nom: 'Béton', e: 0.2, lambda: 1.8, rho: 2400, cp: 1000 }] });
+  const a = (v, w, d, q) => assert.ok(Math.abs(v - w) <= d, q + ' : ' + v + ' au lieu de ' + w);
+  a(profondeur(1.8, 2400, 1000), 0.144, 0.0005, 'δ'); a(r.U, 3.56, 0.005, 'U'); a(r.Y11, 5.70, 0.005, 'Y11'); a(r.avance11, 0.95, 0.005, 'avance Y11');
+  a(r.Y22, 11.59, 0.005, 'Y22'); a(r.avance22, 1.87, 0.005, 'avance Y22'); a(r.Y12, 1.83, 0.005, 'Y12'); a(r.dephasage, 5.68, 0.005, 'déphasage');
+});
+
+test('confort d\'été : calcul pas à pas dans le temps (différences finies), trois couches', () => {
+  // calcul indépendant de la méthode des matrices ; tolérance 1 % (maillage de 2,5 mm, pas de 30 s)
+  const couches = [{ nom: 'Plâtre', e: 0.0125, lambda: 0.25, rho: 825, cp: 1000 }, { nom: 'Laine', e: 0.14, lambda: 0.042, rho: 70, cp: 1030 }, { nom: 'Béton', e: 0.2, lambda: 2, rho: 2450, cp: 1000 }];
+  for (const ordre of [couches, [...couches].reverse()]) {
+    const Rsi = 0.13, Rse = 0.04, dx = 0.0025, dt = 30, r = calculerConfort({ Rsi, Rse, couches: ordre });
+    const k = [], C = []; ordre.forEach(c => { for (let i = 0; i < Math.round(c.e / dx); i++) { k.push(c.lambda); C.push(c.rho * c.cp * dx); } });
+    const n = k.length, G = [1 / (Rsi + dx / 2 / k[0])]; for (let i = 1; i < n; i++) G.push(1 / (dx / 2 / k[i - 1] + dx / 2 / k[i])); G.push(1 / (Rse + dx / 2 / k[n - 1]));
+    let T = new Float64Array(n), re = 0, im = 0; const w = 2 * Math.PI / PERIODE, N = PERIODE / dt, jours = 12, cp = new Float64Array(n), d = new Float64Array(n);
+    for (let j = 1; j <= jours * N; j++) { // Crank-Nicolson, dedans à 0, dehors cos(ωt)
+      const Te = (Math.cos(w * (j - 1) * dt) + Math.cos(w * j * dt)) / 2;
+      for (let i = 0; i < n; i++) {
+        const ga = G[i] / 2, gb = G[i + 1] / 2, s = C[i] / dt;
+        const g = (i ? T[i - 1] : 0), h = (i < n - 1 ? T[i + 1] : 0);
+        let b = s * T[i] + ga * (g - T[i]) + gb * (h - T[i]); if (i === n - 1) b += 2 * gb * Te;
+        const A = i ? -ga : 0, B = s + ga + gb, D = B - A * (i ? cp[i - 1] : 0);
+        cp[i] = i < n - 1 ? -gb / D : 0; d[i] = (b - A * (i ? d[i - 1] : 0)) / D;
+      }
+      for (let i = n - 1; i >= 0; i--) T[i] = d[i] - (i < n - 1 ? cp[i] * T[i + 1] : 0);
+      if (j > (jours - 1) * N) { const q = G[0] * T[0], t = j * dt; re += q * Math.cos(w * t) * 2 / N; im += q * Math.sin(w * t) * 2 / N; }
+    }
+    proche(Math.hypot(re, im), r.Y12, 'Y12', 0.01);
+    proche(((Math.atan2(im, re) + 2 * Math.PI) % (2 * Math.PI)) / w / 3600, r.dephasage % 24, 'déphasage', 0.01);
+  }
+});
+
+test('confort d\'été : cas limites', () => {
+  // sans masse : f = 1, pas de déphasage ; paroi très épaisse : déphasage ≈ e/δ (au-delà de 24 h, sans perdre un tour)
+  const l = calculerConfort({ Rsi: 0.13, Rse: 0.04, couches: [{ nom: 'Air', e: 0.02, R: 0.16, lambda: 0.125 }] });
+  proche(l.f, 1, 'f', 1e-9); assert.ok(Math.abs(l.dephasage) < 1e-9);
+  const b = { nom: 'Béton', lambda: 1.8, rho: 2400, cp: 1000 }, g = e => calculerConfort({ Rsi: 0.13, Rse: 0.04, couches: [{ ...b, e }] }).dephasage;
+  proche(g(1.5) - g(1.2), 0.3 / profondeur(1.8, 2400, 1000) * 24 / (2 * Math.PI), 'retard par mètre', 1e-3); assert.ok(g(1.5) > 24);
+  // isolation extérieure : plus d'inertie côté intérieur, même U
+  const p = { Rsi: 0.13, Rse: 0.04 }, i = { nom: 'Laine', e: 0.14, lambda: 0.042, rho: 70, cp: 1030 }, m = { nom: 'Béton', e: 0.2, lambda: 2, rho: 2450, cp: 1000 };
+  const iti = calculerConfort({ ...p, couches: [i, m] }), ite = calculerConfort({ ...p, couches: [m, i] });
+  proche(iti.U, ite.U, 'U', 1e-12); assert.ok(ite.kappa > 5 * iti.kappa);
+  assert.match(calculerConfort({ ...p, couches: [{ nom: 'Bois', e: 0.1, lambda: 0.13, cp: 1600 }] }).message, /ρ ou Cp pour la couche 1/);
+});
+
+test('carbone : somme des couches, valeur manquante, valeur négative admise', () => {
+  const c = calculerCarbone([{ nom: 'a', carbone: 12.5 }, { nom: 'b', carbone: -4 }]); assert.equal(c.ok, true); proche(c.total, 8.5, 'total', 1e-12);
+  const m = calculerCarbone([{ nom: 'a', carbone: 12.5 }, { nom: 'b' }]); assert.equal(m.ok, false); assert.match(m.message, /couche 2 \(b\)/);
+  const e = E.etudeThermiqueVide(); E.ajouterCouche(e, 0, { nom: 'x', e: 0.1, lambda: 1, rho: 1000, cp: 1000, carbone: 0 });
+  const f = E.lireEtudeThermique(JSON.stringify(e)); assert.deepEqual([f.parois[0].couches[0].carbone, f.parois[0].couches[0].rho], [0, 1000]);
+  assert.throws(() => E.ajouterCouche(e, 0, { nom: 'x', e: 0.1, lambda: 1, carbone: 'a' }), /nombre/); assert.throws(() => E.ajouterCouche(e, 0, { nom: 'x', e: 0.1, lambda: 1, rho: 0 }), /plus grande que 0/);
+});
+
+test('exemples : ils se calculent et se relisent', () => {
+  assert.equal(EXEMPLES_THERMIQUE.length, 3);
+  EXEMPLES_THERMIQUE.forEach(x => { const e = x.etude(), f = E.lireEtudeThermique(JSON.stringify(e)); [0, 1].slice(0, e.comparer ? 2 : 1).forEach(k => { const r = calculerParoi(E.pourCalcul(f, k)); assert.ok(r.ok && calculerHumidite(E.pourCalcul(f, k), r).ok && calculerConfort(E.pourCalcul(f, k)).ok, x.nom); }); });
+  CONDUCTIVITES.forEach(m => assert.ok(m.cp >= 450 && m.cp <= 1700, m.nom));
 });

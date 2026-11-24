@@ -9,13 +9,16 @@ import { fr, pourChamp } from '../modele/nombres.js';
 import { CONDUCTIVITES, SOURCE_LAMBDA } from './materiaux.js';
 import { TYPES_PAROI, SOURCE_RS, SOURCE_OSSATURE, calculerParoi, fractionMontant, ecart } from './paroi.js';
 import { SOURCE_HUMIDITE, calculerHumidite, sdCouche } from './humidite.js';
+import { SOURCE_CONFORT, calculerConfort } from './confort.js';
+import { SOURCE_CARBONE, calculerCarbone } from './carbone.js';
+import { EXEMPLES_THERMIQUE } from './exemples.js';
 import {
   etudeThermiqueVide, ajouterCouche, modifierCouche, supprimerCouche, deplacerCouche, definirAmbiances, comparer, pourCalcul, lireEtudeThermique
 } from './etude.js';
 
 const CLE = 'rdm-lycee-thermique', TEINTES = ['#8fa3b8', '#c9b48a', '#d98f7a', '#7fb3a0', '#b59ac9', '#d6c36a'];
 const historique = creerHistorique(etudeThermiqueVide());
-let et, res, hum, vue = 'temperature', message = null, garde = true;
+let et, res, hum, conf, carb, vue = 'temperature', message = null, garde = true;
 
 function stockage() { try { return window.localStorage; } catch (err) { return null; } }
 function modifier(op) {
@@ -35,6 +38,8 @@ function actualiser() {
   et = historique.courant();
   res = [0, 1].map(k => calculerParoi(pourCalcul(et, k)));
   hum = [0, 1].map(k => calculerHumidite(pourCalcul(et, k), res[k]));
+  conf = [0, 1].map(k => calculerConfort(pourCalcul(et, k)));
+  carb = [0, 1].map(k => calculerCarbone(et.parois[k].couches));
   afficher();
 }
 const NOM = k => (et.comparer ? 'Paroi ' + 'AB'[k] : 'Paroi');
@@ -69,6 +74,11 @@ function boiteCouche(k, c) {
         champ('mLargeur', 'Largeur d\'un montant', c && c.montant ? pourChamp(c.montant.largeur * 1000) : '', 'mm'),
         champ('mEntraxe', 'Entraxe', c && c.montant ? pourChamp(c.montant.entraxe * 1000) : '', 'mm'),
         html('p', { class: 'aide' }, 'Laisse vide si la couche est continue. Exemple de λ : sapin 0,11 ; douglas, pin 0,13.')),
+      html('details', { class: 'montants plus', open: !!(c && typeof c.carbone === 'number') }, html('summary', {}, 'Confort d\'été et carbone'),
+        champ('rho', 'Masse volumique ρ', c && c.rho ? pourChamp(c.rho) : '', 'kg/m³'),
+        champ('cp', 'Capacité thermique Cp', c && c.cp ? pourChamp(c.cp) : '', 'J/(kg·K)'),
+        champ('carbone', 'Impact carbone, pour cette épaisseur', c && typeof c.carbone === 'number' ? pourChamp(c.carbone) : '', 'kg CO₂/m²'),
+        html('p', { class: 'aide' }, 'Facultatif. Impact carbone : lis la fiche INIES du produit, pour 1 m² de paroi (montants compris).')),
       html('p', { class: 'aide', id: 'sourceLambda' }, 'Choisis un matériau à gauche, ou écris le nom et λ lus dans ton dossier ressource.')))],
     valider: bo => {
       const nom = bo.querySelector('[name=nom]').value.trim();
@@ -82,15 +92,17 @@ function boiteCouche(k, c) {
           v.montant = { lambda: lire(bo, 'mNom', 'λ des montants', { positif: true }), largeur: lire(bo, 'mLargeur', 'Largeur d\'un montant', { positif: true }) / 1000, entraxe: lire(bo, 'mEntraxe', 'Entraxe', { positif: true }) / 1000 };
         }
       }
+      if (!membrane && !parR) { if (rempli('rho')) v.rho = lire(bo, 'rho', 'ρ', { positif: true }); if (rempli('cp')) v.cp = lire(bo, 'cp', 'Cp', { positif: true }); }
+      if (rempli('carbone')) v.carbone = lire(bo, 'carbone', 'Impact carbone');
       modifier(q => { if (c) modifierCouche(q, k, c.id, v); else ajouterCouche(q, k, v); });
     }
   });
   let groupe = '', membrane = !!(c && c.membrane), parR = !!(c && c.R);
   const montrer = () => {
     const cache = (n, oui) => { b.querySelector('[name=' + n + ']').closest('label').hidden = oui; };
-    cache('e', membrane); cache('lambda', membrane || parR); cache('mu', membrane); cache('R', !parR);
+    cache('e', membrane); cache('lambda', membrane || parR); cache('mu', membrane); cache('R', !parR); cache('rho', membrane || parR); cache('cp', membrane || parR);
     b.querySelector('[name=sd]').closest('label').hidden = !membrane;
-    b.querySelector('.montants').hidden = membrane || parR;
+    b.querySelector('.montants:not(.plus)').hidden = membrane || parR;
   };
   const choisir = bouton => listeM.querySelectorAll('button').forEach(q => q.classList.toggle('choisi', q === bouton));
   listeM.append(html('strong', {}, 'Membrane'), html('button', {
@@ -117,6 +129,8 @@ function boiteCouche(k, c) {
         membrane = false; parR = false; montrer();
         b.querySelector('[name=lambda]').value = pourChamp(m.lambda);
         b.querySelector('[name=mu]').value = m.mu ? pourChamp(m.mu) : '';
+        b.querySelector('[name=rho]').value = m.rho ? pourChamp(m.rho) : '';
+        b.querySelector('[name=cp]').value = m.cp ? pourChamp(m.cp) : '';
         $('#sourceLambda').textContent = m.nom + ' : λ = ' + fr(m.lambda) + ' W/(m·K), valeur par défaut. Source : ' + SOURCE_LAMBDA + ', § ' + m.par + '.';
         choisir(ev.currentTarget);
         const e = b.querySelector('[name=e]');
@@ -158,6 +172,12 @@ function boiteNouvelle() {
   });
 }
 
+function boiteExemples() {
+  const b = ouvrirBoite({ id: 'exemples', titre: 'Exemples', sansOK: true, corps: [html('div', { class: 'bibliotheque' }, EXEMPLES_THERMIQUE.map((x, i) => html('button', {
+    type: 'button', 'data-exemple': i, onclick: () => { b.close(); remplacer(x.etude()); }
+  }, x.nom))), html('p', { class: 'aide' }, 'L\'exemple remplace l\'étude en cours (Ctrl+Z pour revenir).')] });
+}
+
 /* ---------------- dessin ---------------- */
 function dessiner() {
   const s = $('#dessin');
@@ -185,15 +205,17 @@ function paroi(s, k, x0, L, H) {
   const mx = Math.max(60, L * 0.14), dispo = L - 2 * mx, mini = Math.min(22, dispo / p.length);
   const libre = dispo - mini * p.length, xs = [x0 + mx];
   p.forEach((c, i) => xs.push(xs[i] + mini + libre * c.e / r.epaisseur));
-  const y0 = 64, y1 = H - 96;
+  const y0 = 64, y1 = vue === 'confort' || vue === 'carbone' ? y0 + Math.min(110, H * 0.22) : H - 96;
   p.forEach((c, i) => {
     const q = svg('g', { class: 'objet couche', 'data-couche': c.id, 'data-paroi': k }, g);
     svg('rect', { x: xs[i], y: y0, width: xs[i + 1] - xs[i], height: y1 - y0, fill: teinte(c), class: 'remplissage' }, q);
-    if (c.montant && xs[i + 1] - xs[i] > 14) for (let y = y0 + 20; y < y1 - 40; y += 64) svg('rect', { x: xs[i] + 2, y, width: xs[i + 1] - xs[i] - 4, height: 14, fill: '#b98b55', class: 'montantDessin' }, q);
+    if (c.montant && xs[i + 1] - xs[i] > 14) for (let y = y0 + 20; y < y1 - (y1 - y0 > 150 ? 40 : 14); y += 64) svg('rect', { x: xs[i] + 2, y, width: xs[i + 1] - xs[i] - 4, height: 14, fill: '#b98b55', class: 'montantDessin' }, q);
     svg('circle', { cx: (xs[i] + xs[i + 1]) / 2, cy: y0 - 14, r: 10, class: 'pastille' }, q);
     texteSvg(q, (xs[i] + xs[i + 1]) / 2, y0 - 9.5, i + 1, { class: 'numero', 'text-anchor': 'middle' });
     if (xs[i + 1] - xs[i] > 40 && !c.membrane) texteSvg(q, (xs[i] + xs[i + 1]) / 2, y1 - 10, fr(c.e * 1000) + ' mm', { class: 'epaisseur', 'text-anchor': 'middle' });
   });
+  if (vue === 'confort') { confort(g, k, x0, L, y0, H); return; }
+  if (vue === 'carbone') { carbone(g, k, x0, L, y0, H); return; }
   if (vue === 'humidite') { vapeur(g, k, xs, y0, y1, x0, L, H); return; }
   // températures
   const tmin = Math.min(et.Ti, et.Te), tmax = Math.max(et.Ti, et.Te), amp = tmax - tmin || 1;
@@ -240,6 +262,43 @@ function vapeur(g, k, xs, y0, y1, x0, L, H) {
   texteSvg(g, x0 + L / 2, H - 14, 'Sd = ' + fr(h.Sd, 1) + ' m  |  ' + (h.condense ? 'condensation : ' + fr(h.debit, 1) + ' g/m² par jour' : 'pas de condensation'), { class: 'resume', 'text-anchor': 'middle' });
 }
 
+/** Confort d'été : oscillation extérieure et flux intérieur sur 36 h. */
+function confort(g, k, x0, L, y0, H) {
+  const c = conf[k], haut = y0 + Math.min(110, H * 0.22) + 44, bas = H - 66;
+  if (!c.ok) { texteSvg(g, x0 + L / 2, (haut + bas) / 2, c.message, { 'text-anchor': 'middle' }); return; }
+  const xa = x0 + 46, xb = x0 + L - 16, ym = (haut + bas) / 2, a = (bas - haut) / 2 - 8, duree = 48;
+  const X = h => xa + (xb - xa) * h / duree, Y = v => ym - a * v;
+  svg('line', { x1: xa, y1: ym, x2: xb, y2: ym, class: 'axe' }, g);
+  for (let h = 0; h <= duree; h += 12) { svg('line', { x1: X(h), y1: ym - 4, x2: X(h), y2: ym + 4, class: 'axe' }, g); texteSvg(g, X(h), bas + 16, h + ' h', { class: 'discret', 'text-anchor': h === duree ? 'end' : 'middle' }); }
+  texteSvg(g, xa - 6, Y(1) + 4, '100 %', { class: 'discret', 'text-anchor': 'end' }); texteSvg(g, xa - 6, ym + 4, '0', { class: 'discret', 'text-anchor': 'end' });
+  const onde = (amp, retard, cl) => { let d = ''; for (let i = 0; i <= 192; i++) { const h = duree * i / 192; d += (i ? 'L' : 'M') + X(h).toFixed(1) + ',' + Y(amp * Math.cos(2 * Math.PI * (h - 12 - retard) / 24)).toFixed(1); } svg('path', { d, class: cl }, g); };
+  onde(1, 0, 'psat'); onde(c.f, c.dephasage, 'courbe chaud');
+  svg('line', { x1: X(12), y1: Y(1), x2: X(12), y2: ym, class: 'rappel' }, g);
+  if (12 + c.dephasage <= duree) {
+    const x1 = X(12), x2 = X(12 + c.dephasage), yf = Y(Math.max(c.f, 0)) - 12;
+    svg('line', { x1: x2, y1: Y(c.f), x2, y2: ym, class: 'rappel' }, g);
+    svg('line', { x1, y1: yf, x2, y2: yf, class: 'cote' }, g);
+    texteSvg(g, x2 + 6, yf + 4, fr(c.dephasage, 1) + ' h', { class: 'valeurExtreme' });
+  }
+  texteSvg(g, x0 + L / 2, H - 32, 'pointillé : dehors   –   trait plein : flux qui entre', { class: 'discret', 'text-anchor': 'middle' });
+  texteSvg(g, x0 + L / 2, H - 12, 'déphasage ' + fr(c.dephasage, 1) + ' h  |  amortissement f = ' + fr(c.f, 3), { class: 'resume', 'text-anchor': 'middle' });
+}
+/** Carbone : une barre par couche, même échelle pour A et B. */
+function carbone(g, k, x0, L, y0, H) {
+  const p = et.parois[k].couches, c = carb[k], haut = y0 + Math.min(110, H * 0.22) + 26, bas = H - 44;
+  const tous = carb.slice(0, nombreParois()).flatMap(q => q.valeurs || []).filter(v => v !== null), vmax = Math.max(...tous, 0), vmin = Math.min(...tous, 0), amp = vmax - vmin || 1;
+  const pas = Math.min(40, (bas - haut) / p.length), xa = x0 + 40, xb = x0 + L - 90, X = v => xa + (xb - xa) * (v - vmin) / amp;
+  svg('line', { x1: X(0), y1: haut, x2: X(0), y2: haut + pas * p.length, class: 'axe' }, g);
+  p.forEach((q, i) => {
+    const y = haut + pas * i, v = c.valeurs[i];
+    texteSvg(g, x0 + 14, y + pas / 2 + 5, i + 1, { class: 'numero', 'text-anchor': 'middle' });
+    if (v === null) { texteSvg(g, X(0) + 8, y + pas / 2 + 5, 'à saisir', { class: 'discret' }); return; }
+    svg('rect', { x: Math.min(X(0), X(v)), y: y + 4, width: Math.max(1, Math.abs(X(v) - X(0))), height: Math.max(6, pas - 8), fill: teinte(q), class: 'barreCarbone' }, g);
+    texteSvg(g, Math.max(X(v), X(0)) + 8, y + pas / 2 + 5, fr(v, 1));
+  });
+  texteSvg(g, x0 + L / 2, H - 14, c.ok ? 'total : ' + fr(c.total, 1) + ' kg CO₂ éq./m²' : 'total incomplet', { class: 'resume', 'text-anchor': 'middle' });
+}
+
 const juste = r => r.ok && r.valable !== false;
 function resume(r) {
   return juste(r) ? 'R = ' + fr(r.RT, 2) + ' m²·K/W  |  U = ' + fr(r.U, 3) + ' W/(m²·K)  |  φ = ' + fr(r.phi, 2) + ' W/m²' : 'R, U et φ non calculables ici : montants trop conducteurs';
@@ -249,7 +308,14 @@ function tableauCouches(k) {
   const r = res[k], l = et.parois[k].couches;
   return html('table', { class: 'couches' }, html('caption', {}, NOM(k)),
     html('tbody', {}, l.map((c, i) => html('tr', { tabindex: 0, 'data-couche': c.id, 'data-paroi': k, title: 'Modifier ou supprimer' },
-      html('td', {}, String(i + 1)), html('td', {}, c.nom + (c.montant ? ' + montants ' + fr(fractionMontant(c) * 100, 1) + ' %' : '')), html('td', {}, c.membrane ? '' : fr(c.e * 1000) + ' mm'), html('td', {}, vue === 'humidite' ? (sdCouche(c) > 0 ? 'Sd ' + fr(sdCouche(c), 2) : 'Sd ?') : (c.membrane ? '' : (c.R ? 'R donnée' : 'λ ' + fr(c.lambda)))), html('td', {}, c.membrane ? (vue === 'humidite' ? '' : 'Sd ' + fr(c.sd)) : 'R ' + fr(r.R[i], 3))))));
+      html('td', {}, String(i + 1)), html('td', {}, c.nom + (c.montant ? ' + montants ' + fr(fractionMontant(c) * 100, 1) + ' %' : '')), html('td', {}, c.membrane ? '' : fr(c.e * 1000) + ' mm'), ...colonnes(c, r, i).map(t => html('td', {}, t))))));
+}
+/** Deux dernières colonnes du tableau, selon l'onglet. */
+function colonnes(c, r, i) {
+  if (vue === 'carbone') return [typeof c.carbone === 'number' ? fr(c.carbone, 1) + ' kg' : 'kg ?'];
+  if (vue === 'confort') return c.membrane || c.R ? ['', c.membrane ? '' : 'R ' + fr(c.R)] : [c.rho ? 'ρ ' + fr(c.rho) : 'ρ ?', c.cp ? 'Cp ' + fr(c.cp) : 'Cp ?'];
+  if (vue === 'humidite') return [sdCouche(c) > 0 ? 'Sd ' + fr(sdCouche(c), 2) : 'Sd ?', c.membrane ? '' : 'R ' + fr(r.R[i], 3)];
+  return c.membrane ? ['', 'Sd ' + fr(c.sd)] : [c.R ? 'R donnée' : 'λ ' + fr(c.lambda), 'R ' + fr(r.R[i], 3)];
 }
 function afficher() {
   document.title = (et.titre ? et.titre + ' – ' : '') + 'RDM Lycée – Thermique';
@@ -282,6 +348,16 @@ function afficherMessage() {
     const l = (et.comparer ? [0, 1] : [0]).map(k => (et.comparer ? 'Paroi ' + 'AB'[k] + ' : ' : '') + phraseHumidite(k));
     texte = l.join('   |   ') + '  Indicatif.';
     genre = hum.slice(0, nombreParois()).some(h => !h.ok) ? 'info' : (hum.slice(0, nombreParois()).some(h => h.condense || h.surface) ? 'attention' : 'ok');
+  } else if (vue === 'confort' && a.ok && (!et.comparer || b.ok)) {
+    const l = conf.slice(0, nombreParois()), faux = l.findIndex(q => !q.ok);
+    genre = faux >= 0 ? 'info' : 'ok';
+    texte = faux >= 0 ? (et.comparer ? 'Paroi ' + 'AB'[faux] + ' : ' : '') + l[faux].message + ' Clique sur la couche pour la modifier.'
+      : l.map((q, k) => (et.comparer ? 'Paroi ' + 'AB'[k] + ' : ' : '') + 'la chaleur arrive ' + fr(q.dephasage, 1) + ' h plus tard, amplitude ' + (q.f < 1 ? 'divisée par ' + fr(1 / q.f, 1) : 'non réduite') + ', inertie intérieure ' + fr(q.kappa / 1000, 0) + ' kJ/(m²·K)').join('   |   ') + '.  Indicatif.';
+  } else if (vue === 'carbone' && a.ok && (!et.comparer || b.ok)) {
+    const l = carb.slice(0, nombreParois()), faux = l.findIndex(q => !q.ok);
+    genre = faux >= 0 ? 'info' : 'ok';
+    texte = faux >= 0 ? (et.comparer ? 'Paroi ' + 'AB'[faux] + ' : ' : '') + l[faux].message + ' Lis-le sur la fiche INIES, puis clique sur la couche.'
+      : (et.comparer ? 'De A vers B :  carbone ' + fr(l[0].total, 1) + ' → ' + fr(l[1].total, 1) + ' kg CO₂ éq./m²' + (l[0].total > 0 ? ' (' + pourcent(l[0].total, l[1].total) + ')' : '') + '   |   résistance ' + pourcent(a.RT, b.RT) : 'Impact carbone de la paroi : ' + fr(l[0].total, 1) + ' kg CO₂ éq. par m²') + '.  Valeurs saisies.';
   } else if (vue === 'temperature' && res.slice(0, nombreParois()).some(r => r.ok && !juste(r))) {
     texte = 'Montants trop conducteurs' + (et.comparer ? ' (paroi ' + [0, 1].filter(k => res[k].ok && !juste(res[k])).map(k => 'AB'[k]).join(' et ') + ')' : '') + ' : cette méthode donnerait un R faux. Il faut un calcul 2D, ou le λ équivalent de ton dossier ressource.';
     genre = 'attention';
@@ -362,7 +438,9 @@ function contenuNotice() {
       : html('p', {}, 'RT = Rsi + ΣR + Rse = ' + fr(et.Rsi) + ' + ' + fr(r.somme, 3) + ' + ' + fr(et.Rse) + ' = ' + fr(r.RT, 3) + ' m²·K/W'),
     !juste(r) ? null : html('p', {}, 'U = 1 / RT = ' + fr(r.U, 3) + ' W/(m²·K)'),
     !juste(r) ? null : html('p', {}, 'φ = U × (Ti − Te) = ' + fr(r.U, 3) + ' × (' + fr(et.Ti) + ' − ' + (et.Te < 0 ? '(' + fr(et.Te) + ')' : fr(et.Te)) + ') = ' + fr(r.phi, 2) + ' W/m²'),
-    html('p', {}, 'Humidité : ' + phraseHumidite(k) + (hum[k].ok ? ' Point de rosée de l\'air intérieur : ' + fr(hum[k].rosee, 1) + ' °C.' : '')), html('p', { class: 'aide' }, SOURCE_HUMIDITE)));
+    html('p', {}, 'Humidité : ' + phraseHumidite(k) + (hum[k].ok ? ' Point de rosée de l\'air intérieur : ' + fr(hum[k].rosee, 1) + ' °C.' : '')), html('p', { class: 'aide' }, SOURCE_HUMIDITE),
+    conf[k].ok ? html('p', {}, 'Confort d\'été : déphasage ' + fr(conf[k].dephasage, 1) + ' h ; facteur d\'amortissement f = ' + fr(conf[k].f, 3) + ' ; capacité thermique intérieure κ = ' + fr(conf[k].kappa / 1000, 1) + ' kJ/(m²·K)') : null, conf[k].ok ? html('p', { class: 'aide' }, SOURCE_CONFORT) : null,
+    carb[k].ok ? html('p', {}, 'Carbone : ' + carb[k].valeurs.map(v => fr(v, 1)).join(' + ') + ' = ' + fr(carb[k].total, 1) + ' kg CO₂ éq./m²') : null, carb[k].ok ? html('p', { class: 'aide' }, SOURCE_CARBONE) : null));
   }
   z.append(html('p', { class: 'aide' }, 'Les conductivités choisies dans la bibliothèque viennent de : ' + SOURCE_LAMBDA + '. Les autres ont été saisies.'));
   return z;
@@ -378,10 +456,10 @@ function annuler() { if (historique.peutAnnuler()) { historique.annuler(); messa
 function retablir() { if (historique.peutRetablir()) { historique.retablir(); message = null; actualiser(); garder(); } }
 
 /* ---------------- démarrage ---------------- */
-const BARRE = [['nouvelle', 'Nouvelle paroi', boiteNouvelle], ['ouvrir', 'Ouvrir', ouvrir], ['enregistrer', 'Enregistrer', enregistrer], ['editer', 'Éditer', editer], null,
+const BARRE = [['nouvelle', 'Nouvelle paroi', boiteNouvelle], ['exemples', 'Exemples', boiteExemples], ['ouvrir', 'Ouvrir', ouvrir], ['enregistrer', 'Enregistrer', enregistrer], ['editer', 'Éditer', editer], null,
   ['annuler', 'Annuler', annuler], ['retablir', 'Rétablir', retablir], null,
   ['ambiances', 'Ambiances', boiteAmbiances], ['comparer', 'Comparer deux parois', () => essayer(q => comparer(q, !q.comparer))]];
-[['temperature', 'Température'], ['humidite', 'Humidité']].forEach(([v, t]) => $('#onglets').append(html('button', { type: 'button', role: 'tab', id: 'onglet-' + v, 'data-vue': v, onclick: () => { vue = v; message = null; afficher(); } }, t)));
+[['temperature', 'Température'], ['humidite', 'Humidité'], ['confort', 'Confort d\'été'], ['carbone', 'Carbone']].forEach(([v, t]) => $('#onglets').append(html('button', { type: 'button', role: 'tab', id: 'onglet-' + v, 'data-vue': v, onclick: () => { vue = v; message = null; afficher(); } }, t)));
 BARRE.forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: 'b-' + b[0], onclick: b[2] }, b[1]) : html('span', { class: 'sep' })));
 $('#dessin').addEventListener('click', menuCouche);
 $('#listes').addEventListener('click', menuCouche);

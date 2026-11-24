@@ -72,6 +72,15 @@ await page.click('#ajouter-A'); await page.fill('[name=nom]', 'Béton'); await p
 await page.click('#ajouter-A'); await page.fill('[name=nom]', 'Laine et acier'); await page.fill('[name=e]', '140'); await page.fill('[name=lambda]', '0,04'); await page.click('.montants summary'); await page.fill('[name=mNom]', '50'); await page.fill('[name=mLargeur]', '1,5'); await page.fill('[name=mEntraxe]', '600'); await page.click('[data-action=ok]'); await page.click('#onglet-temperature'); ok((await texte('#message')).startsWith('Montants trop conducteurs') && (await texte('#dessin')).includes('non calculables') && !/U = /.test(await texte('#dessin')), 'montants acier : aucun R ni U affiché'); await photo('T18_montants_acier'); await page.keyboard.press('Control+z');
 await page.click('#b-ambiances'); await page.check('[value=ventile]'); await page.click('[data-action=ok]'); ok((await texte('#etat')).includes('Rse : 0,13'), 'lame fortement ventilée : Rse = 0,13'); await page.click('#onglet-temperature');
 await page.evaluate(() => { document.querySelector('#fichier').value = ''; }); await page.setInputFiles('#fichier', f); await page.waitForTimeout(200);
+// exemples, confort d'été, carbone
+await page.click('#b-exemples'); await photo('T19_exemples'); await page.click('[data-exemple="1"]'); ok(await page.locator('.couche').count() === 6, 'exemple ouvert : deux parois');
+await page.click('#onglet-confort'); ok(/Paroi A : la chaleur arrive [\d,]+ h plus tard/.test(await texte('#message')) && /Paroi B : la chaleur/.test(await texte('#message')), 'confort : ' + await texte('#message')); await photo('T20_confort');
+await page.click('#onglet-carbone'); ok((await texte('#message')).includes('Il manque l\'impact carbone de la couche 1'), 'carbone à saisir : ' + await texte('#message'));
+for (const [k, v] of [[0, ['10', '20', '30']], [1, ['30', '20', '15']]]) for (let i = 0; i < 3; i++) { await page.locator('table.couches').nth(k).locator('tr').nth(i).click(); await page.click('#menu button:has-text("Modifier")'); await page.evaluate(() => { document.querySelector('.plus').open = true; }); await page.fill('[name=carbone]', v[i]); if (!k && !i) await photo('T21_couche_carbone'); await page.click('[data-action=ok]'); }
+ok((await texte('#message')).includes('carbone 60,0 → 65,0 kg CO₂ éq./m² (+8 %)'), 'carbone : ' + await texte('#message')); await photo('T22_carbone');
+await page.click('#b-editer'); ok((await texte('#boite')).includes('Carbone : 10,0 + 20,0 + 30,0 = 60,0') && (await texte('#boite')).includes('Confort d\'été : déphasage'), 'notice : confort et carbone'); await page.click('[data-action=fermer]');
+await couche('Sans masse', '10', '1'); await page.click('#onglet-confort'); ok((await texte('#message')).includes('Il manque ρ ou Cp pour la couche 4'), 'ρ manquant : ' + await texte('#message')); await page.click('#onglet-temperature');
+await page.evaluate(() => { document.querySelector('#fichier').value = ''; }); await page.setInputFiles('#fichier', f); await page.waitForTimeout(200);
 // erreurs
 await page.click('#ajouter-A'); await page.fill('[name=nom]', 'Essai'); await page.click('[data-action=ok]'); ok((await texte('#boite .erreur')).includes('Il manque une valeur : Épaisseur e'), 'épaisseur manquante : ' + await texte('#boite .erreur')); await photo('T08_erreur'); await page.keyboard.press('Escape');
 // reprise
@@ -81,7 +90,7 @@ await page.evaluate(() => { window.print = () => {}; }); await page.click('#b-ed
 ok(await page.locator('#impression svg').isVisible() && (await page.innerText('#impression')).includes('Paroi B'), 'page imprimée : dessin et deux parois'); await page.emulateMedia({ media: 'screen' });
 // écrans
 for (const [n, w, h, o] of [['1024x600', 1024, 600, {}], ['telephone', 412, 850, { hasTouch: true, isMobile: true }]]) {
-  const p = await ouvrirPage(w, h, o); await couche({ lib: 'Laine de roche (40 à 100 kg/m³)' }, '140', null, '#ajouter-A', p); await couche({ lib: 'Béton plein (2300 à 2600 kg/m³)' }, '200', null, '#ajouter-A', p); await p.click('#b-comparer'); await photo('T10_' + n, p);
+  const p = await ouvrirPage(w, h, o); await couche({ lib: 'Laine de roche (40 à 100 kg/m³)' }, '140', null, '#ajouter-A', p); await couche({ lib: 'Béton plein (2300 à 2600 kg/m³)' }, '200', null, '#ajouter-A', p); await p.click('#b-comparer'); await photo('T10_' + n, p); await p.click('#onglet-confort'); await photo('T23_confort_' + n, p);
   ok(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight)), n + ' : rien ne dépasse');
   ok(await p.evaluate(() => document.querySelector('#dessin').clientHeight >= 150), n + ' : dessin lisible');
 }

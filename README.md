@@ -13,7 +13,7 @@ C'est **une seule page web autonome** : elle fonctionne hors ligne, sans install
 - Charges : force nodale (et couple), uniformément répartie, linéaire, poids propre (g = 10 m/s² comme RDM 7).
 - Résultats : déformée, pente, T, Mf, contraintes, valeur en un point, extrêmes marqués sur le graphe, rapport L/flèche, notice imprimable.
 - Exemples prêts à ouvrir et, en option, deux études côte à côte.
-- Page **Thermique** à part (`dist/thermique.html`) : paroi multicouche et, en option, deux parois comparées côte à côte.
+- Page **Thermique** à part (`dist/thermique.html`) : paroi multicouche, humidité, confort d'été, carbone et, en option, deux parois comparées côte à côte.
 - Fichiers de RDM 7 (.fle) : ouverture et enregistrement, vérifiés dans les deux sens.
 - Corrigé par rapport à RDM 7 : charge visible dès le clic et jamais doublée, outil actif toujours affiché, calcul et dessin à jour en permanence, Annuler / Rétablir, pas de limite de nœuds, virgule acceptée, messages clairs.
 
@@ -95,7 +95,7 @@ Données matériaux, profilés et charges (citées aussi dans le code, à côté
 - NF EN 12369-1, NF EN 312, NF EN 622-5 — panneaux à base de bois (valeurs indicatives).
 - NF EN 1999-1-1 — calcul des structures en aluminium.
 - NF EN 1992-1-1 — calcul des structures en béton (C25/30).
-- Règles Th-bat, fascicule matériaux (20 décembre 2017) — conductivités thermiques utiles par défaut.
+- Règles Th-bat, fascicule matériaux (20 décembre 2017) — λ, μ, ρ et Cp par défaut.
 - NF EN 1990 et NF EN 1991-1-1 — bases de calcul (combinaisons ELU / ELS), poids volumiques et charges d'exploitation.
 
 Les normes NF EN sont publiées par l'AFNOR : <https://www.boutique.afnor.org>.

@@ -19,6 +19,8 @@ svg .lpv { fill: #7cc4ff; } svg .lpsat { fill: #ff9a8d; }
 .remplissage { fill-opacity: .55; stroke: var(--clair); stroke-width: 1; }
 .courbe.chaud { stroke: #ffb35c; stroke-width: 3; }
 svg .epaisseur { font-size: 12px; } svg .resume { font-weight: 600; }
+.cote { stroke: #ffd24d; stroke-width: 1.6; } .barreCarbone { fill-opacity: .8; stroke: var(--clair); }
+#onglets { overflow-x: auto; } #onglets button { white-space: nowrap; }
 @media (max-width: 760px) { .thermique main { flex-direction: column; } #listes { width: auto; max-height: 38%; border-right: 0; border-bottom: 1px solid var(--bord); } #centre { min-height: 0; } }
 @media (max-height: 560px) and (min-width: 761px) { #listes { width: 250px; } }
 @media print { .pv { stroke: #1a4f8a; } .psat { stroke: #a3271c; } svg .lpv { fill: #1a4f8a; } svg .lpsat { fill: #a3271c; } .courbe.montant { stroke: #b34700; } .remplissage { fill-opacity: .4; stroke: #111; } .courbe.chaud { stroke: #b34700; } }
