@@ -9,6 +9,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 - Thermique : couches à ossature (montants) et onglet Humidité (diagramme de Glaser, pare-vapeur), indicatifs.
 - Thermique : couche donnée par son R, mur à lame d'air ventilée, alerte si l'épaisseur semble en mètres, métaux étanches à la vapeur, aucun R affiché quand des montants trop conducteurs le rendraient faux.
 - Thermique : onglets Confort d'été (déphasage, amortissement ; indicatif) et Carbone (valeurs saisies depuis INIES), exemples prêts à ouvrir.
+- Page Pont thermique (`dist/pont_thermique.html`) : coupe 2D faite de rectangles, isothermes, flux, ψ, température minimale de la face intérieure ; indicatif.
 - Ouverture et enregistrement des fichiers de RDM 7 – Flexion (.fle).
 - Flexion : rapport L/flèche, exemples prêts à ouvrir, section en T avec l'aile en bas ou en haut, comparaison de deux études côte à côte.
 

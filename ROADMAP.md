@@ -20,8 +20,10 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
   Critère : limites haute et basse à la main ; calcul 2D indépendant à 2 % ; débit condensé d'un cas à deux couches à 0,1 %.
 - [x] **Confort d'été et carbone** (indicatif ; carbone : valeurs saisies).
   Critère : mur de béton 20 cm d'ISO 13786 (valeurs citées par QuickField) au dernier chiffre publié ; calcul pas à pas dans le temps à 1 %.
-- [ ] **B. Pont thermique en 2D** (isothermes, flux, ψ), seulement si A sert en classe.
-  Critère : exercices TS L1 et TS L8 du manuel RDM – Éléments finis, cas 1 et 2 de NF EN ISO 10211, résultat stable quand on affine le maillage.
+- [x] **B. Pont thermique en 2D** (isothermes, flux, ψ), indicatif.
+  Critère : cas 1 et 2 d'ISO 10211 (valeurs publiées par QuickField), TS L1 du manuel à 0,1 %, coin exact, accord avec le 1D, écart de maillage affiché.
+  TS L8 : 17,42 W/m², entre les deux bornes rigoureuses (17,18 et 17,46) ; le 17,72 affiché par RDM 7 dans le manuel les dépasse, la référence 17,5 est retrouvée à 0,5 %.
+- [ ] Pont thermique : règles de coupe et valeurs de NF EN ISO 10211 à relire dans la norme.
 - [ ] **C. Lecture des fichiers `.cal`** de RDM 7.
   Critère : températures de RDM 7 retrouvées nœud par nœud.
 

@@ -1,0 +1,9 @@
+
+/* page Pont thermique */
+.pont .blocs td:nth-child(n+2) { white-space: nowrap; }
+.zoneAir { fill: #7cc4ff; fill-opacity: .12; stroke: #7cc4ff; stroke-dasharray: 5 4; } .zoneAir.int { fill: #ffb35c; stroke: #ffb35c; }
+.fondBloc { fill: #0c1f3a; } .bloc { cursor: pointer; } .blocFaible .remplissage { fill-opacity: .28; }
+.iso { stroke-width: 1.8; fill: none; } svg .isoTexte { font-size: 12px; paint-order: stroke; stroke: #0c1f3a; stroke-width: 4px; }
+.point { fill: #ffd24d; stroke: #0c1f3a; stroke-width: 1.5; }
+svg .nomBloc { font-size: 12px; paint-order: stroke; stroke: #0c1f3a; stroke-width: 3px; }
+@media print { .fondBloc { fill: #fff; } svg .isoTexte, svg .nomBloc { stroke: #fff; } .iso { stroke: #b34700 !important; } }

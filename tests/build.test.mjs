@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { construire, construireThermique, regrouperMoteur } from '../scripts/build.mjs';
+import { construire, construireThermique, construirePont, regrouperMoteur } from '../scripts/build.mjs';
 import M from '../src/moteur/index.js';
 
 test('le moteur regroupé donne les mêmes résultats que les modules ES', () => {
@@ -33,6 +33,15 @@ test('la page dist/index.html est autonome (aucune ressource externe)', () => {
   assert.doesNotMatch(html, /<script[^>]+src=/i, 'script externe interdit');
   assert.doesNotMatch(html, /<link[^>]+rel="stylesheet"/i, 'feuille de style externe interdite');
   assert.doesNotMatch(html, /(src|href)="https?:\/\//i, 'aucune ressource en ligne');
+});
+
+test('la page dist/pont_thermique.html est autonome (aucune ressource externe)', () => {
+  const html = construirePont();
+  assert.match(html, /<script id="pont">\n\(function/);
+  assert.match(html, /<style>/);
+  assert.doesNotMatch(html, /<script[^>]+src=/i);
+  assert.doesNotMatch(html, /<link[^>]+rel="stylesheet"/i);
+  assert.doesNotMatch(html, /(src|href)="https?:\/\//i);
 });
 
 test('la page dist/thermique.html est autonome (aucune ressource externe)', () => {

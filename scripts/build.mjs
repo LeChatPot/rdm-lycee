@@ -57,6 +57,16 @@ export function construireThermique() {
     .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${css}</style>`)
     .replace('<script id="thermique" src="thermique.bundle.js"></script>', () => `<script id="thermique">\n${code}</script>`);
 }
+/** Produit la page Pont thermique autonome (dist/pont_thermique.html). */
+export function construirePont() {
+  MODULES.pont = ['../modele/nombres.js', '../modele/historique.js', '../thermique/materiaux.js', '../thermique/paroi.js', 'calcul.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', 'app.js'];
+  const code = `(function () {\n'use strict';\n${assembler('pont')}\n})();\n`.replace("'use strict';", "'use strict';\nvar D = { nombreObligatoire: function (a, b, c) { return nombreObligatoire(a, b, c); } };");
+  const css = lire('src', 'interface', 'style.css') + lire('src', 'thermique', 'style.css') + lire('src', 'pont', 'style.css');
+  if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code pont');
+  return lire('src', 'pont', 'index.html')
+    .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${css}</style>`)
+    .replace('<script id="pont" src="pont.bundle.js"></script>', () => `<script id="pont">\n${code}</script>`);
+}
 /** Produit le HTML autonome complet. */
 export function construire() {
   let html = lire('src', 'interface', 'index.html');
@@ -85,5 +95,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   writeFileSync(join(racine, 'dist', 'index.html'), html);
   writeFileSync(join(racine, 'dist', '.nojekyll'), '');
   writeFileSync(join(racine, 'dist', 'thermique.html'), construireThermique());
-  console.log(`dist/index.html généré (${(html.length / 1024).toFixed(0)} Ko, autonome, hors ligne) et dist/thermique.html`);
+  writeFileSync(join(racine, 'dist', 'pont_thermique.html'), construirePont());
+  console.log(`dist/index.html généré (${(html.length / 1024).toFixed(0)} Ko, autonome, hors ligne) dist/thermique.html et dist/pont_thermique.html`);
 }
