@@ -12,6 +12,10 @@
    la bibliothèque de RDM 7 (bibli.dat, Y. Debard, contrôle < 0,1 %).
    IPE 330 à 600, HEA 320 à 1000 et HEB : relevés dans bibli.dat (RDM 7.04),
    arrondis à 4 chiffres ; recalculés par les tests à partir de h, b, tw, tf, r.
+   Recoupement (24/11/2026) : IPE 80 à 600, tableau EurocodeApplied
+   (NF EN 10365) ; HEA et HEB 100 à 340, tableaux EngineeringToolbox, sauf
+   HEA 180 (2410 cm⁴ dans ce tableau, 2510 ici et par le calcul des
+   dimensions). HEA et HEB au-delà de 340 : bibli.dat et calcul seulement.
    ------------------------------------------------------------------ */
 export const PROFILES = {
   'IPE 80':  [80, 46, 3.8, 5.2, 5, 7.643, 80.14],
