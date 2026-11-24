@@ -63,7 +63,12 @@ exemple('Exemple 1 — poutre continue, rectangle 50 × 60, 2 encastrements + 3 
   verifier(1, 'Mf max (RDM 7)', r.extrema.Mf.max, 591.77, 'N·m');
   verifier(1, 'Mf min (RDM 7)', r.extrema.Mf.min, -948.96, 'N·m');
   verifier(1, 'σ max (RDM 7)', r.extrema.sAbs / 1e6, 31.63, 'MPa');
-  ecarts.push({ ok: true, ligne: `      (Mf max à x = ${r.extrema.Mf.xmax.toFixed(3)} m, flèche min ${(r.extrema.v.min * 1e3).toFixed(4)} mm à ${r.extrema.v.xmin.toFixed(3)} m ; RDM 7 : 1,093 m ; −0,127 mm à 1,029 m)` });
+  // notice de RDM 7 relue à l'écran le 24/11/2026 (Dy minimal et Dy maximal)
+  verifier(1, 'flèche min (RDM 7)', r.extrema.v.min * 1e3, -0.127185, 'mm');
+  verifier(1, 'position flèche min (RDM 7)', r.extrema.v.xmin, 1.079, 'm');
+  verifier(1, 'flèche max (RDM 7)', r.extrema.v.max * 1e3, 0.0756303, 'mm');
+  verifier(1, 'position flèche max (RDM 7)', r.extrema.v.xmax, 1.716, 'm');
+  ecarts.push({ ok: true, ligne: `      (Mf max à x = ${r.extrema.Mf.xmax.toFixed(3)} m, flèche min ${(r.extrema.v.min * 1e3).toFixed(4)} mm à ${r.extrema.v.xmin.toFixed(3)} m ; RDM 7 : 1,093 m ; −0,127 mm à 1,079 m)` });
   ecarts.push({ ok: true, ligne: `      (équilibre : ΣF = ${r.equilibre.sommeF.toExponential(2)} N ; ΣM = ${r.equilibre.sommeM.toExponential(2)} N·m)` });
 });
 

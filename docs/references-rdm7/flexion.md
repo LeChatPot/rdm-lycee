@@ -30,4 +30,4 @@ Données utilisateur : dossier `RDM7` des Documents. Fichiers d'étude : `.fle` 
 - Enregistrer sous : taper un chemin complet (ex. `C:\Users\Utilisateur\Downloads\nom.fle`).
 
 ## Validation
-Exemple 1 du manuel (poutre continue 2,8 m, rect. 50×60, E = 200 000 MPa, p = −20 kN/m sur 1-3, P = −5 kN en 5) : réactions F1y 6716,52 N ; M1z 750,52 N·m ; F2y 15133,93 ; F3y 6531,25 ; F4y 1366,07 ; F6y 3252,23 ; M6z −613,02 → identiques au manuel. Mf max 591,77 N·m à 1,093 m ; Mf min −948,96 à 0,70 m ; σ max 31,63 MPa ; flèche min −0,127 mm à 1,029 m. Étude : `Téléchargements\AC-RDM7_Validation_exemple1_flexion.fle`.
+Exemple 1 du manuel (poutre continue 2,8 m, rect. 50×60, E = 200 000 MPa, p = −20 kN/m sur 1-3, P = −5 kN en 5) : réactions F1y 6716,52 N ; M1z 750,52 N·m ; F2y 15133,93 ; F3y 6531,25 ; F4y 1366,07 ; F6y 3252,23 ; M6z −613,02 → identiques au manuel. Mf max 591,77 N·m à 1,093 m ; Mf min −948,96 à 0,70 m ; σ max 31,63 MPa ; flèche min −0,127185 mm à 1,079 m ; flèche max 0,075630 mm à 1,716 m (notice relue le 24/11/2026 ; une version précédente de cette fiche indiquait 1,029 m par erreur). Étude : `Téléchargements\AC-RDM7_Validation_exemple1_flexion.fle`.

@@ -120,8 +120,8 @@ await page.click('[data-outil=force]'); await clicNoeud(5); await saisir('Fy', '
 await page.keyboard.press('Escape');
 await photo('23_ex1_charges');
 await page.click('#b-vue-deformee'); await photo('24_ex1_deformee');
-// ÉCART À ÉCLAIRCIR : la fiche RDM 7 note x = 1,029 m, le moteur trouve 1,080 m ; seule la valeur est vérifiée ici.
-ok((await texte('#dessin')).includes('min = −0,127 mm à x = 1,080 m'), 'flèche −0,127 mm (RDM 7) ; position du moteur 1,080 m (fiche RDM 7 : 1,029 m, écart à éclaircir)');
+// RDM 7 (notice relue le 24/11/2026) : −0,127185 mm à 1,079 m ; position exacte 1,07976 m, affichée 1,080 m.
+ok((await texte('#dessin')).includes('min = −0,127 mm à x = 1,080 m'), 'flèche −0,127 mm à 1,080 m (RDM 7 : −0,127185 mm à 1,079 m)');
 await page.click('#b-vue-T'); await photo('25_ex1_T');
 await page.click('#b-vue-Mf'); await photo('26_ex1_Mf');
 const t = await texte('#dessin');
