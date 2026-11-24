@@ -152,6 +152,8 @@ export function boiteSection(app) {
       return { type, nom: profil };
     }
     const d = { type };
+    const rot = zone.querySelector('[name=rot]');
+    if (rot) d.aile = rot.checked ? 'haut' : 'bas';
     FORMES[type][1].forEach(([k, lib]) => {
       if (strict) d[k] = lire(zone, k, lib, { positif: true });
       else { const v = D.lireNombre(zone.querySelector(`[name="${k}"]`).value); d[k] = v > 0 ? v : NaN; }
@@ -184,6 +186,7 @@ export function boiteSection(app) {
         c.querySelector('input').addEventListener('input', apercu);
         zone.append(c);
       });
+      if (type === 'T') zone.append(html('label', { class: 'champ' }, html('span', {}, 'Rotation = 180° (aile en haut)'), html('input', { type: 'checkbox', name: 'rot', checked: !!(s0 && s0.type === 'T' && s0.aile !== 'bas'), onchange: () => apercu() })));
       const p = zone.querySelector('input'); p.focus(); p.select();
     }
     apercu();
@@ -210,6 +213,46 @@ export function boiteLiaison(app, type, idNoeud, valeur) {
   });
 }
 
+/* ---------------- valeur d'abord, nœud ensuite (ordre de RDM 7) ---------------- */
+export function boiteValeurLiaison(type, suite) {
+  const d = D.LIAISONS[type];
+  ouvrirBoite({
+    id: 'liaison', titre: d.nom, corps: [champ('valeur', d.grandeur, '', d.unite, { autofocus: true }),
+      html('p', { class: 'aide' }, (type === 'deplacement' ? 'Négatif vers le bas. ' : '') + 'Après OK, clique sur le nœud.')],
+    valider: bo => suite(lire(bo, 'valeur', d.grandeur, d.regles) * d.k)
+  });
+}
+export function boiteValeurForce(app, suite) {
+  const u = app.aff;
+  ouvrirBoite({
+    id: 'force', titre: 'Force nodale', corps: [champ('Fy', 'Force Fy', '', u.force.nom, { autofocus: true }), champ('Mz', 'Couple Mz', '0', u.moment.nom),
+      html('p', { class: 'aide' }, 'Fy négatif : vers le bas. Mz positif : sens trigonométrique. Après OK, clique sur le nœud.')],
+    valider: bo => {
+      const v = lireForce(bo, u);
+      if (!v.Fy && !v.Mz) throw new Error('La force et le couple sont nuls : écris au moins une valeur.');
+      suite(v);
+    }
+  });
+}
+function lireForce(bo, u) {
+  const f = bo.querySelector('[name=Fy]'), m = bo.querySelector('[name=Mz]');
+  const Mz = m.value.trim() === '' ? 0 : lire(bo, 'Mz', 'Couple Mz') * u.moment.k;
+  const Fy = f.value.trim() === '' && Mz !== 0 ? 0 : lire(bo, 'Fy', 'Force Fy') * u.force.k;
+  return { Fy, Mz };
+}
+export function boiteValeurRepartie(app, type, suite) {
+  const u = app.aff.repartie, uni = type === 'uniforme';
+  ouvrirBoite({
+    id: 'repartie', titre: D.CHARGES[type].nom, corps: [champ('p1', uni ? 'Charge py' : 'py à l\'origine', '', u.nom, { autofocus: true }), uni ? null : champ('p2', 'py à l\'extrémité', '', u.nom),
+      html('p', { class: 'aide' }, 'py négatif : vers le bas. Après OK, clique sur le nœud d\'origine puis sur le nœud d\'extrémité.')],
+    valider: bo => {
+      const p1 = lire(bo, 'p1', uni ? 'Charge py' : 'py à l\'origine') * u.k, p2 = uni ? p1 : lire(bo, 'p2', 'py à l\'extrémité') * u.k;
+      if (!p1 && !p2) throw new Error('La charge répartie est nulle : écris une valeur.');
+      suite({ p1, p2 });
+    }
+  });
+}
+
 /* ---------------- Charges ---------------- */
 export function boiteForce(app, idNoeud, charge) {
   const e = app.etude, u = app.aff, c = charge || D.chargeExistante(e, 'force', idNoeud);
@@ -219,10 +262,8 @@ export function boiteForce(app, idNoeud, charge) {
       champ('Mz', 'Couple Mz', c ? D.pourChamp(c.Mz / u.moment.k) : '0', u.moment.nom),
       html('p', { class: 'aide' }, 'Fy négatif : vers le bas. Mz positif : sens trigonométrique.')],
     valider: bo => {
-      const f = bo.querySelector('[name=Fy]'), m = bo.querySelector('[name=Mz]');
-      const Mz = m.value.trim() === '' ? 0 : lire(bo, 'Mz', 'Couple Mz') * u.moment.k;
-      const Fy = f.value.trim() === '' && Mz !== 0 ? 0 : lire(bo, 'Fy', 'Force Fy') * u.force.k;
-      app.modifier(q => D.poserForce(q, idNoeud, Fy, Mz, c && c.id));
+      const v = lireForce(bo, u);
+      app.modifier(q => D.poserForce(q, idNoeud, v.Fy, v.Mz, c && c.id));
     }
   });
 }

@@ -143,9 +143,10 @@ export function section(def) {
       couches = [[def.bi, def.tfi], [def.tw, def.h - def.tfi - def.tfs], [def.bs, def.tfs]];
       s.description = 'I à ailes inégales, h = ' + def.h + ' (aile sup. ' + def.bs + ' × ' + def.tfs +
         ', aile inf. ' + def.bi + ' × ' + def.tfi + ', âme ' + def.tw + ') mm';
-    } else if (t === 'T') { // aile en haut, âme en bas
+    } else if (t === 'T') { // aile en haut ; def.aile = 'bas' : retourné, comme RDM 7 par défaut
       couches = [[def.tw, def.h - def.tf], [def.b, def.tf]];
-      s.description = 'T ' + def.h + ' × ' + def.b + ' (tw ' + def.tw + ', tf ' + def.tf + ') mm, aile en haut';
+      if (def.aile === 'bas') couches.reverse();
+      s.description = 'T ' + def.h + ' × ' + def.b + ' (tw ' + def.tw + ', tf ' + def.tf + ') mm, aile en ' + (def.aile === 'bas' ? 'bas' : 'haut');
     } else {                // U ouvert vers le haut : âme en bas, deux ailes verticales
       if (!(def.b > 2 * def.tw)) throw new Error('U : les ailes sont trop épaisses pour la largeur.');
       couches = [[def.b, def.tf], [2 * def.tw, def.h - def.tf]];

@@ -193,3 +193,15 @@ test('notice : parties dans l\'ordre de RDM 7 et réactions de l\'exemple 1', ()
   assert.deepEqual(actions[0], ['1', '0,00', '6 716,52', '750,52']); assert.deepEqual(actions[4], ['6', '2,80', '3 252,23', '−613,02']);
   assert.match(D.construireNotice(D.etudeVide(), D.resoudre(D.etudeVide())).at(-1).textes[0], /manque/);
 });
+
+test('rapport L/flèche : travée, poutre continue, console', () => {
+  const s = D.resoudre(solive()); assert.equal(s.rapport.type, 'travée'); assert.equal(s.rapport.n, Math.floor(5.905 / 0.0157128)); proche(s.rapport.L, 5.905, 1e-9);
+  const c = D.resoudre(exemple1()); assert.equal(c.rapport.type, 'travée'); proche(c.rapport.L, 0.7, 1e-9);
+  const e = D.EXEMPLES[2].creer(), r = D.resoudre(e); assert.equal(r.rapport.type, 'console'); proche(r.rapport.L, 2.5, 1e-9); assert.equal(r.rapport.n, 239);
+  assert.ok(D.construireNotice(e, r).some(p => p.textes.some(x => x.includes('L/239'))));
+});
+
+test('exemples : tous calculables, aucune solive de référence', () => {
+  assert.equal(D.EXEMPLES.length, 4);
+  D.EXEMPLES.forEach(x => { const e = x.creer(); assert.equal(D.resoudre(e).etat, 'ok', x.nom); assert.notEqual(D.longueur(e), 5.905); });
+});

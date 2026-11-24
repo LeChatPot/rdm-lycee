@@ -23,7 +23,7 @@ Références utiles : `docs/references-rdm7/` (fiches de pilotage et de vérific
 
 ## Défauts de RDM 7 à ne JAMAIS reproduire
 
-- Charge à reposer par un 2e clic sans retour visible, et cumul à chaque clic : la charge est appliquée dès que la boîte de dialogue est validée, une seule fois.
+- Charge à reposer par un 2e clic sans retour visible, et cumul à chaque clic : comme dans RDM 7, la valeur se saisit d'abord, puis on clique sur le nœud ; mais la consigne et la valeur restent affichées, et un nouveau clic remplace la charge au lieu de la cumuler.
 - Outil qui reste actif sans le dire : l'outil actif et ce qu'il attend sont toujours affichés ; Échap ou clic droit le désactive, et un nouvel outil remplace l'ancien.
 - Affichage en retard sur les données : les résultats et schémas se mettent à jour à chaque modification.
 - Pas d'annulation : Annuler / Rétablir doivent couvrir toute modification.

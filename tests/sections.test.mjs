@@ -16,6 +16,12 @@ test('T de l\'exemple 7 du manuel : Iz, vsup, vinf', () => {
   proche(s.A, 20e-4, 'A'); proche(s.Iz, 166.6667e-8, 'Iz'); proche(s.vsup, 0.03, 'vsup'); proche(s.vinf, 0.07, 'vinf');
 });
 
+test('T aile en bas : fibres échangées (RDM 7 : vys 70 mm, vyi 30 mm)', () => {
+  const s = M.section({ type: 'T', h: 100, b: 60, tw: 10, tf: 20, aile: 'bas' });
+  proche(s.Iz, 166.6667e-8, 'Iz'); proche(s.vsup, 0.07, 'vsup'); proche(s.vinf, 0.03, 'vinf');
+  assert.throws(() => M.section({ type: 'T', h: 20, b: 60, tw: 10, tf: 20, aile: 'bas' }));
+});
+
 test('U ouvert vers le haut = T retourné d\'âme double (même Iz)', () => {
   const u = M.section({ type: 'U', h: 100, b: 60, tw: 5, tf: 20 });
   proche(u.Iz, 166.6667e-8, 'Iz'); proche(u.vsup, 0.07, 'vsup'); proche(u.vinf, 0.03, 'vinf');

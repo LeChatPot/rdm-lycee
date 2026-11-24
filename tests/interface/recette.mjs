@@ -45,9 +45,9 @@ const boiteOuverte = () => page.evaluate(() => document.querySelector('#boite').
 const charges = () => page.locator('#gPoutre > [data-charge]').count(); // sans les étiquettes
 
 // ------------------------------------------------------------------ A
-const REFERENCE = { nom: 'solive de référence', x1: '5.905', milieu: '2,9525', profil: 'IPE 240', p: '-8112', f: '−15,713 mm', xf: '2,953 m', Mf: '35 357,19 N·m', sigma: '109,01 MPa', dossier: capPrivee };
+const REFERENCE = { nom: 'solive de référence', x1: '5.905', milieu: '2,9525', profil: 'IPE 240', p: '-8112', f: '−15,713 mm', xf: '2,953 m', Mf: '35 357,19 N·m', sigma: '109,01 MPa', rapport: 375, dossier: capPrivee };
 // pL²/8 = 12 000 N·m ; 5pL⁴/384EI = 4,902 mm ; σ = 12 000 × 0,1 / 1943 cm⁴ = 61,76 MPa
-const DEMONSTRATION = { nom: 'poutre de démonstration', x1: '4', milieu: '2', profil: 'IPE 200', p: '-6000', f: '−4,902 mm', xf: '2,00 m', Mf: '12 000,00 N·m', sigma: '61,76 MPa', dossier: cap };
+const DEMONSTRATION = { nom: 'poutre de démonstration', x1: '4', milieu: '2', profil: 'IPE 200', p: '-6000', f: '−4,902 mm', xf: '2,00 m', Mf: '12 000,00 N·m', sigma: '61,76 MPa', rapport: 816, dossier: cap };
 for (const P of [REFERENCE, DEMONSTRATION]) {
 console.log('\nA. ' + P.nom);
 dossier = P.dossier;
@@ -78,15 +78,16 @@ await clicNoeud(2);
 ok(await page.locator('#dessin [data-liaison]').count() === 2, '2 appuis simples posés');
 await clic('#g-charges');
 await clic('[data-outil=uniforme]');
-await clicNoeud(1);
 await saisir('p1', P.p);
 await photo('05_charge_repartie');
 await page.focus('#boite [name=p1]');
 await entree();
+ok(/charge uniformément répartie −[\d  ]+ N\/m – clique sur le nœud d'origine/.test(await texte('#outil')), 'après OK, l\'outil dit quoi faire : ' + await texte('#outil'));
+await clicNoeud(1);
 await photo('06_charge_appliquee');
-ok(await charges() === 1, 'charge appliquée dès la validation de la boîte, une seule fois');
+ok(await charges() === 1, 'charge posée au clic sur le nœud, une seule fois');
 const m = await texte('#message');
-ok(m.includes('Flèche maximale : ' + P.f + ' à x = ' + P.xf), 'flèche attendue : ' + m);
+ok(m.includes('Flèche maximale : ' + P.f + ' à x = ' + P.xf + ' (L/' + P.rapport + ')'), 'flèche attendue : ' + m);
 ok(clics < 10, `${P.nom} faite en ${clics} clics après « Nouvelle étude »`);
 await page.keyboard.press('Escape');
 for (const [v, nom] of [['deformee', '07_deformee'], ['pente', '08_pente'], ['T', '09_effort_tranchant'], ['Mf', '10_moment_flechissant'], ['sSup', '11_contrainte_sup'], ['sInf', '12_contrainte_inf']]) {
@@ -124,9 +125,9 @@ await page.click('[data-outil=appui]'); // un nouvel outil remplace l'ancien, sa
 for (const k of [2, 3, 4]) await clicNoeud(k);
 ok(await page.locator('#dessin [data-liaison]').count() === 5, 'changement d\'outil sans Échap : 2 encastrements et 3 appuis');
 await photo('22_ex1_liaisons');
-await page.click('#g-charges'); await page.click('[data-outil=uniforme]'); await clicNoeud(1);
-await page.selectOption('[name=extremite]', { index: 2 }); await saisir('p1', '-20000'); await page.click('[data-action=ok]');
-await page.click('[data-outil=force]'); await clicNoeud(5); await saisir('Fy', '-5000'); await page.click('[data-action=ok]');
+await page.click('#g-charges'); await page.click('[data-outil=uniforme]'); await saisir('p1', '-20000'); await page.click('[data-action=ok]'); await clicNoeud(1);
+ok((await texte('#outil')).includes('extrémité (origine : nœud 1)'), 'répartie : ' + await texte('#outil')); await clicNoeud(3);
+await page.click('[data-outil=force]'); await saisir('Fy', '-5000'); await page.click('[data-action=ok]'); await clicNoeud(5);
 await page.keyboard.press('Escape');
 await photo('23_ex1_charges');
 await page.click('#b-vue-deformee'); await photo('24_ex1_deformee');
@@ -178,16 +179,15 @@ ok(/min = −126,5\d\d mm à x = 8,00 m/.test(await texte('#dessin')), 'même fl
 await page.setInputFiles('#fichier', fichierFle); await page.waitForTimeout(250);
 ok(await page.locator('#dessin .noeud').count() === 6 && await charges() === 2, 'le fichier écrit pour RDM 7 se rouvre ici');
 // outil : Échap, clic droit
-await page.click('#g-charges'); await page.click('[data-outil=force]');
+await page.click('#g-charges'); await page.click('[data-outil=force]'); await saisir('Fy', '-1'); await entree();
 await page.keyboard.press('Escape');
 ok((await texte('#outil')).startsWith('Aucun outil'), 'Échap désactive l\'outil');
-await page.click('[data-outil=force]'); await clicNoeud(5, { button: 'right' });
+await page.click('[data-outil=force]'); await saisir('Fy', '-1'); await entree(); await clicNoeud(5, { button: 'right' });
 ok((await texte('#outil')).startsWith('Aucun outil') && !(await boiteOuverte()), 'clic droit désactive l\'outil');
 // pas de cumul
-await page.click('[data-outil=force]'); await clicNoeud(5);
-ok((await texte('#boite h2')).startsWith('Modifier'), 'force déjà posée : la boîte la modifie au lieu de la doubler');
-await saisir('Fy', '-6000'); await entree();
-ok(await charges() === 2, 'toujours 2 charges (pas de cumul)');
+await page.click('[data-outil=force]'); await saisir('Fy', '-6000'); await entree(); await clicNoeud(5);
+ok((await texte('#message')).includes('remplacée (pas de cumul)'), 'force déjà posée : ' + await texte('#message'));
+await clicNoeud(5); ok(await charges() === 2, 'un clic de plus ne double pas la charge');
 // annuler / rétablir
 await page.keyboard.press('Escape'); await page.keyboard.press('Control+z');
 ok((await texte('#dessin')).includes('−5 000 N'), 'Ctrl+Z rend −5000 N');
@@ -235,7 +235,7 @@ await saisir('x1', '4,5'); await page.click('[data-action=ok]');
 ok(!(await boiteOuverte()), 'virgule acceptée');
 await page.click('#g-section'); await page.click('[data-profil="IPE 200"]'); await entree();
 await page.click('#g-liaisons'); await page.click('[data-outil=appui]'); await clicNoeud(1);
-await page.click('#g-charges'); await page.click('[data-outil=force]'); await clicNoeud(2); await saisir('Fy', '-1000'); await entree();
+await page.click('#g-charges'); await page.click('[data-outil=force]'); await saisir('Fy', '-1000'); await entree(); await clicNoeud(2);
 ok((await texte('#message')).includes('La poutre peut bouger'), 'poutre mobile : ' + await texte('#message'));
 await page.click('#b-vue-deformee');
 ok((await texte('#message')).includes('La poutre peut bouger'), 'Calculer sur une poutre mobile : message, pas de résultat');
@@ -247,18 +247,18 @@ await page.click('[data-action=ok]'); await page.click('#g-section'); await page
 await page.click('#g-liaisons');
 await page.click('[data-outil=encastrement]'); await clicNoeud(1);
 await page.click('[data-outil=rotule]'); await clicNoeud(2);
-await page.click('[data-outil=ressort_v]'); await clicNoeud(3); await saisir('valeur', '500'); await entree();
-await page.click('[data-outil=deplacement]'); await clicNoeud(4); await saisir('valeur', '-2'); await entree();
+await page.click('[data-outil=ressort_v]'); await saisir('valeur', '500'); await entree(); await clicNoeud(3);
+await page.click('[data-outil=deplacement]'); await saisir('valeur', '-2'); await entree(); await clicNoeud(4);
 await page.click('[data-outil=pente_nulle]'); await clicNoeud(5);
-await page.click('[data-outil=ressort_r]'); await clicNoeud(6); await saisir('valeur', '100'); await entree();
+await page.click('[data-outil=ressort_r]'); await saisir('valeur', '100'); await entree(); await clicNoeud(6);
 await page.click('[data-outil=appui]'); await clicNoeud(7);
 await page.click('[data-outil=rotule]'); await clicNoeud(7);
 ok((await texte('#message')).includes('nœud intérieur'), 'rotule au bout refusée : ' + await texte('#message'));
 await page.click('#g-charges');
-await page.click('[data-outil=lineaire]'); await clicNoeud(2); await page.selectOption('[name=extremite]', { index: 4 }); await saisir('p1', '-1000'); await saisir('p2', '-4000'); await entree();
-await page.click('[data-outil=uniforme]'); await clicNoeud(3); await page.selectOption('[name=extremite]', { index: 6 }); await saisir('p1', '1500'); await entree();
-await page.click('[data-outil=force]'); await clicNoeud(6); await saisir('Fy', '-3000'); await saisir('Mz', '800'); await entree();
-await page.click('[data-outil=force]'); await clicNoeud(7); await saisir('Fy', '-3000'); await saisir('Mz', '-500'); await entree();
+await page.click('[data-outil=lineaire]'); await saisir('p1', '-1000'); await saisir('p2', '-4000'); await entree(); await clicNoeud(2); await clicNoeud(5);
+await page.click('[data-outil=uniforme]'); await saisir('p1', '1500'); await entree(); await clicNoeud(3); await clicNoeud(7);
+await page.click('[data-outil=force]'); await saisir('Fy', '-3000'); await saisir('Mz', '800'); await entree(); await clicNoeud(6);
+await page.click('[data-outil=force]'); await saisir('Fy', '-3000'); await saisir('Mz', '-500'); await entree(); await clicNoeud(7);
 await page.click('[data-outil=poids_propre]');
 await photo('36_toutes_liaisons_et_charges');
 const recouvre = () => page.evaluate(() => {
@@ -271,6 +271,25 @@ await page.click('#b-vue-T'); await photo('37_toutes_resultats');
 ok((await texte('#message')).startsWith('Calcul à jour'), 'calcul avec toutes les liaisons');
 await page.click('[data-menu="Unités"]'); await photo('38_menu_unites'); await page.click('#menu button:has-text("Forces en kN")');
 ok((await texte('#message')).includes('kN·m'), 'unités : passage en kN');
+// exemples
+await page.click('[data-menu="Fichier"]'); await page.click('#menu button:has-text("Exemples")'); await photo('46_exemples'); await page.click('[data-exemple^="Étagère"]');
+ok((await texte('#message')).includes('L/') && await page.locator('#dessin .noeud').count() === 2, 'exemple ouvert : ' + await texte('#message'));
+// T : aile en bas comme RDM 7, rotation au choix
+await page.click('#g-section'); await page.click('[data-forme=T]'); ok(!(await page.isChecked('[name=rot]')) && (await texte('#boite .caracteristiques')).includes('70 mm'), 'T : aile en bas par défaut'); await page.check('[name=rot]'); await photo('47_section_T_rotation'); await entree(); ok((await texte('#etat')).includes('aile en haut'), 'T : rotation de 180°'); await page.keyboard.press('Control+z');
+// deux études côte à côte
+await page.setViewportSize({ width: 1600, height: 850 });
+await page.click('[data-menu="Fichier"]'); await page.click('#menu button:has-text("Exemples")'); await page.click('[data-exemple^="Poutre sur deux"]');
+await page.click('[data-menu="Affichage"]'); await page.click('#menu button:has-text("Comparer deux études")');
+const volet = async v => { const h = await page.waitForSelector('iframe[title="Étude ' + v + '"]'); return h.contentFrame(); };
+const vb = await volet('B'), va = await volet('A');
+await vb.waitForSelector('.noeud'); await va.waitForSelector('.noeud'); await page.waitForTimeout(200);
+ok((await texte('#ecarts')).includes('flèche : −4,902 mm → −4,902 mm (0 %)'), 'comparaison : départ identique');
+await vb.click('#g-section'); await vb.click('[data-profil="IPE 240"]'); await vb.click('[data-action=ok]'); await page.waitForTimeout(200);
+await va.click('#b-vue-deformee'); await vb.click('#b-vue-deformee'); await page.waitForTimeout(150);
+ok(/flèche : −4,902 mm → −2,447 mm \(−50 %\)/.test(await texte('#ecarts')), 'comparaison : ' + await texte('#ecarts')); await photo('48_deux_etudes');
+await va.click('#g-section'); await va.click('[data-profil="IPE 220"]'); await va.click('[data-action=ok]'); await page.waitForTimeout(150);
+await page.click('#quitter-comparaison'); ok((await texte('#etat')).includes('IPE 220') && await page.locator('#comparaison').count() === 0, 'en quittant, on garde l\'étude A');
+await page.click('[data-menu="Fichier"]'); await page.click('#menu button:has-text("Exemples")'); await page.click('[data-exemple^="Poutre continue"]'); await page.click('[data-menu="Unités"]'); await page.click('#menu button:has-text("Forces en kN")');
 // petit écran
 await page.setViewportSize({ width: 1024, height: 600 }); await page.waitForTimeout(150); await photo('39_petit_ecran');
 ok((await recouvre()).length === 0, 'aucune étiquette ne se recouvre en 1024 × 600 ' + (await recouvre()).join(' ; '));
@@ -288,7 +307,7 @@ for (const [w, h] of [[532, 342], [800, 480]]) {
   await t.click('#g-section'); await t.click('[data-profil="IPE 200"]'); await t.screenshot({ path: join(cap, '43_' + nom + '_section.png') }); await t.keyboard.press('Enter');
   const n = async k => { const b = await t.locator('#dessin .noeud .point').nth(k).boundingBox(); await t.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
   await t.click('#g-liaisons'); await t.click('[data-outil=appui]'); await n(0); await n(1);
-  await t.click('#g-charges'); await t.click('[data-outil=uniforme]'); await n(0); await t.fill('[name=p1]', '-6000'); await t.keyboard.press('Enter'); await t.keyboard.press('Escape');
+  await t.click('#g-charges'); await t.click('[data-outil=uniforme]'); await t.fill('[name=p1]', '-6000'); await t.keyboard.press('Enter'); await n(0); await t.keyboard.press('Escape');
   await t.screenshot({ path: join(cap, '44_' + nom + '_modele.png') });
   await t.click('#b-vue-deformee'); await t.screenshot({ path: join(cap, '45_' + nom + '_deformee.png') });
   ok((await t.innerText('#message')).includes('−4,902'), nom + ' : poutre faite, −4,902 mm');
@@ -327,7 +346,7 @@ for (const [nom, w, h] of [['tablette', 820, 1180], ['telephone', 412, 850]]) {
   await t.tap('#g-section'); await t.tap('[data-profil="IPE 200"]'); await t.screenshot({ path: join(cap, '40_' + nom + '_section.png') }); await t.tap('[data-action=ok]');
   await t.tap('#g-liaisons'); await t.tap('[data-outil=appui]'); await doigt(0); await doigt(1); await t.tap('#arreter');
   ok((await t.innerText('#outil')).startsWith('Aucun outil'), nom + ' : le bouton Arrêter désactive l\'outil');
-  await t.tap('#g-charges'); await t.tap('[data-outil=uniforme]'); await doigt(0); await t.fill('[name=p1]', '-6000'); await t.tap('[data-action=ok]');
+  await t.tap('#g-charges'); await t.tap('[data-outil=uniforme]'); await t.fill('[name=p1]', '-6000'); await t.tap('[data-action=ok]'); await doigt(0);
   await t.tap('#arreter'); await t.tap('#b-vue-deformee');
   ok((await t.innerText('#message')).includes('−4,902'), nom + ' : poutre faite au doigt, −4,902 mm');
   await t.screenshot({ path: join(cap, '41_' + nom + '_deformee.png') });

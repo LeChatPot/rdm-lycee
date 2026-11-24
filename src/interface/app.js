@@ -5,9 +5,10 @@
 import { $, html, icone } from './base.js';
 import { VUES, geo, xPix, xReel, dessiner, lireSurvol } from './dessin.js';
 import { ouvrirBoite } from './boite.js';
+import { VOLET, ouvrirComparaison, prevenir, attendreEtude } from './comparaison.js';
 import {
   boiteNouvelleEtude, boiteAbscisses, boiteNoeud, boiteMateriau, boiteSection, boiteLiaison,
-  boiteForce, boiteRepartie, boitePesanteur, boiteValeur
+  boiteForce, boiteRepartie, boitePesanteur, boiteValeur, boiteValeurLiaison, boiteValeurForce, boiteValeurRepartie
 } from './boites.js';
 
 const historique = D.creerHistorique(D.etudeVide());
@@ -31,6 +32,8 @@ const app = {
     app.aff = D.afficheurs(app.etude.unites);
     app.res = D.resoudre(app.etude);
     afficher();
+    const x = app.res.extrema;
+    prevenir({ type: 'etat', etude: JSON.stringify(app.etude), resume: app.res.etat === 'ok' ? { v: x.v.abs.val, Mf: x.Mf.abs.val, sigma: app.res.sigmaMax } : null });
   },
   montrerVue(v) {
     if (v !== 'modele' && app.res.etat !== 'ok') { app.vue = 'modele'; afficher(); app.signaler(app.res.message); return; }
@@ -50,6 +53,7 @@ const app = {
 function stockage() { try { return window.localStorage; } catch (err) { return null; } }
 /** Sauvegarde automatique ; si elle échoue, le navigateur prévient avant de fermer. */
 function garder() {
+  if (VOLET) { app.enregistre = true; return; } // la page principale garde l'étude A
   if (app.etude.noeuds.length >= 2) app.enregistre = D.sauvegarder(stockage(), app.etude, Date.now());
 }
 function reprendre() {
@@ -74,7 +78,9 @@ function outilLiaison(type) {
   const d = D.LIAISONS[type];
   return {
     id: type, nom: d.nom.toLowerCase(), attente: 'clique sur un nœud', cible: 'noeud',
-    agir: id => { if (d.grandeur) boiteLiaison(app, type, id); else app.essayer(e => D.poserLiaison(e, id, type)); }
+    // liaison à valeur : la boîte s'ouvre d'abord, comme dans RDM 7
+    valeurDabord: d.grandeur ? suite => boiteValeurLiaison(type, v => suite({ v, texte: D.frCourt(v / d.k, 5) + ' ' + d.unite })) : null,
+    agir: (id, o) => app.essayer(e => D.poserLiaison(e, id, type, o.valeur ? o.valeur.v : undefined))
   };
 }
 const OUTILS = {
@@ -82,12 +88,46 @@ const OUTILS = {
   supprimer_noeud: { id: 'supprimer_noeud', nom: 'supprimer un nœud', attente: 'clique sur le nœud à supprimer', cible: 'noeud', agir: id => retirerNoeud(id) },
   supprimer_liaison: { id: 'supprimer_liaison', nom: 'supprimer une liaison', attente: 'clique sur la liaison à supprimer', cible: 'liaison', agir: id => app.essayer(e => D.supprimerLiaison(e, id)) },
   supprimer_charge: { id: 'supprimer_charge', nom: 'supprimer une charge', attente: 'clique sur la charge à supprimer', cible: 'charge', agir: id => app.essayer(e => D.supprimerCharge(e, id)) },
-  force: { id: 'force', nom: 'force nodale', attente: 'clique sur un nœud', cible: 'noeud', agir: id => boiteForce(app, id) },
-  uniforme: { id: 'uniforme', nom: 'charge uniformément répartie', attente: 'clique sur le nœud d\'origine', cible: 'noeud', agir: id => boiteRepartie(app, 'uniforme', id) },
-  lineaire: { id: 'lineaire', nom: 'charge linéaire', attente: 'clique sur le nœud d\'origine', cible: 'noeud', agir: id => boiteRepartie(app, 'lineaire', id) }
+  force: {
+    id: 'force', nom: 'force nodale', attente: 'clique sur le nœud', cible: 'noeud',
+    valeurDabord: suite => boiteValeurForce(app, v => suite(Object.assign(v, { texte: [v.Fy ? 'Fy = ' + app.aff.force.donnee(v.Fy) : '', v.Mz ? 'Mz = ' + app.aff.moment.donnee(v.Mz) : ''].filter(Boolean).join(', ') }))),
+    agir: (id, o) => {
+      const deja = D.chargeExistante(app.etude, 'force', id);
+      app.essayer(e => D.poserForce(e, id, o.valeur.Fy, o.valeur.Mz));
+      if (deja) app.signaler('La force du nœud ' + D.numero(app.etude, id) + ' est remplacée (pas de cumul).', 'info');
+    }
+  },
+  uniforme: outilRepartie('uniforme'),
+  lineaire: outilRepartie('lineaire')
 };
+/** Répartie : valeur, puis origine, puis extrémité (choisie d'office s'il n'y a que 2 nœuds). */
+function outilRepartie(type) {
+  const nom = D.CHARGES[type].nom.toLowerCase(), debut = 'clique sur le nœud d\'origine';
+  return {
+    id: type, nom, attente: debut, cible: 'noeud',
+    valeurDabord: suite => boiteValeurRepartie(app, type, v => suite(Object.assign(v, { texte: type === 'uniforme' ? app.aff.repartie.donnee(v.p1) : 'de ' + app.aff.repartie.donnee(v.p1) + ' à ' + app.aff.repartie.donnee(v.p2) }))),
+    agir: (id, o) => {
+      const n = app.etude.noeuds;
+      let fin = null;
+      if (o.origine) fin = id;
+      else if (n.length === 2) { fin = n[0].id === id ? n[1].id : n[0].id; o.origine = id; }
+      if (!fin) { o.origine = id; o.attente = 'clique sur le nœud d\'extrémité (origine : nœud ' + D.numero(app.etude, id) + ')'; app.message = null; afficher(); return; }
+      if (fin === o.origine) { app.signaler('L\'extrémité doit être un autre nœud que l\'origine.', 'info'); return; }
+      const a = o.origine;
+      o.origine = null; o.attente = debut;
+      // charge répartie entre les deux nœuds cliqués ; p1 à l'origine, p2 à l'extrémité
+      app.essayer(e => D.poserRepartie(e, type, a, fin, o.valeur.p1, o.valeur.p2));
+    }
+  };
+}
 Object.keys(D.LIAISONS).forEach(t => { OUTILS[t] = outilLiaison(t); });
 function prendre(nom) {
+  const o = OUTILS[nom];
+  if (o.valeurDabord) {
+    app.choisirOutil(null);
+    o.valeurDabord(v => { if (innerWidth <= 760) app.palette = null; app.choisirOutil(Object.assign({}, o, { valeur: v })); });
+    return;
+  }
   if (innerWidth <= 760) app.palette = null; // écran étroit : laisser la place au dessin
   app.choisirOutil(OUTILS[nom]);
 }
@@ -136,13 +176,18 @@ const BARRE = [
   ['vue-sInf', 'σ inf', () => app.montrerVue('sInf'), 'Contrainte, fibre inférieure'], ['valeur', 'Valeur en un point', valeurEnUnPoint]
 ];
 const MENUS = [
-  ['Fichier', () => [['Nouvelle étude', () => boiteNouvelleEtude(app)], ['Ouvrir…', ouvrir], ['Reprendre la dernière étude', reprendre], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Enregistrer pour RDM 7 (.fle)', enregistrerFle], ['Imprimer', imprimerDessin, 'Ctrl+P'], ['Éditer la notice', editerNotice]]],
+  ['Fichier', () => [['Nouvelle étude', () => boiteNouvelleEtude(app)], ['Ouvrir…', ouvrir], ['Exemples…', exemples], ['Reprendre la dernière étude', reprendre], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Enregistrer pour RDM 7 (.fle)', enregistrerFle], ['Imprimer', imprimerDessin, 'Ctrl+P'], ['Éditer la notice', editerNotice]]],
   ['Modéliser', () => [['Nœuds', demarche('noeuds')], ['Matériau', demarche('materiau')], ['Section droite', demarche('section')], ['Liaisons', demarche('liaisons')], ['Charges', demarche('charges')]]],
   ['Résultats', () => ['deformee', 'pente', 'T', 'Mf', 'sSup', 'sInf'].map(v => [VUES[v].nom, () => app.montrerVue(v), '', app.vue === v])
     .concat([['Valeur en un point', valeurEnUnPoint]])],
   ['Unités', () => [].concat(...Object.entries({ longueur: 'Abscisses', force: 'Forces', pente: 'Pentes' }).map(([g, nom]) =>
     Object.entries(D.UNITES[g]).map(([k, u]) => [nom + ' en ' + u.nom, () => app.essayer(e => { e.unites[g] = k; }), '', app.etude.unites[g] === k])))]
 ];
+function comparer() {
+  if (!pret()) return;
+  ouvrirComparaison(app.etude, () => app.aff, etudeA => { if (etudeA && JSON.stringify(etudeA) !== JSON.stringify(app.etude)) remplacerEtude(etudeA); else afficher(); });
+}
+if (!VOLET) MENUS.push(['Affichage', () => [['Comparer deux études', comparer]]]);
 function construireBarres() {
   MENUS.forEach(([nom], i) => $('#menus').append(html('button', {
     type: 'button', 'data-menu': nom, 'aria-haspopup': 'true',
@@ -205,7 +250,7 @@ function afficher() {
   o.classList.toggle('actif', !!app.outil);
   o.innerHTML = '';
   if (app.outil) {
-    o.append(html('strong', {}, 'Outil : ' + app.outil.nom), ' – ' + app.outil.attente + '. ', html('span', { class: 'fin' }, 'Échap ou clic droit pour arrêter.'),
+    o.append(html('strong', {}, 'Outil : ' + app.outil.nom + (app.outil.valeur ? ' ' + app.outil.valeur.texte : '')), ' – ' + app.outil.attente + '. ', html('span', { class: 'fin' }, 'Échap ou clic droit pour arrêter.'),
       html('button', { type: 'button', id: 'arreter', onclick: () => app.choisirOutil(null) }, 'Arrêter'));
   } else if (e.noeuds.length) o.append('Aucun outil. Choisis une étape à gauche, ou clique sur un nœud, une liaison ou une charge pour modifier ou supprimer.');
   else o.append('Aucune étude ouverte.');
@@ -226,7 +271,7 @@ function afficherMessage() {
   else if (!e.noeuds.length) texte = '';
   else if (r.etat === 'ok') {
     const x = r.extrema, a = app.aff;
-    texte = 'Calcul à jour.  Flèche maximale : ' + a.fleche.txt(x.v.abs.val) + ' à x = ' + a.x.txt(x.v.abs.x) +
+    texte = 'Calcul à jour.  Flèche maximale : ' + a.fleche.txt(x.v.abs.val) + ' à x = ' + a.x.txt(x.v.abs.x) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
       '   |   Mf maximal : ' + a.moment.txt(x.Mf.abs.val) + ' à x = ' + a.x.txt(x.Mf.abs.x) +
       '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)';
     genre = 'ok';
@@ -237,7 +282,7 @@ function afficherMessage() {
   m.className = genre;
   m.hidden = !texte;
   // écran d'accueil : proposer l'étude gardée, sans l'ouvrir d'office (ordinateur partagé)
-  const s = !texte && !e.noeuds.length && D.relireSauvegarde(stockage());
+  const s = !VOLET && !texte && !e.noeuds.length && D.relireSauvegarde(stockage());
   if (s) {
     m.hidden = false;
     m.className = 'info';
@@ -270,7 +315,7 @@ function clicDessin(ev) {
   if (!o) { if (c.noeud || c.liaison || c.charge) menuObjet(c, ev); return; }
   if (o.cible === 'noeud') {
     const n = noeudProche(px, py);
-    if (n) o.agir(n.id); else app.signaler('Clique plus près d\'un nœud (cercle numéroté).', 'info');
+    if (n) o.agir(n.id, o); else app.signaler('Clique plus près d\'un nœud (cercle numéroté).', 'info');
   } else if (o.cible === 'poutre') {
     if (Math.abs(py - geo.yP) < 40 && px >= geo.X0 - 5 && px <= geo.X1 + 5) {
       // abscisse arrondie (centième de la poutre ou mieux), modifiable dans la boîte
@@ -349,6 +394,12 @@ function telecharger(contenu, type, nom) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
   app.signaler('Étude enregistrée : ' + nom + ' (dossier Téléchargements).', 'info');
 }
+function exemples() {
+  ouvrirBoite({
+    id: 'exemples', titre: 'Exemples', sansOK: true, corps: [html('div', { class: 'bibliotheque' }, D.EXEMPLES.map(x => html('button', { type: 'button', 'data-exemple': x.nom, 'data-action': 'exemple', onclick: () => { $('#boite').close(); remplacerEtude(x.creer()); } }, x.nom))),
+      html('p', { class: 'aide' }, 'L\'exemple remplace l\'étude en cours (Ctrl+Z pour revenir).')]
+  });
+}
 function ouvrir() { $('#fichier').value = ''; $('#fichier').click(); }
 function fichierChoisi() {
   const f = $('#fichier').files[0];
@@ -402,6 +453,7 @@ function imprimerDessin() {
 
 /* ---------------- démarrage ---------------- */
 construireBarres();
+if (VOLET) document.body.classList.add('volet');
 $('#dessin').addEventListener('click', clicDessin);
 $('#dessin').addEventListener('mousemove', ev => { const [x, y] = position(ev); lireSurvol(contexte(), x, y); });
 $('#dessin').addEventListener('mouseleave', () => lireSurvol(contexte(), -1, -1));
@@ -418,3 +470,4 @@ window.addEventListener('resize', () => dessiner(contexte()));
 window.addEventListener('afterprint', () => { $('#impression').innerHTML = ''; });
 window.addEventListener('beforeunload', ev => { if (!app.enregistre) ev.preventDefault(); });
 app.actualiser();
+attendreEtude(remplacerEtude);

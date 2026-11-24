@@ -46,7 +46,7 @@ export function construireNotice(e, res) {
   partie('Résultats – Flèche maximale', [
     'Vers le bas : ' + a.fleche.txt(res.extrema.v.min) + ' à x = ' + a.x.txt(res.extrema.v.xmin),
     'Vers le haut : ' + a.fleche.txt(res.extrema.v.max) + ' à x = ' + a.x.txt(res.extrema.v.xmax)
-  ]);
+  ].concat(res.rapport ? ['Rapport : L/' + res.rapport.n + ' (' + res.rapport.type + ' L = ' + a.x.txt(res.rapport.L) + ')'] : []));
   lignes = [];
   for (var i = 0; i < res.noeuds.length - 1; i++) {
     var o = res.noeuds[i], x = res.noeuds[i + 1], t = (i + 1) + ' – ' + (i + 2);

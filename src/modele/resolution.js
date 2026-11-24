@@ -108,11 +108,25 @@ export function resoudre(e) {
   function abs(q) { return Math.abs(q.max) >= Math.abs(q.min) ? { val: q.max, x: q.xmax } : { val: q.min, x: q.xmin }; }
   ['v', 'th', 'T', 'Mf', 'sSup', 'sInf'].forEach(function (k) { ext[k].abs = abs(ext[k]); });
   var ech = Object.assign({}, r.echantillons, { x: r.echantillons.x.map(function (x) { return x + x0; }) });
+  var f = ext.v.abs, ref = longueurReference(e, f.x), rapport = null;
+  // arrondi à l'entier inférieur : L/299,6 s'affiche L/299 et non L/300
+  if (ref && Math.abs(f.val) > 1e-9) rapport = { n: Math.floor(ref.L / Math.abs(f.val)), L: ref.L, type: ref.type };
   return {
-    etat: 'ok', message: '', L: L, noeuds: noeuds, extrema: ext, echantillons: ech, valeur: valeur,
+    etat: 'ok', message: '', L: L, rapport: rapport, noeuds: noeuds, extrema: ext, echantillons: ech, valeur: valeur,
     equilibre: r.equilibre, avertissements: r.avertissements,
     sigmaMax: Math.max(Math.abs(ext.sSup.abs.val), Math.abs(ext.sInf.abs.val)), moteur: r
   };
+}
+
+/** Longueur de référence de la flèche en x : travée entre deux appuis, ou console. */
+export function longueurReference(e, x) {
+  var ap = e.noeuds.filter(function (n) { return e.liaisons.some(function (l) { return l.noeud === n.id && /v/.test(LIAISONS[l.type].groupe); }); }).map(function (n) { return n.x; });
+  if (!ap.length) return null;
+  var x0 = e.noeuds[0].x, x1 = e.noeuds[e.noeuds.length - 1].x;
+  if (x < ap[0]) return { L: ap[0] - x0, type: 'console' };
+  if (x > ap[ap.length - 1]) return { L: x1 - ap[ap.length - 1], type: 'console' };
+  for (var i = 1; i < ap.length; i++) if (x <= ap[i]) return { L: ap[i] - ap[i - 1], type: 'travée' };
+  return null;
 }
 
 /** Valeurs en un point : une seule ligne, ou deux si une grandeur saute (force, couple, rotule). */

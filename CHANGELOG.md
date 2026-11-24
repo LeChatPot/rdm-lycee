@@ -9,8 +9,11 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 - Thermique : couches à ossature (montants) et onglet Humidité (diagramme de Glaser, pare-vapeur), indicatifs.
 - Thermique : couche donnée par son R, mur à lame d'air ventilée, alerte si l'épaisseur semble en mètres, métaux étanches à la vapeur, aucun R affiché quand des montants trop conducteurs le rendraient faux.
 - Ouverture et enregistrement des fichiers de RDM 7 – Flexion (.fle).
+- Flexion : rapport L/flèche, exemples prêts à ouvrir, section en T avec l'aile en bas ou en haut, comparaison de deux études côte à côte.
 
 ### Modifié
+- Flexion : charges et liaisons à valeur dans l'ordre des clics de RDM 7 (la valeur, puis le nœud), sans cumul.
+- Section en T : aile en bas par défaut, comme dans RDM 7 ; les études déjà enregistrées gardent l'aile en haut.
 - README et captures : une poutre de démonstration remplace la solive de référence, réservée aux tests.
 
 ## [2.0.0] — 2026-11-24

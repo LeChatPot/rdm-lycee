@@ -117,7 +117,7 @@ function noeuds(g, ctx, resultat) {
   const rp = Math.max(5, Math.min(16, pasMin / 2)), petit = pasMin < 22;
   ns.forEach((n, i) => {
     const px = xPix(n.x);
-    const gn = svg('g', { class: 'noeud', 'data-noeud': n.id }, g);
+    const gn = svg('g', { class: 'noeud' + (ctx.outil && ctx.outil.origine === n.id ? ' origine' : ''), 'data-noeud': n.id }, g);
     svg('line', { x1: px, y1: geo.yP + 5, x2: px, y2: yN - (petit ? 6 : 10), class: 'rappel' }, gn);
     svg('circle', { cx: px, cy: geo.yP, r: 4.5, class: 'point' }, gn);
     if (!petit) svg('circle', { cx: px, cy: yN, r: 10, class: 'pastille' }, gn);
@@ -312,7 +312,7 @@ export function croquisSection(s, def, car) {
   if (def.type === 'profil') { const p = M.PROFILES[def.nom]; b = p[1]; formes = iForme(p[0], p[1], p[3], p[1], p[3], p[2]); }
   else if (def.type === 'I') formes = iForme(h, b, def.tf, b, def.tf, def.tw);
   else if (def.type === 'I_inegales') { b = Math.max(def.bs, def.bi); formes = iForme(h, def.bs, def.tfs, def.bi, def.tfi, def.tw); }
-  else if (def.type === 'T') formes = [[-b / 2, 0, b, def.tf], [-def.tw / 2, def.tf, def.tw, h - def.tf]];
+  else if (def.type === 'T') formes = def.aile === 'bas' ? [[-def.tw / 2, 0, def.tw, h - def.tf], [-b / 2, h - def.tf, b, def.tf]] : [[-b / 2, 0, b, def.tf], [-def.tw / 2, def.tf, def.tw, h - def.tf]];
   else if (def.type === 'U') formes = [[-b / 2, 0, def.tw, h], [b / 2 - def.tw, 0, def.tw, h], [-b / 2, h - def.tf, b, def.tf]];
   else if (def.type === 'rond' || def.type === 'rond_creux') rond = def;
   else if (def.type === 'quelconque') { texteSvg(s, 90, 95, 'section quelconque', { class: 'cotes', 'text-anchor': 'middle' }); return; }

@@ -44,6 +44,14 @@ main { position: relative; flex: 1; display: flex; min-height: 0; }
 #menu button.coche::before { content: ""; position: absolute; left: 11px; top: 50%; width: 6px; height: 6px; margin-top: -3px; background: var(--accent); }
 #menu kbd { font: inherit; color: #5b6978; }
 
+/* deux études côte à côte */
+#comparaison { position: fixed; inset: 0; z-index: 30; background: var(--fond); display: flex; flex-direction: column; }
+#comparaison .tete { display: flex; align-items: center; gap: 14px; padding: 5px 12px; border-bottom: 1px solid var(--bord); }
+#ecarts { flex: 1; text-align: center; }
+#comparaison .volets { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; min-height: 0; }
+#comparaison iframe { width: 100%; height: 100%; border: 1px solid var(--bord); }
+@media (max-width: 760px) { #comparaison .volets { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } #comparaison .tete { flex-wrap: wrap; } }
+
 /* boîtes de dialogue */
 dialog { border: 1px solid var(--accent); border-radius: 3px; padding: 0; min-width: 340px; max-width: min(92vw, 420px); max-height: 92vh; color: var(--texte); }
 dialog.large { max-width: min(94vw, 760px); width: 760px; }
@@ -56,6 +64,7 @@ dialog h2 { margin: 0; padding: 8px 14px; font-size: 15px; background: var(--acc
 .champ input { width: 130px; padding: 4px 6px; border: 1px solid var(--bord); }
 .champ input[name=titre], .champ input[name=nom] { width: 190px; }
 .champ select { padding: 4px; max-width: 220px; }
+.champ input[type=checkbox] { width: auto; }
 .champ .unite { width: 64px; color: #5b6978; }
 .fautif { border-color: #b3261e !important; background: #fdeceb; }
 .choix { display: flex; gap: 14px; margin-bottom: 8px; align-items: center; }
@@ -94,6 +103,7 @@ svg text { fill: var(--clair); } svg .discret { fill: var(--discret); font-size:
 svg .numero { fill: var(--noeud); font-weight: 600; } svg .numero.petit { font-size: 10px; }
 svg .abscisse { fill: var(--clair); font-size: 12px; } .rappel { stroke: var(--discret); stroke-dasharray: 2 3; stroke-width: .8; }
 .prise { fill: transparent; } .priseCouple { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; }
+.noeud.origine .point { r: 8px; stroke: #fff; stroke-width: 3; }
 .noeud, .objet { cursor: pointer; } .noeud:hover .point { stroke: #fff; stroke-width: 3; } .objet:hover { filter: brightness(1.25); }
 #dessin.outil { cursor: crosshair; } #dessin.outil .noeud:hover .prise { stroke: var(--noeud); stroke-width: 1.5; }
 .liaison { stroke: var(--liaison); stroke-width: 1.8; fill: none; } .liaison.fin { stroke-width: 1; } .liaison.epais { stroke-width: 4; } .liaison.rotule { fill: var(--nuit); stroke-width: 2.2; }
