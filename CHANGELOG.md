@@ -4,6 +4,15 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 
 ## [Non publié]
 
+### Modifié
+- Interface v2 : organisation de l'écran, démarche et vocabulaire de RDM 7 – Flexion ; charge appliquée dès OK, outil actif affiché, recalcul automatique, Annuler / Rétablir, notice.
+- kmod, γM, catégories G/Q, combinaisons ELU/ELS et « Je calcule d'abord » retirés de l'écran principal.
+- g = 10 m/s² par défaut (RDM 7) au lieu de 9,81.
+
+### Ajouté
+- Sections T, U, carrées, I inégales ; IPE, HEA et HEB complets ; aciers S275 et S355.
+- Modèle d'étude testé (`src/modele/`) et recette Playwright (`npm run test:interface`).
+
 ## [1.0.0] — 2026-11-24
 
 ### Ajouté

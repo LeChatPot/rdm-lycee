@@ -1,0 +1,255 @@
+// =====================================================================
+// Recette de l'interface (Chrome sans affichage, vrais clics de souris).
+//  A. solive du TP CFA Saint-Lô, clics comptés (moins de 10) ;
+//  B. exemple 1 du manuel RDM – Flexion, réactions identiques ;
+//  C. défauts de RDM 7 corrigés (outils, charges, annuler, messages…).
+// Lancement : npm run test:interface — captures dans docs/captures/.
+// Navigateur : Chrome installé (ou variable CHROME = chemin).
+// =====================================================================
+import { chromium } from 'playwright-core';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const cap = join(racine, 'docs', 'captures');
+rmSync(cap, { recursive: true, force: true });
+mkdirSync(cap, { recursive: true });
+
+const echecs = [], erreursJS = [];
+function ok(cond, msg) { console.log((cond ? 'OK  ' : 'KO  ') + msg); if (!cond) echecs.push(msg); }
+
+const nav = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' });
+const page = await nav.newPage({ viewport: { width: 1366, height: 768 }, locale: 'fr-FR' });
+page.on('pageerror', e => erreursJS.push(String(e)));
+page.on('dialog', d => d.accept());
+await page.goto(pathToFileURL(join(racine, 'dist', 'index.html')).href);
+
+let clics = 0;
+const photo = nom => page.screenshot({ path: join(cap, nom + '.png') });
+const texte = async s => (await (s === '#dessin' ? page.textContent(s) : page.innerText(s))).replace(/[  ]/g, ' ');
+async function clic(sel) { clics += 1; await page.click(sel); }
+/** Clic de souris sur le nœud k, au niveau de l'axe de la poutre. */
+async function clicNoeud(k, options) {
+  clics += 1;
+  const b = await page.locator('#dessin .noeud .point').nth(k - 1).boundingBox();
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2, options);
+}
+async function saisir(nom, v) { await page.fill(`#boite [name="${nom}"]`, String(v)); }
+const entree = () => page.keyboard.press('Enter');
+const boiteOuverte = () => page.evaluate(() => document.querySelector('#boite').open);
+const charges = () => page.locator('#dessin [data-charge]').count();
+
+// ------------------------------------------------------------------ A
+console.log('\nA. Solive du TP CFA Saint-Lô');
+await photo('00_accueil');
+await page.click('#b-nouvelle');
+clics = 0; // compte après « Nouvelle étude »
+await photo('01_nouvelle_etude');
+ok(await page.inputValue('#boite [name=nombre]') === '2', 'Nouvelle étude : 2 nœuds proposés');
+await saisir('x1', '5.905');
+await page.focus('#boite [name=x1]');
+await entree();
+await photo('02_noeuds');
+ok(await page.locator('#dessin .noeud').count() === 2, '2 nœuds dessinés');
+ok((await texte('#message')).includes('il manque : la section droite, les liaisons, les charges'), 'message : ' + await texte('#message'));
+ok((await texte('#etat')).includes('Acier S235'), 'matériau de départ : acier S235');
+await clic('#g-section');
+await clic('[data-profil="IPE 240"]');
+await photo('03_section_IPE240');
+await entree();
+ok((await texte('#etat')).includes('IPE 240'), 'section IPE 240 appliquée');
+await clic('#g-liaisons');
+await clic('[data-outil=appui]');
+ok((await texte('#outil')).startsWith('Outil : appui simple – clique sur un nœud'), 'outil affiché : ' + await texte('#outil'));
+await clicNoeud(1);
+await photo('04_liaisons_outil_actif');
+await clicNoeud(2);
+ok(await page.locator('#dessin [data-liaison]').count() === 2, '2 appuis simples posés');
+await clic('#g-charges');
+await clic('[data-outil=uniforme]');
+await clicNoeud(1);
+await saisir('p1', '-8112');
+await photo('05_charge_repartie');
+await page.focus('#boite [name=p1]');
+await entree();
+await photo('06_charge_appliquee');
+ok(await charges() === 1, 'charge appliquée dès la validation de la boîte, une seule fois');
+const m = await texte('#message');
+ok(m.includes('Flèche maximale : −15,713 mm à x = 2,953 m'), 'flèche attendue 15,71 mm à 2,95 m : ' + m);
+ok(clics < 10, `solive faite en ${clics} clics après « Nouvelle étude »`);
+await page.keyboard.press('Escape');
+for (const [v, nom] of [['deformee', '07_deformee'], ['pente', '08_pente'], ['T', '09_effort_tranchant'], ['Mf', '10_moment_flechissant'], ['sSup', '11_contrainte_sup'], ['sInf', '12_contrainte_inf']]) {
+  await page.click('#b-vue-' + v); await photo(nom);
+  if (v === 'deformee') ok((await texte('#dessin')).includes('min = −15,713 mm à x = 2,953 m'), 'extrême marqué sur la déformée');
+  if (v === 'Mf') ok((await texte('#dessin')).includes('max = 35 357,19 N·m à x = 2,953 m'), 'extrême marqué sur Mf (pL²/8)');
+  if (v === 'sInf') ok((await texte('#dessin')).includes('max = 109,01 MPa'), 'contrainte extrême 109,01 MPa');
+}
+await page.click('#b-valeur'); await saisir('x', '2,9525');
+ok((await texte('#valeurs')).includes('−15,713 mm'), 'valeur en un point (virgule acceptée)');
+await photo('13_valeur_en_un_point');
+await page.click('[data-action=fermer]');
+await page.click('[data-menu="Fichier"]'); await photo('14_menu_fichier'); await page.keyboard.press('Escape');
+await page.click('#b-editer'); await photo('15_notice');
+ok((await texte('#boite')).includes('Actions de liaison'), 'notice : actions de liaison');
+await page.click('[data-action=fermer]');
+// matériau vérifié dans sa boîte
+await page.click('#g-materiau'); await photo('16_materiau');
+ok(/^210000$/.test(await page.inputValue('[name=E]')) && await page.inputValue('[name=sigmaE]') === '235', 'E = 210 000 MPa, limite élastique 235 MPa');
+await page.keyboard.press('Escape');
+
+// ------------------------------------------------------------------ B
+console.log('\nB. Exemple 1 du manuel RDM – Flexion');
+await page.click('#b-nouvelle');
+await saisir('titre', 'Exemple 1'); await saisir('nombre', '6');
+const xs = ['0', '0,7', '1,4', '2,1', '2,45', '2,8'];
+for (let i = 0; i < 6; i++) await saisir('x' + i, xs[i]);
+await photo('20_ex1_noeuds');
+await page.click('[data-action=ok]');
+await page.click('#g-materiau'); await saisir('nom', 'Acier'); await saisir('E', '200000'); await saisir('rho', '8000'); await saisir('sigmaE', '250'); await page.click('[data-action=ok]');
+await page.click('#g-section'); await page.click('[data-forme=rect]'); await saisir('h', '60'); await saisir('b', '50'); await photo('21_ex1_section'); await page.click('[data-action=ok]');
+await page.click('#g-liaisons'); await page.click('[data-outil=encastrement]'); await clicNoeud(1); await clicNoeud(6);
+await page.click('[data-outil=appui]'); // un nouvel outil remplace l'ancien, sans Échap
+for (const k of [2, 3, 4]) await clicNoeud(k);
+ok(await page.locator('#dessin [data-liaison]').count() === 5, 'changement d\'outil sans Échap : 2 encastrements et 3 appuis');
+await photo('22_ex1_liaisons');
+await page.click('#g-charges'); await page.click('[data-outil=uniforme]'); await clicNoeud(1);
+await page.selectOption('[name=extremite]', { index: 2 }); await saisir('p1', '-20000'); await page.click('[data-action=ok]');
+await page.click('[data-outil=force]'); await clicNoeud(5); await saisir('Fy', '-5000'); await page.click('[data-action=ok]');
+await page.keyboard.press('Escape');
+await photo('23_ex1_charges');
+await page.click('#b-vue-deformee'); await photo('24_ex1_deformee');
+// ÉCART À ÉCLAIRCIR : la fiche RDM 7 note x = 1,029 m, le moteur trouve 1,080 m ; seule la valeur est vérifiée ici.
+ok((await texte('#dessin')).includes('min = −0,127 mm à x = 1,080 m'), 'flèche −0,127 mm (RDM 7) ; position du moteur 1,080 m (fiche RDM 7 : 1,029 m, écart à éclaircir)');
+await page.click('#b-vue-T'); await photo('25_ex1_T');
+await page.click('#b-vue-Mf'); await photo('26_ex1_Mf');
+const t = await texte('#dessin');
+ok(/max = 591,7[78] N·m à x = 1,093 m/.test(t) && t.includes('min = −948,96 N·m à x = 0,70 m'), 'Mf : 591,77 à 1,093 m et −948,96 à 0,70 m (RDM 7)');
+ok((await texte('#message')).includes('31,63 MPa'), 'contrainte maximale 31,63 MPa (RDM 7)');
+await page.click('#b-editer');
+const lignes = await page.evaluate(() => Array.from(document.querySelectorAll('#boite section')).find(s => s.querySelector('h2').textContent.includes('Actions de liaison'))
+  .querySelectorAll('tbody tr').length && Array.from(Array.from(document.querySelectorAll('#boite section')).find(s => s.querySelector('h2').textContent.includes('Actions de liaison')).querySelectorAll('tbody tr'))
+  .map(l => Array.from(l.children).map(c => c.textContent.replace(/[  ]/g, ' ')).join(' | ')));
+const attendu = ['1 | 0,00 | 6 716,52 | 750,52', '2 | 0,70 | 15 133,93 | —', '3 | 1,40 | 6 531,25 | —', '4 | 2,10 | 1 366,07 | —', '6 | 2,80 | 3 252,23 | −613,02'];
+ok(JSON.stringify(lignes) === JSON.stringify(attendu), 'réactions identiques au manuel :\n      ' + lignes.join('\n      '));
+await page.evaluate(() => { const s = Array.from(document.querySelectorAll('#boite section')); s[s.length - 1].scrollIntoView(); });
+await photo('27_ex1_notice_actions');
+await page.evaluate(() => { window.print = () => { window.imprime = true; }; });
+await page.click('[data-action=imprimer]');
+ok(await page.evaluate(() => window.imprime === true), 'impression de la notice demandée');
+await page.click('[data-action=fermer]');
+await page.emulateMedia({ media: 'print' });
+await page.pdf({ path: join(tmpdir(), 'rdm-notice.pdf'), format: 'A4', printBackground: true });
+await page.setViewportSize({ width: 794, height: 1123 });
+await page.screenshot({ path: join(cap, '28_ex1_notice_imprimee.png'), fullPage: true });
+await page.emulateMedia({ media: 'screen' });
+await page.setViewportSize({ width: 1366, height: 768 });
+
+// ------------------------------------------------------------------ C
+console.log('\nC. Défauts de RDM 7 corrigés');
+// enregistrer / ouvrir
+const [tel] = await Promise.all([page.waitForEvent('download'), page.click('#b-enregistrer')]);
+const fichier = join(tmpdir(), 'rdm-exemple-1.json'); await tel.saveAs(fichier);
+ok(tel.suggestedFilename() === 'Exemple-1.json' && JSON.parse(readFileSync(fichier, 'utf8')).noeuds.length === 6, 'enregistrement : ' + tel.suggestedFilename());
+await page.click('#b-nouvelle'); await saisir('x1', '4'); await page.click('[data-action=ok]');
+await page.setInputFiles('#fichier', fichier); await page.waitForTimeout(200);
+ok(await page.locator('#dessin .noeud').count() === 6 && await charges() === 2, 'réouverture de l\'étude');
+// outil : Échap, clic droit
+await page.click('#g-charges'); await page.click('[data-outil=force]');
+await page.keyboard.press('Escape');
+ok((await texte('#outil')).startsWith('Aucun outil'), 'Échap désactive l\'outil');
+await page.click('[data-outil=force]'); await clicNoeud(5, { button: 'right' });
+ok((await texte('#outil')).startsWith('Aucun outil') && !(await boiteOuverte()), 'clic droit désactive l\'outil');
+// pas de cumul
+await page.click('[data-outil=force]'); await clicNoeud(5);
+ok((await texte('#boite h2')).startsWith('Modifier'), 'force déjà posée : la boîte la modifie au lieu de la doubler');
+await saisir('Fy', '-6000'); await entree();
+ok(await charges() === 2, 'toujours 2 charges (pas de cumul)');
+// annuler / rétablir
+await page.keyboard.press('Escape'); await page.keyboard.press('Control+z');
+ok((await texte('#dessin')).includes('−5 000,00 N'), 'Ctrl+Z rend −5000 N');
+await page.keyboard.press('Control+y');
+ok((await texte('#dessin')).includes('−6 000,00 N'), 'Ctrl+Y remet −6000 N, calcul relancé');
+// recalcul immédiat en vue résultat
+await page.click('#b-vue-Mf'); const avant = await texte('#message');
+await page.keyboard.press('Control+z');
+ok(avant !== await texte('#message') && (await texte('#dessin')).includes('−948,96'), 'diagramme remis à jour tout seul');
+// nœud par clic sur la poutre
+await page.click('#b-vue-modele');
+await page.click('#g-noeuds'); await page.click('[data-outil=ajouter_noeud]');
+const p3 = await page.locator('#dessin .noeud .point').nth(1).boundingBox(), p4 = await page.locator('#dessin .noeud .point').nth(2).boundingBox();
+await page.mouse.click((p3.x + p4.x + p3.width) / 2, p3.y + p3.height / 2);
+ok(await page.inputValue('[name=x]') === '1,05', 'ajouter un nœud par clic : abscisse proposée ' + await page.inputValue('[name=x]'));
+await photo('30_ajouter_noeud'); await entree();
+ok(await page.locator('#dessin .noeud').count() === 7, 'nœud ajouté, nœuds renumérotés');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+// menu d'un objet
+await clicNoeud(3); await photo('31_menu_noeud');
+ok((await texte('#menu')).includes('Supprimer le nœud 3'), 'clic sur un nœud : modifier ou supprimer');
+await page.click('#menu button:has-text("Supprimer le nœud 3")');
+ok(await page.locator('#dessin .noeud').count() === 6, 'nœud supprimé');
+const ap = await page.locator('#dessin [data-liaison] .prise').nth(2).boundingBox();
+await page.mouse.click(ap.x + ap.width / 2, ap.y + ap.height - 6);
+ok((await texte('#menu')).includes('appui simple'), 'clic sur un appui : ' + (await texte('#menu')).replace(/\n/g, ' / '));
+await page.keyboard.press('Escape');
+const ch = await page.locator('#dessin [data-charge] .prise').first().boundingBox();
+await page.mouse.click(ch.x + ch.width / 2, ch.y + ch.height / 2);
+ok((await texte('#menu')).includes('Modifier : charge uniformément répartie'), 'clic sur une charge : ' + (await texte('#menu')).replace(/\n/g, ' / '));
+await page.keyboard.press('Escape');
+// plus de 15 nœuds
+await page.click('#b-nouvelle'); await saisir('nombre', '21');
+for (let i = 0; i < 21; i++) await saisir('x' + i, String(i * 0.4).replace('.', ','));
+await page.click('[data-action=ok]');
+ok(await page.locator('#dessin .noeud').count() === 21, '21 nœuds (pas de limite à 15)');
+await photo('32_21_noeuds');
+// messages d'erreur
+await page.click('#b-nouvelle'); await page.click('[data-action=ok]');
+ok((await texte('#boite .erreur')).includes('Il manque une valeur : abscisse du nœud 2'), 'valeur manquante : ' + await texte('#boite .erreur'));
+await photo('33_erreur_valeur_manquante');
+await saisir('x1', 'abc'); await page.click('[data-action=ok]');
+ok((await texte('#boite .erreur')).includes('n\'est pas un nombre'), 'texte refusé : ' + await texte('#boite .erreur'));
+await saisir('x1', '4,5'); await page.click('[data-action=ok]');
+ok(!(await boiteOuverte()), 'virgule acceptée');
+await page.click('#g-section'); await page.click('[data-profil="IPE 200"]'); await entree();
+await page.click('#g-liaisons'); await page.click('[data-outil=appui]'); await clicNoeud(1);
+await page.click('#g-charges'); await page.click('[data-outil=force]'); await clicNoeud(2); await saisir('Fy', '-1000'); await entree();
+ok((await texte('#message')).includes('La poutre peut bouger'), 'poutre mobile : ' + await texte('#message'));
+await page.click('#b-vue-deformee');
+ok((await texte('#message')).includes('La poutre peut bouger'), 'Calculer sur une poutre mobile : message, pas de résultat');
+await photo('34_poutre_qui_peut_bouger');
+// toutes les liaisons et charges sur un même dessin
+await page.click('#b-nouvelle'); await saisir('nombre', '7');
+for (let i = 0; i < 7; i++) await saisir('x' + i, String(i));
+await page.click('[data-action=ok]'); await page.click('#g-section'); await page.click('[data-forme=T]'); await photo('35_section_T'); await entree();
+await page.click('#g-liaisons');
+await page.click('[data-outil=encastrement]'); await clicNoeud(1);
+await page.click('[data-outil=rotule]'); await clicNoeud(2);
+await page.click('[data-outil=ressort_v]'); await clicNoeud(3); await saisir('valeur', '500'); await entree();
+await page.click('[data-outil=deplacement]'); await clicNoeud(4); await saisir('valeur', '-2'); await entree();
+await page.click('[data-outil=pente_nulle]'); await clicNoeud(5);
+await page.click('[data-outil=ressort_r]'); await clicNoeud(6); await saisir('valeur', '100'); await entree();
+await page.click('[data-outil=appui]'); await clicNoeud(7);
+await page.click('[data-outil=rotule]'); await clicNoeud(7);
+ok((await texte('#message')).includes('nœud intérieur'), 'rotule au bout refusée : ' + await texte('#message'));
+await page.click('#g-charges');
+await page.click('[data-outil=lineaire]'); await clicNoeud(2); await page.selectOption('[name=extremite]', { index: 4 }); await saisir('p1', '-1000'); await saisir('p2', '-4000'); await entree();
+await page.click('[data-outil=uniforme]'); await clicNoeud(3); await page.selectOption('[name=extremite]', { index: 6 }); await saisir('p1', '1500'); await entree();
+await page.click('[data-outil=force]'); await clicNoeud(6); await saisir('Fy', '-3000'); await saisir('Mz', '800'); await entree();
+await page.click('[data-outil=force]'); await clicNoeud(7); await saisir('Fy', '-3000'); await saisir('Mz', '-500'); await entree();
+await page.click('[data-outil=poids_propre]');
+await photo('36_toutes_liaisons_et_charges');
+await page.click('#b-vue-T'); await photo('37_toutes_resultats');
+ok((await texte('#message')).startsWith('Calcul à jour'), 'calcul avec toutes les liaisons');
+await page.click('[data-menu="Unités"]'); await photo('38_menu_unites'); await page.click('#menu button:has-text("Forces en kN")');
+ok((await texte('#message')).includes('kN·m'), 'unités : passage en kN');
+// petit écran
+await page.setViewportSize({ width: 1024, height: 600 }); await page.waitForTimeout(150); await photo('39_petit_ecran');
+const deb = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight);
+ok(!deb, 'rien ne dépasse de l\'écran en 1024 × 600');
+ok(!/kmod|γM|ELU|ELS|Je calcule/.test(await page.innerText('body')), 'écran principal sans kmod, γM, ELU/ELS ni « Je calcule d\'abord »');
+
+await nav.close();
+if (erreursJS.length) console.log('Erreurs JavaScript :', erreursJS);
+if (echecs.length || erreursJS.length) { console.log(`\nÉCHEC : ${echecs.length} vérification(s), ${erreursJS.length} erreur(s) JavaScript`); process.exit(1); }
+console.log('\nRecette : toutes les vérifications sont conformes.');

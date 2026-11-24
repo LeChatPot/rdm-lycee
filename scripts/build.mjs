@@ -1,9 +1,8 @@
 // =====================================================================
 // Construction de dist/index.html : un seul fichier autonome, hors ligne.
-//  1. regroupe les modules ES de src/moteur/ dans une fonction qui
-//     définit l'objet global MoteurRDM (aucune dépendance externe) ;
-//  2. insère dans src/interface/index.html la feuille de style, le moteur
-//     regroupé et le script d'interface.
+//  1. regroupe les modules ES de src/moteur/, src/modele/ et
+//     src/interface/ (aucune dépendance externe) ;
+//  2. les insère dans src/interface/index.html avec la feuille de style.
 // dist/ est servable tel quel par GitHub Pages.
 // Usage : node scripts/build.mjs   (ou npm run build)
 // =====================================================================
@@ -15,29 +14,44 @@ const racine = join(dirname(fileURLToPath(import.meta.url)), '..');
 const lire = (...p) => readFileSync(join(racine, ...p), 'utf8');
 
 // Ordre des modules : chaque module ne dépend que des précédents.
-const MODULES = ['outils.js', 'materiaux.js', 'sections.js', 'calcul.js', 'index.js'];
+const MODULES = {
+  moteur: ['outils.js', 'materiaux.js', 'sections.js', 'calcul.js', 'index.js'],
+  modele: ['nombres.js', 'etude.js', 'historique.js', 'resolution.js', 'notice.js', 'index.js'],
+  interface: ['base.js', 'dessin.js', 'boites.js', 'app.js']
+};
 
-/** Regroupe les modules du moteur en un script classique (objet global MoteurRDM). */
-export function regrouperMoteur() {
-  const corps = MODULES.map(nom => {
-    const code = lire('src', 'moteur', nom)
+/** Assemble les modules ES d'un dossier de src/ (imports et exports retirés). */
+function assembler(dossier) {
+  return MODULES[dossier].map(nom => {
+    const code = lire('src', dossier, nom).replace(/\r\n/g, '\n')
       .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')   // imports internes
       .replace(/^export\s+\{[^}]*\};?\s*$/gm, '')                      // réexportations
       .replace(/^export\s+default\s+\w+;?\s*$/gm, '')                  // export par défaut
       .replace(/^export\s+(const|let|var|function|class)\s/gm, '$1 ');  // export nommé
     if (/^\s*(import|export)\s/m.test(code)) throw new Error(`Syntaxe import/export non gérée dans ${nom}`);
-    return `// ---- src/moteur/${nom}\n${code}`;
+    return `// ---- src/${dossier}/${nom}\n${code}`;
   }).join('\n');
-  return `var MoteurRDM = (function () {\n'use strict';\n${corps}\nreturn MoteurRDM;\n})();\n`;
 }
-
+/** Moteur de calcul : objet global MoteurRDM. */
+export function regrouperMoteur() {
+  return `var MoteurRDM = (function () {\n'use strict';\n${assembler('moteur')}\nreturn MoteurRDM;\n})();\n`;
+}
+/** Modèle d'étude : objet global ModeleRDM (utilise MoteurRDM). */
+export function regrouperModele() {
+  return `var ModeleRDM = (function (M) {\n'use strict';\n${assembler('modele')}\nreturn ModeleRDM;\n})(MoteurRDM);\n`;
+}
+/** Interface (utilise ModeleRDM, noté D, et MoteurRDM, noté M). */
+function regrouperInterface() {
+  return `(function (D, M) {\n'use strict';\n${assembler('interface')}\n})(ModeleRDM, MoteurRDM);\n`;
+}
 /** Produit le HTML autonome complet. */
 export function construire() {
   let html = lire('src', 'interface', 'index.html');
   const css = lire('src', 'interface', 'style.css');
-  const app = lire('src', 'interface', 'app.js');
+  const app = regrouperInterface();
   const moteur = regrouperMoteur();
-  for (const [nom, code] of [['moteur', moteur], ['interface', app]]) {
+  const modele = regrouperModele();
+  for (const [nom, code] of [['moteur', moteur], ['modele', modele], ['interface', app]]) {
     if (/<\/script/i.test(code)) throw new Error(`« </script » interdit dans le code ${nom}`);
   }
   const remplacer = (motif, par) => {
@@ -46,7 +60,8 @@ export function construire() {
   };
   remplacer(/<link rel="stylesheet" href="style\.css">/, `<style>\n${css}</style>`);
   remplacer(/<script id="moteur" src="moteur\.bundle\.js"><\/script>/, `<script id="moteur">\n${moteur}</script>`);
-  remplacer(/<script id="interface" src="app\.js"><\/script>/, `<script id="interface">\n${app}</script>`);
+  remplacer(/<script id="modele" src="modele\.bundle\.js"><\/script>/, `<script id="modele">\n${modele}</script>`);
+  remplacer(/<script id="interface" src="interface\.bundle\.js"><\/script>/, `<script id="interface">\n${app}</script>`);
   return html;
 }
 
