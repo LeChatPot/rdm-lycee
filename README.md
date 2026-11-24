@@ -1,29 +1,28 @@
 # RDM Lycée — calcul de poutres en flexion
 
-Logiciel pédagogique de résistance des matériaux pour la **Terminale STI2D Architecture et Construction** (AC). Il calcule une poutre droite en flexion plane et montre, pas à pas, ce que l'élève doit comprendre : réactions d'appui, effort tranchant, moment fléchissant, flèche, contraintes, puis vérifications ELU / ELS.
+Logiciel pédagogique de résistance des matériaux pour la **Terminale STI2D Architecture et Construction** (AC). Il calcule une poutre droite en flexion plane avec **la même organisation d'écran, la même démarche et le même vocabulaire que RDM 7 – Flexion** (Y. Debard, IUT du Mans), utilisé à l'épreuve pratique du bac, mais sans ses pièges d'ergonomie.
 
-Il s'inspire du logiciel **RDM 7 – Flexion** (Y. Debard, IUT du Mans) en corrigeant ses défauts d'ergonomie pour un public de lycéens. C'est **une seule page web autonome** : elle fonctionne hors ligne, sans installation, sur les PC du lycée, les tablettes et les Chromebooks.
+C'est **une seule page web autonome** : elle fonctionne hors ligne, sans installation, sur les PC du lycée, les tablettes et les Chromebooks.
 
-## Ce que fait la version 1
+## Ce que fait la version 2
 
-- Poutre sur appuis simples, encastrements, rotules intérieures, pentes nulles, déplacements imposés, appuis élastiques.
-- Charges ponctuelles, couples, charges réparties uniformes ou trapézoïdales, poids propre ; classement G / Q.
-- Sections : rectangle, rond, tubes, I soudé, profilés IPE et HEA, section quelconque.
-- Matériaux : acier S235, bois massif C24, lamellé-collé GL24h, panneaux de particules et MDF (valeurs indicatives), aluminium 6060 T6, béton C25/30 non armé.
-- Diagrammes Ty, Mfz, flèche, lecture de valeur au survol, animation de la mise en charge.
-- Vérifications ELU (1,35 G + 1,5 Q) et ELS (G + Q, flèche limite ℓ/200, ℓ/300 ou ℓ/500), équilibre de la poutre affiché.
-- Mode « Je calcule d'abord » : l'élève saisit ses résultats, la solution reste masquée jusqu'à la comparaison.
-- Annuler / Rétablir, outils à la souris qui disent toujours ce qu'ils attendent, enregistrement et réouverture d'une étude (.json), compte rendu imprimable (PDF).
+- Démarche de RDM 7 : Nouvelle étude, nœuds, matériau, section droite, liaisons, charges, résultats.
+- Sections paramétrées (ronds, carrés, rectangles, I, T, U, quelconque) et bibliothèque IPE, HEA, HEB.
+- Matériaux : aciers S235, S275, S355, bois C24, lamellé-collé GL24h, panneaux, aluminium, béton C25/30, ou valeurs saisies.
+- Liaisons : appui simple, encastrement, rotule, pente nulle, appuis élastiques, déplacement et pente imposés.
+- Charges : force nodale (et couple), uniformément répartie, linéaire, poids propre (g = 10 m/s² comme RDM 7).
+- Résultats : déformée, pente, T, Mf, contraintes, valeur en un point, extrêmes marqués sur le graphe, notice imprimable.
+- Corrigé par rapport à RDM 7 : charge appliquée dès OK et jamais doublée, outil actif toujours affiché, calcul et dessin à jour en permanence, Annuler / Rétablir, pas de limite de nœuds, virgule acceptée, messages clairs.
 
 ## Captures
 
-| Écran principal | Poutre continue |
+| Solive : charge appliquée | Déformée |
 |---|---|
-| ![Écran principal](docs/captures/01_ecran_principal.png) | ![Poutre continue](docs/captures/04_continue.png) |
+| ![Charge](docs/captures/06_charge_appliquee.png) | ![Déformée](docs/captures/07_deformee.png) |
 
-| Charge répartie en cours de pose | Mode « Je calcule d'abord » |
+| Exemple 1 du manuel : Mf | Toutes les liaisons et charges |
 |---|---|
-| ![Outil charge répartie](docs/captures/06_outil_repartie_en_cours.png) | ![Je calcule d'abord](docs/captures/07_je_calcule_dabord.png) |
+| ![Mf](docs/captures/26_ex1_Mf.png) | ![Liaisons et charges](docs/captures/36_toutes_liaisons_et_charges.png) |
 
 ## Utiliser le logiciel
 
@@ -31,7 +30,7 @@ Il s'inspire du logiciel **RDM 7 – Flexion** (Y. Debard, IUT du Mans) en corri
 
 ## Lancer le projet sur ton ordinateur (développement)
 
-Prérequis : [Node.js](https://nodejs.org/fr) version 20 ou plus récente (version LTS conseillée). Aucune autre dépendance.
+Prérequis : [Node.js](https://nodejs.org/fr) version 20 ou plus récente (version LTS conseillée). La seule dépendance, `playwright-core`, sert au test d'interface.
 
 ```bash
 npm test          # valide le moteur sur les 8 exemples du manuel RDM – Flexion (tolérance 0,1 %)
@@ -39,10 +38,10 @@ npm run build     # produit dist/index.html (un seul fichier, hors ligne)
 npm run dev       # construit puis ouvre un petit serveur local : http://localhost:8080
 ```
 
-Test d'interface (facultatif, il faut Python 3, `pip install playwright` et Chrome ou Chromium) :
+Test d'interface (facultatif, il faut Chrome ; lance `npm install` une première fois) :
 
 ```bash
-npm run test:interface   # clique dans la page comme un élève et régénère docs/captures/
+npm run test:interface   # rejoue la recette comme un élève et régénère docs/captures/
 ```
 
 ## Organisation du dépôt
@@ -54,9 +53,10 @@ src/moteur/      moteur de calcul (modules ES, sans dépendance)
   outils.js      tolérances, pondération des charges
   calcul.js      méthode des déplacements (éléments poutre d'Euler-Bernoulli)
   index.js       point d'entrée (objet MoteurRDM)
-src/interface/   page HTML, feuille de style, script d'interface
+src/modele/      étude, annuler / rétablir, passage au moteur, notice (sans écran)
+src/interface/   page HTML, feuille de style, dessin, boîtes de dialogue, application
 scripts/         build.mjs (construction de dist/) et serveur.mjs (serveur local)
-tests/           validation du moteur (node --test) et test d'interface (Python)
+tests/           validation du moteur (node --test) et recette d'interface (Playwright)
 docs/            captures d'écran et fiches de référence RDM 7
 dist/            page construite, publiée sur GitHub Pages (non versionnée)
 ```
@@ -83,7 +83,7 @@ Calcul et exemples de validation :
 - Y. Debard, *RDM – Flexion*, manuel d'exercices du logiciel RDM 7, IUT du Mans, Université du Mans — exemples 1 à 8 (§6) utilisés pour les tests : <https://iut.univ-lemans.fr/ydlogi/> (site des logiciels et cours de Y. Debard).
 
 Données matériaux, profilés et charges (citées aussi dans le code, à côté de chaque valeur) :
-- NF EN 10365 — profilés en acier laminés à chaud en I et H : dimensions, masses et caractéristiques (IPE, HEA).
+- NF EN 10365 — profilés en acier laminés à chaud en I et H : dimensions, masses et caractéristiques (IPE, HEA, HEB).
 - NF EN 1993-1-1 et son annexe nationale NF EN 1993-1-1/NA — calcul des structures en acier (E, fy, γM0).
 - NF EN 338 — bois de structure, classes de résistance (C24).
 - NF EN 14080 — bois lamellé-collé (GL24h).
