@@ -87,6 +87,7 @@ test('E5 : cadre de 6 barres articulées, forces, couple et charge en travée (W
   const L = 1.25, P = 1000, b = [[1, 2], [3, 4], [3, 1], [4, 2], [1, 4], [3, 2]], s = [S({ type: 'rect', b: 50, h: 30 }), S({ type: 'rect', b: 50, h: 30 }), S({ type: 'rect', b: 50, h: 40 }), S({ type: 'rect', b: 50, h: 40 }), S({ type: 'carre', c: 50 }), S({ type: 'carre', c: 50 })];
   const r = calc({ noeuds: N([[0, 0.8 * L], [0.6 * L, 0.8 * L], [0, 0], [0.6 * L, 0]]), poutres: b.map(([x, y], i) => ({ a: x - 1, b: y - 1, E: 2e11, ...s[i], ...art })), liaisons: [rotule(3), rotule(4)],
     charges: [{ type: 'force', n: 1, Fx: 2 * P, Fy: P }, { type: 'travee', p: 3, d: 0.4 * L, Fx: P, Fy: -P }, { type: 'travee', p: 0, d: 0.3 * L, Mz: -1.2 * P * L }, { type: 'repartie', p: 2, qx1: 2.5 * P / L }, { type: 'travee', p: 1, d: 0.3 * L, Fy: -2 * P }] });
+  // v2 : le manuel imprime 10,05 sans signe moins ; son propre effort N4-2 (moyenne −4020 N, compression) donne −4020 × 1 / (2e11 × 2e-3) = −10,05e-6 m
   pres(r.noeuds[0].u, 25.00e-6, 'u1', 5e-9); pres(r.noeuds[0].v, 10.37e-6, 'v1', 5e-9); pres(r.noeuds[1].u, 26.53e-6, 'u2', 5e-9); pres(r.noeuds[1].v, -10.05e-6, 'v2 (le nœud descend : la barre 4-2 est comprimée)', 5e-9);
   pres(R(r, 3).Rx, -2890, 'R3x', 0.5); pres(R(r, 3).Ry, -5667, 'R3y', 0.5); pres(R(r, 4).Rx, -2110, 'R4x', 0.5); pres(R(r, 4).Ry, 7667, 'R4y', 0.5);
   [[610, 2000, 610, 2000], [0, -1000, 0, 1000], [4147, -1000, 4147, 1000], [-4520, -500, -3520, 500], [-2683, 0, -2683, 0], [3150, 0, 3150, 0]].forEach((t, i) => {
