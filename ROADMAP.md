@@ -68,6 +68,14 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 - [x] Ergonomie identique au module Poutre (Annuler, outils explicites, tutoiement).
   Critère : test d'interface dédié vert.
 
+## v3 bis — Sections dessinées
+
+- [x] **Section quelconque** : contour, rayons, trous ; inerties, torsion, centre de torsion, gauchissement, aires cisaillées, contraintes.
+  Critère : exercices de sections des manuels RDM 7 retrouvés à 0,1 % (0,2 % sur J quand le maillage du manuel n'est pas convergé, justifié dans le test).
+- [x] Section dessinée utilisée dans Flexion et Ossatures.
+  Critère : même Iz dans les trois pages ; test d'interface dédié vert.
+- [ ] Section en plusieurs matériaux (mixte) et flexion déviée dans Flexion.
+
 ## v4 — Mode professeur
 
 - [ ] **TP verrouillé partagé par lien** : l'enseignant prépare une étude, fixe les données non modifiables et les questions, et obtient un lien (données encodées dans l'adresse, sans serveur).

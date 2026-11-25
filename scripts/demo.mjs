@@ -1,4 +1,4 @@
-// Démonstration commentée des quatre pages, dans Chrome : npm run demo
+// Démonstration commentée des cinq pages, dans Chrome : npm run demo
 // (npm run demo -- repetition : sans affichage, pour la contrôler). F8 : pause.
 import { chromium } from 'playwright-core';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -12,9 +12,9 @@ page.on('pageerror', e => erreurs.push(String(e))); page.on('dialog', d => d.acc
 let pause = false;
 await page.exposeFunction('demoPause', async () => { pause = !pause; return pause; });
 async function att(s) { let t = s * 1000 * T; do { await page.waitForTimeout(Math.min(150, Math.max(1, t))); if (!pause) t -= 150; } while (t > 0 || pause); }
-async function ouvrir(f, adresse) {
+async function ouvrir(f, adresse, garder) {
   await page.goto(pathToFileURL(join(dist, f)).href + (adresse || ''));
-  await page.evaluate(() => { localStorage.clear(); });
+  if (!garder) await page.evaluate(() => { localStorage.clear(); });
   await page.reload();
   await page.evaluate(() => {
     const l = document.createElement('div'); l.id = 'demoLegende'; l.popover = 'manual';
@@ -39,7 +39,7 @@ const bas = async () => { await page.evaluate(d => document.querySelector('#boit
 
 // ================= 1. Flexion
 await ouvrir('index.html');
-await dire('Démonstration complète : les quatre pages, puis la lecture facilitée. Touche F8 : pause ou reprise (cadre rouge = pause). Sinon, regarde.', 6);
+await dire('Démonstration complète : les cinq pages, puis la lecture facilitée. Touche F8 : pause ou reprise (cadre rouge = pause). Sinon, regarde.', 6);
 await dire('PAGE 1 – FLEXION. On fait une poutre de 4 m sur deux appuis.', 3);
 await clic('#b-nouvelle'); await dire('Nombre de nœuds, puis abscisses. La virgule est acceptée.', 2.5); await taper('titre', 'Poutre'); await taper('x1', '4'); await ok();
 await clic('#g-materiau'); await dire('Matériau : acier S235 proposé. Le bois, le béton et l\'aluminium sont aussi là.', 3); await ok();
@@ -102,7 +102,7 @@ await clic('#b-editer'); await dire('La notice : données, ψ détaillé, source
 
 // ================= 4. Ossatures
 await ouvrir('ossatures.html');
-await dire('PAGE 4 – OSSATURES, toute nouvelle : portiques, treillis, fermes.', 4);
+await dire('PAGE 4 – OSSATURES : portiques, treillis, fermes.', 4);
 await clic('#b-nouvelle'); await dire('On part d\'une ossature toute prête, ou d\'un dessin vide.', 3); await clic('[data-modele=portique]'); await ok();
 await dire('Un portique : 4 nœuds, 3 poutres, pieds encastrés. Tout reste modifiable.', 3.5);
 await clic('#g-charges'); await clic('[data-outil=repartie]'); await dire('Comme dans RDM 7 : la valeur d\'abord. Ici la direction se choisit : verticale, neige, vent…', 4); await taper('q1', '-6000'); await ok();
@@ -118,7 +118,20 @@ await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples
 await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('[data-exemple="3"]');
 await clic('#b-editer'); await dire('La notice : données, équilibre, hyperstaticité, efforts.', 2.5); await bas(); await fermer();
 
-// ================= 5. Lecture facilitée
+// ================= 5. Sections
+await ouvrir('sections.html');
+await dire('PAGE 5 – SECTIONS, toute nouvelle : dessiner la section d\'une poutre.', 4);
+await clic('[data-forme=T]'); await page.waitForFunction(() => /Constante de torsion/.test(document.querySelector('#resultats').textContent)); await dire('Un T. À droite : aire, centre de gravité G, Iz, Iy, torsion J… tout se calcule seul.', 5); await bilan('Sections');
+const ecrireMm = async (cle, v) => { const c = page.locator('[data-cle="' + cle + '"]'); await c.focus(); await c.selectText(); await page.keyboard.type(v, { delay: 100 * T }); await page.keyboard.press('Enter'); await att(1.2); };
+await ecrireMm('p-h', '180'); await dire('Je tape 180 dans la hauteur : le dessin et les résultats suivent.', 4);
+await clic('#onglet-calcul'); await dire('Calcul de Iz : le théorème de Huygens posé comme au tableau.', 5.5);
+await clic('#onglet-contraintes'); await dire('Contraintes : σ dans la section, traction et compression écrites.', 4.5); await ecrireMm('effort-Ty', '20000'); await clic('[data-carte=tau]'); await dire('Cisaillement τ : maximal au niveau de G, nul en haut et en bas. L\'angle vif est signalé.', 5.5);
+await clic('#onglet-dessin'); await clic('#b-points'); await ecrireMm('0-2-r', '10'); await ecrireMm('0-7-r', '10'); await dire('Point par point : j\'arrondis les deux angles. Un point se déplace aussi à la souris.', 4.5);
+{ const b = await page.locator('#dessin .noeud[data-k="0"][data-i="4"] .point').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await aller(x, y); await page.mouse.down(); await page.mouse.move(x + 40, y, { steps: visible ? 25 : 4 }); await page.mouse.up(); await dessus(); await att(2.5); await page.keyboard.press('Control+z'); await att(1); }
+await clic('#b-envoyer'); await taper('nom', 'Mon T'); await dire('Utiliser : je la nomme, elle passe dans Flexion et Ossatures.', 3.5); await ok();
+await ouvrir('index.html', '', true); await clic('#b-nouvelle'); await taper('x1', '4'); await ok(); await clic('#g-section'); await clic('#boite [data-forme=perso]'); await clic('[data-perso="Mon T"]'); await dire('Dans Flexion : Section, puis Mes sections. Elle est là, avec son croquis.', 4.5); await ok();
+
+// ================= 6. Lecture facilitée
 await ouvrir('index.html');
 await dire('LECTURE FACILITÉE. Menu Affichage : un seul choix.', 3.5);
 await clic('[data-menu="Affichage"]'); await att(1); await clic('#menu button:has-text("Lecture facilitée")'); await dire('Gros texte, contraste fort, traits épais, étapes numérotées, consigne toujours au même endroit.', 5);

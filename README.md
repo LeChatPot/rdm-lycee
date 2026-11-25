@@ -17,6 +17,7 @@ C'est **une seule page web autonome** : elle fonctionne hors ligne, sans install
 - **Lecture facilitée** (menu Affichage, ou `index.html?mode=facile`) : gros caractères, contraste fort, description en texte, lecture à voix haute, loupe, clavier.
 - Page **Thermique** à part (`dist/thermique.html`) : paroi multicouche, humidité, confort d'été, carbone et, en option, deux parois comparées côte à côte.
 - Page **Ossatures** à part (`dist/ossatures.html`) : portiques, treillis, fermes, cas de charges et combinaisons, N, T, Mf, σ, flambement, modes propres, fichiers `.por` de RDM 7.
+- Page **Sections** à part (`dist/sections.html`) : section dessinée (contour, rayons, trous), caractéristiques, torsion, cartes de contraintes, calcul de Iz à la main ; la section sert ensuite dans Flexion et Ossatures.
 - Page **Pont thermique** à part (`dist/pont_thermique.html`) : liaison type à choisir, épaisseurs dans la liste, solutions A / B côte à côte, isothermes, flux, condensation, calcul de ψ pas à pas. Dessin libre possible.
 - Fichiers de RDM 7 (.fle) : ouverture et enregistrement, vérifiés dans les deux sens.
 - Corrigé par rapport à RDM 7 : charge visible dès le clic et jamais doublée, outil actif toujours affiché, calcul et dessin à jour en permanence, Annuler / Rétablir, pas de limite de nœuds, virgule acceptée, messages clairs.
@@ -63,6 +64,7 @@ src/moteur/      moteur de calcul (modules ES, sans dépendance)
 src/modele/      étude, annuler / rétablir, passage au moteur, notice (sans écran)
 src/thermique/   page Thermique : moteur paroi, conductivités, interface
 src/ossature/    page Ossatures : calcul, étude, dessin, interface
+src/section/     page Sections : géométrie, maillage, torsion, dessin, interface
 src/pont/        page Pont thermique : calcul 2D, interface
 src/interface/   page HTML, feuille de style, dessin, boîtes de dialogue, application
 scripts/         build.mjs (construction de dist/) et serveur.mjs (serveur local)
