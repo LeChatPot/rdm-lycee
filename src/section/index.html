@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RDM Lycée – Sections</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="section">
+<header><nav id="menus" aria-label="Menus"></nav><span id="titre"></span></header>
+<div id="barre" role="toolbar" aria-label="Fichier et section"></div>
+<main>
+  <div id="cote">
+    <div id="listes" aria-label="Dimensions de la section"></div>
+    <aside id="resultats" tabindex="0" aria-label="Résultats" hidden></aside>
+  </div>
+  <section id="centre">
+    <div id="outil" role="status"></div>
+    <div id="onglets" role="tablist" aria-label="Affichage"></div>
+    <div id="galerie" hidden></div>
+    <div id="zone"><div id="zoneDessin"><svg id="dessin" tabindex="0" role="application" aria-label="Dessin de la section. Flèches : changer de point. Maj et flèches : déplacer le point. Entrée : écrire ses coordonnées."></svg></div></div>
+    <div id="pageTexte" hidden></div>
+    <div id="message" role="status" hidden></div>
+  </section>
+</main>
+<div id="menu" role="menu" hidden></div>
+<div id="annonce" aria-live="polite"></div>
+<dialog id="boite" aria-labelledby="titreBoite"></dialog>
+<div id="impression"></div>
+<input id="fichier" type="file" accept=".json" hidden>
+<script id="section" src="section.bundle.js"></script>
+</body>
+</html>

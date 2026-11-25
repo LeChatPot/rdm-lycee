@@ -117,6 +117,21 @@ export function orienter(s) {
   });
 }
 
+/** Angles rentrants vifs (sans rayon) : la contrainte de cisaillement théorique y est infinie. */
+export function anglesVifs(s) {
+  var l = [];
+  s.contours.forEach(function (c) {
+    if (c.type !== 'poly' || c.pts.length < 3) return;
+    var sens = (aireSignee(ligneBrisee(c, 8)) > 0 ? 1 : -1) * (c.trou ? -1 : 1), n = c.pts.length;
+    c.pts.forEach(function (p, i) {
+      if (p.r > 0) return;
+      var a = c.pts[(i + n - 1) % n], b = c.pts[(i + 1) % n], ux = p.x - a.x, uy = p.y - a.y, vx = b.x - p.x, vy = b.y - p.y, sinus = (ux * vy - uy * vx) / (Math.hypot(ux, uy) * Math.hypot(vx, vy));
+      if (sens * sinus < -0.05) l.push({ x: p.x, y: p.y });
+    });
+  });
+  return l;
+}
+
 /* ---------------- intégrales ---------------- */
 var G5 = [[0.04691007703066800, 0.11846344252809454], [0.23076534494715845, 0.23931433524968324], [0.5, 0.28444444444444444], [0.76923465505284155, 0.23931433524968324], [0.95308992296933200, 0.11846344252809454]];
 /** Caractéristiques géométriques (mm) ; null si la section n'est pas valable. */

@@ -16,7 +16,7 @@ const lire = (...p) => readFileSync(join(racine, ...p), 'utf8');
 // Ordre des modules : chaque module ne dépend que des précédents.
 const MODULES = {
   moteur: ['outils.js', 'materiaux.js', 'sections.js', 'calcul.js', 'index.js'],
-  modele: ['nombres.js', 'etude.js', 'historique.js', 'resolution.js', 'optimiser.js', 'notice.js', 'sauvegarde.js', 'fichier_rdm7.js', 'exemples.js', 'reglages.js', 'placement.js', 'description.js', 'texte_voix.js', 'criteres.js', 'index.js'],
+  modele: ['nombres.js', 'etude.js', 'historique.js', 'resolution.js', 'optimiser.js', '../section/geometrie.js', '../section/etude.js', 'notice.js', 'sauvegarde.js', 'fichier_rdm7.js', 'exemples.js', 'reglages.js', 'placement.js', 'description.js', 'texte_voix.js', 'criteres.js', 'index.js'],
   interface: ['base.js', 'boite.js', 'affichage.js', 'dessin.js', 'croquis.js', 'choix_section.js', 'boites.js', 'tableau_ab.js', 'comparaison.js', 'voix.js', 'loupe.js', 'panneau.js', 'aide_clavier.js', 'clavier.js', 'app.js']
 };
 
@@ -59,12 +59,21 @@ export function construireThermique() {
 }
 /** Produit la page Ossatures autonome (dist/ossatures.html). */
 export function construireOssatures() {
-  MODULES.ossature = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/materiaux.js', '../moteur/sections.js', 'calcul.js', 'propre.js', 'etude.js', 'resolution.js', 'modeles.js', 'description.js', 'notice.js', 'fichier_por.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/croquis.js', '../interface/choix_section.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/panneau.js', '../interface/aide_clavier.js', 'dessin.js', 'boites.js', 'app.js'];
+  MODULES.ossature = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/materiaux.js', '../moteur/sections.js', '../section/geometrie.js', '../section/etude.js', 'calcul.js', 'propre.js', 'etude.js', 'resolution.js', 'modeles.js', 'description.js', 'notice.js', 'fichier_por.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/croquis.js', '../interface/choix_section.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/panneau.js', '../interface/aide_clavier.js', 'dessin.js', 'boites.js', 'app.js'];
   const code = `(function () {\n'use strict';\n${assembler('ossature')}\n})();\n`;
   if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code ossature');
   return lire('src', 'ossature', 'index.html')
     .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${lire('src', 'interface', 'style.css') + lire('src', 'ossature', 'style.css')}</style>`)
     .replace('<script id="ossature" src="ossature.bundle.js"></script>', () => `<script id="ossature">\n${code}</script>`);
+}
+/** Produit la page Sections autonome (dist/sections.html). */
+export function construireSections() {
+  MODULES.section = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/sections.js', 'geometrie.js', 'maillage.js', 'torsion.js', 'etude.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/aide_clavier.js', 'app.js'];
+  const code = `(function () {\n'use strict';\n${assembler('section')}\n})();\n`;
+  if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code section');
+  return lire('src', 'section', 'index.html')
+    .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${lire('src', 'interface', 'style.css') + lire('src', 'section', 'style.css')}</style>`)
+    .replace('<script id="section" src="section.bundle.js"></script>', () => `<script id="section">\n${code}</script>`);
 }
 /** Produit la page Pont thermique autonome (dist/pont_thermique.html). */
 export function construirePont() {
@@ -122,6 +131,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   writeFileSync(join(racine, 'dist', 'thermique.html'), construireThermique());
   writeFileSync(join(racine, 'dist', 'pont_thermique.html'), construirePont());
   writeFileSync(join(racine, 'dist', 'ossatures.html'), construireOssatures());
+  writeFileSync(join(racine, 'dist', 'sections.html'), construireSections());
   writeFileSync(join(racine, 'dist', 'lecture_facilitee.html'), construireOuverture('index.html'));
-  console.log(`dist/index.html généré (${(html.length / 1024).toFixed(0)} Ko, autonome, hors ligne) dist/ossatures.html, dist/thermique.html et dist/pont_thermique.html`);
+  console.log(`dist/index.html généré (${(html.length / 1024).toFixed(0)} Ko, autonome, hors ligne) dist/ossatures.html, dist/sections.html, dist/thermique.html et dist/pont_thermique.html`);
 }

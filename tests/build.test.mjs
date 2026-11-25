@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { construire, construireThermique, construirePont, construireOssatures, construireOuverture, regrouperMoteur } from '../scripts/build.mjs';
+import { construire, construireThermique, construirePont, construireOssatures, construireSections, construireOuverture, regrouperMoteur } from '../scripts/build.mjs';
 import M from '../src/moteur/index.js';
 
 test('le moteur regroupé donne les mêmes résultats que les modules ES', () => {
@@ -35,8 +35,8 @@ test('la page dist/index.html est autonome (aucune ressource externe)', () => {
   assert.doesNotMatch(html, /(src|href)="https?:\/\//i, 'aucune ressource en ligne');
 });
 
-test('pages Thermique, Pont thermique et Ossatures : aucun nom déclaré deux fois', () => {
-  for (const html of [construireThermique(), construirePont(), construireOssatures()]) {
+test('pages Thermique, Pont thermique, Ossatures et Sections : aucun nom déclaré deux fois', () => {
+  for (const html of [construireThermique(), construirePont(), construireOssatures(), construireSections()]) {
     const noms = [...html.matchAll(/^(?:function|const|let|var|class) ([A-Za-z_$][\w$]*)/gm)].map(m => m[1]), doubles = noms.filter((n, i) => noms.indexOf(n) !== i);
     assert.deepEqual(doubles, []);
   }
@@ -49,6 +49,13 @@ test('la page dist/ossatures.html est autonome (aucune ressource externe)', () =
   assert.doesNotMatch(html, /<link[^>]+rel="stylesheet"/i);
   assert.doesNotMatch(html, /(src|href)="https?:\/\//i);
   new vm.Script(html.match(/<script id="ossature">([\s\S]*)<\/script>/)[1]);
+});
+
+test('la page dist/sections.html est autonome (aucune ressource externe)', () => {
+  const html = construireSections();
+  assert.ok(html.includes('<script id="section">'));
+  assert.ok(html.includes('<style>'));
+  assert.ok(!/<script[^>]+src=/i.test(html) && !/<link[^>]+rel="stylesheet"/i.test(html) && !/(src|href)="https?:/i.test(html));
 });
 
 test('la page dist/pont_thermique.html est autonome (aucune ressource externe)', () => {
@@ -67,8 +74,8 @@ test('lecture facilitée : la page qui ouvre le logiciel mène au bon réglage, 
   assert.ok(!html.includes('http:') && !html.includes('https:'));
 });
 
-test('le code assemblé des trois pages est valide', () => {
-  for (const html of [construire(), construireThermique(), construirePont()]) {
+test('le code assemblé des cinq pages est valide', () => {
+  for (const html of [construire(), construireThermique(), construirePont(), construireOssatures(), construireSections()]) {
     const scripts = [...html.matchAll(/<script id="[^"]+">\n([\s\S]*?)<\/script>/g)].map(m => m[1]);
     assert.ok(scripts.length >= 1);
     scripts.forEach(s => new vm.Script(s)); // lève une erreur si la syntaxe est fausse

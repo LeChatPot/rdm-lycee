@@ -6,7 +6,7 @@
    ===================================================================== */
 import { PROFILES } from '../moteur/sections.js';
 import { fr, frCourt } from '../modele/nombres.js';
-import { verifierSection, caracteristiques, enveloppe } from './geometrie.js';
+import { verifierSection, caracteristiques, enveloppe, ligneBrisee } from './geometrie.js';
 
 export const FORMAT_SECTION = 'rdm-lycee-section', CLE_SECTIONS = 'rdm-lycee-sections';
 export const EFFORTS = { N: ['Effort normal N', 'N'], Mz: ['Moment Mfz (flexion verticale)', 'N·m'], Ty: ['Effort tranchant Ty (vertical)', 'N'], My: ['Moment Mfy (flexion horizontale)', 'N·m'], Tz: ['Effort tranchant Tz (horizontal)', 'N'], Mt: ['Moment de torsion Mt', 'N·m'] };
@@ -43,18 +43,18 @@ export function choisirProfil(e, nom) { e.contours = contoursProfil(nom); e.form
 /** Tracé libre : contour vide, les points s'ajoutent un à un. */
 export function tracerLibre(e) { e.contours = [{ type: 'poly', pts: [] }]; e.forme = null; }
 function contour(e, k) { var c = e.contours[k]; if (!c) throw new Error('Contour introuvable.'); return c; }
-function net(v) { return +(+v).toPrecision(10); }
+function arrondi10(v) { return +(+v).toPrecision(10); }
 export function ajouterPoint(e, k, x, y, rang) {
   var c = contour(e, k);
   if (c.type !== 'poly') throw new Error('Un cercle n\'a pas de points : modifie son rayon.');
   if (c.pts.some(function (p) { return Math.hypot(p.x - x, p.y - y) < 1e-6; })) throw new Error('Il y a déjà un point ici.');
   e.forme = null;
-  c.pts.splice(rang === undefined ? c.pts.length : rang, 0, { x: net(x), y: net(y), r: 0 });
+  c.pts.splice(rang === undefined ? c.pts.length : rang, 0, { x: arrondi10(x), y: arrondi10(y), r: 0 });
 }
 export function modifierPoint(e, k, i, v) {
   var c = contour(e, k), p = c.type === 'cercle' ? c : c.pts[i];
   if (!p) throw new Error('Point introuvable.');
-  ['x', 'y', 'r'].forEach(function (q) { if (v[q] === undefined) return; if (!isFinite(v[q])) throw new Error('Il manque une valeur.'); if (q === 'r' && (v.r < 0 || (c.type === 'cercle' && !(v.r > 0)))) throw new Error('Rayon : la valeur doit être plus grande que 0.'); p[q] = net(v[q]); });
+  ['x', 'y', 'r'].forEach(function (q) { if (v[q] === undefined) return; if (!isFinite(v[q])) throw new Error('Il manque une valeur.'); if (q === 'r' && (v.r < 0 || (c.type === 'cercle' && !(v.r > 0)))) throw new Error('Rayon : la valeur doit être plus grande que 0.'); p[q] = arrondi10(v[q]); });
   e.forme = null;
 }
 export function supprimerPoint(e, k, i) { var c = contour(e, k); if (c.pts.length <= 3 && !c.trou) throw new Error('Il faut garder au moins trois points.'); c.pts.splice(i, 1); e.forme = null; if (c.pts.length < 3) e.contours.splice(k, 1); }
@@ -69,7 +69,7 @@ export function supprimerTrou(e, k) { if (!contour(e, k).trou) throw new Error('
 /** Quart de tour (sens trigonométrique) ou symétrie gauche-droite. */
 export function transformer(e, genre) {
   if (!e.contours.length) throw new Error('Dessine d\'abord une section.');
-  e.contours.forEach(function (c) { (c.type === 'cercle' ? [c] : c.pts).forEach(function (p) { var x = p.x, y = p.y; if (genre === 'tourner') { p.x = net(-y) || 0; p.y = x; } else if (genre === 'retourner') p.y = net(-y) || 0; else p.x = net(-x) || 0; }); });
+  e.contours.forEach(function (c) { (c.type === 'cercle' ? [c] : c.pts).forEach(function (p) { var x = p.x, y = p.y; if (genre === 'tourner') { p.x = arrondi10(-y) || 0; p.y = x; } else if (genre === 'retourner') p.y = arrondi10(-y) || 0; else p.x = arrondi10(-x) || 0; }); });
   e.forme = null;
 }
 export function definirEffort(e, k, v) { if (!EFFORTS[k]) throw new Error('Effort inconnu.'); if (typeof v !== 'number' || !isFinite(v)) throw new Error('Il manque une valeur : ' + EFFORTS[k][0] + '.'); e.efforts[k] = v; }
@@ -91,13 +91,17 @@ export function rectanglesDe(s) {
     var m = (ys[i] + ys[i + 1]) / 2, xs = L.filter(function (v) { return v.y0 < m && v.y1 > m; }).map(function (v) { return v.x; }).sort(function (a, b) { return a - b; });
     for (var j = 0; j + 1 < xs.length; j += 2) {
       var d = r.find(function (z) { return Math.abs(z.x - xs[j]) < 1e-9 && Math.abs(z.b - (xs[j + 1] - xs[j])) < 1e-9 && Math.abs(z.y + z.h - ys[i]) < 1e-9; });
-      if (d) d.h = net(ys[i + 1] - d.y); else r.push({ x: xs[j], y: ys[i], b: net(xs[j + 1] - xs[j]), h: net(ys[i + 1] - ys[i]) });
+      if (d) d.h = arrondi10(ys[i + 1] - d.y); else r.push({ x: xs[j], y: ys[i], b: arrondi10(xs[j + 1] - xs[j]), h: arrondi10(ys[i + 1] - ys[i]) });
     }
   }
   return r;
 }
 /** Section utilisable par Flexion et Ossatures (flexion verticale). */
-export function versDefinition(e, c) { return { type: 'quelconque', nom: e.titre || 'Section dessinée', A: net(c.A / 100), Iz: net(c.Iz / 1e4), vsup: net(c.haut), vinf: net(c.bas) }; }
+/** trace : contours en lignes brisées autour de G (mm), pour le croquis des autres pages. */
+export function versDefinition(e, c) {
+  var trace = e.contours.map(function (q) { return ligneBrisee(q, 6).map(function (p) { return [+(p.x - c.x).toFixed(2), +(p.y - c.y).toFixed(2)]; }); });
+  return { type: 'quelconque', nom: e.titre || 'Section dessinée', A: arrondi10(c.A / 100), Iz: arrondi10(c.Iz / 1e4), vsup: arrondi10(c.haut), vinf: arrondi10(c.bas), trace: trace };
+}
 
 /* ---------------- fichier ---------------- */
 export function versFichierSection(e) { return JSON.stringify(e, null, 1); }
@@ -121,6 +125,13 @@ export function depuisFichierSection(t) {
   return e;
 }
 
+/** Définition de section tirée d'un fichier de la page Sections (pour Flexion et Ossatures). */
+export function sectionDuFichier(t) {
+  var e = depuisFichierSection(t), m = verifierSection(e);
+  if (m) throw new Error(m);
+  return versDefinition(e, caracteristiques(e));
+}
+
 /* ---------------- descriptions ---------------- */
 function mm(v) { return fr(+v.toPrecision(5)); }
 export function decrireSection(e) {
@@ -136,7 +147,7 @@ export function decrireSection(e) {
 }
 /** Résultats : [nom, symbole, valeur texte, sens]. r : calculerSection (ou null tant que la torsion n'est pas calculée). */
 export function lignesResultats(c, r) {
-  var f = function (v, n) { return frCourt(v, n || 5); }, deg = c.alpha * 180 / Math.PI, l = [
+  var f = function (v, n) { return frCourt(Math.abs(v) < 1e-9 ? 0 : v, n || 5); }, deg = c.alpha * 180 / Math.PI, l = [
     ['Aire', 'A', f(c.A / 100) + ' cm²', 'surface de matière'],
     ['Centre de gravité', 'G', '(' + f(c.x) + ' ; ' + f(c.y) + ') mm', 'dans le repère du dessin'],
     ['Moment quadratique, flexion verticale', 'Iz', f(c.Iz / 1e4) + ' cm⁴', 'autour de l\'axe horizontal passant par G'],
@@ -153,13 +164,15 @@ export function lignesResultats(c, r) {
   var droit = Math.abs(Math.abs(c.alpha) - Math.PI / 2) < 1e-3, aligne = droit || Math.abs(c.alpha) < 1e-3, kv = droit ? r.ku : r.kv, kh = droit ? r.kv : r.ku;
   return l.concat([
     ['Constante de torsion', 'J', f(r.J / 1e4) + ' cm⁴', 'Saint Venant'],
-    ['Module de torsion', 'Wt', f(r.J / r.tauTorsion / 1e3) + ' cm³', 'τ max = Mt / Wt'],
+    ['Module de torsion', 'Wt', f(r.J / r.tauTorsion / 1e3) + ' cm³', 'τ max = Mt / Wt' + (r.vifs && r.vifs.length ? ' (indicatif : angle rentrant vif)' : '')],
     ['Centre de torsion', 'C', '(' + f(c.x + r.xc) + ' ; ' + f(c.y + r.yc) + ') mm', 'une charge qui passe par C ne tord pas la poutre'],
     ['Constante de gauchissement', 'Iω', f(r.Iw / 1e6) + ' cm⁶', ''],
     ['Aires cisaillées', 'k', f(kv, 4) + ' / ' + f(kh, 4), aligne ? 'verticale et horizontale, × A' : 'suivant les axes principaux, × A']]);
 }
 export function phraseContraintes(q) {
-  return 'Contrainte normale de ' + frCourt(q.sMin.val, 4) + ' à ' + frCourt(q.sMax.val, 4) + ' MPa ; cisaillement maximal ' + frCourt(q.tauMax.val, 4) + ' MPa ; Von Mises maximale ' + frCourt(q.vmMax.val, 4) + ' MPa, au point (' + mm(q.vmMax.x) + ' ; ' + mm(q.vmMax.y) + ').';
+  var h = q.hors || q, t = 'Contrainte normale de ' + frCourt(q.sMin.val, 4) + ' à ' + frCourt(q.sMax.val, 4) + ' MPa ; cisaillement maximal ' + frCourt(h.tauMax.val, 4) + ' MPa ; Von Mises maximale ' + frCourt(h.vmMax.val, 4) + ' MPa, au point (' + mm(h.vmMax.x) + ' ; ' + mm(h.vmMax.y) + ').';
+  if (q.hors && q.tauMax.val > 1.02 * h.tauMax.val) t += ' Dans un angle rentrant vif, le cisaillement grimpe sans limite (non compté) : mets un rayon.';
+  return t;
 }
 /** Ce qui a changé, en une phrase courte (lecteur d'écran). */
 export function annoncerSection(a, b) {

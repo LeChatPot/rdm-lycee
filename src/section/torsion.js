@@ -10,7 +10,7 @@
    τ = T·∇φ, aire cisaillée k·A = 1 / ∫|∇φ|².
    ===================================================================== */
 import { mailler } from './maillage.js';
-import { caracteristiques } from './geometrie.js';
+import { caracteristiques, anglesVifs } from './geometrie.js';
 
 /* points d'intégration : 6 points, exact au degré 4 */
 var Q6 = [], a1 = 0.445948490915965, b1 = 0.091576213509771, w1 = 0.223381589678011 / 2, w2 = 0.109951743655322 / 2;
@@ -98,7 +98,7 @@ export function calculerSection(s, o) {
   var L2 = Math.max(c.haut + c.bas, c.droite + c.gauche);
   if (Math.abs(xc) < 1e-4 * L2) xc = 0;
   if (Math.abs(yc) < 1e-4 * L2) yc = 0;
-  return { ok: true, c: c, m: m, J: J, xc: xc, yc: yc, Iw: Iw, kv: 1 / (c.A * energie(pv)), ku: 1 / (c.A * energie(pu)), om: om, pu: pu, pv: pv, aireMaillee: A, triangles: m.tri.length, noeuds: n, tauTorsion: tauMaxTorsion(m, om, xc, yc) };
+  return { ok: true, vifs: anglesVifs(s), c: c, m: m, J: J, xc: xc, yc: yc, Iw: Iw, kv: 1 / (c.A * energie(pv)), ku: 1 / (c.A * energie(pu)), om: om, pu: pu, pv: pv, aireMaillee: A, triangles: m.tri.length, noeuds: n, tauTorsion: tauMaxTorsion(m, om, xc, yc) };
 }
 /** Contrainte de torsion maximale pour Mt/J = 1 : Wt = J / valeur. */
 function tauMaxTorsion(m, om, xc, yc) {
@@ -129,5 +129,11 @@ export function contraintes(r, e) {
   var tau = t.map(function (v) { return Math.hypot(v[0], v[1]); }), vm = s.map(function (v, i) { return Math.sqrt(v * v + 3 * tau[i] * tau[i]); });
   function ou(l, f) { var k = 0; l.forEach(function (v, i) { if (f(v, l[k])) k = i; }); return { val: l[k], x: r.m.noeuds[k].x + c.x, y: r.m.noeuds[k].y + c.y }; }
   var plus = function (u, v) { return u > v; };
-  return { s: s, t: t, tau: tau, vm: vm, sMax: ou(s, plus), sMin: ou(s, function (u, v) { return u < v; }), tauMax: ou(tau, plus), vmMax: ou(vm, plus) };
+  // maxima hors des angles rentrants vifs (à plus du tiers de l'épaisseur moyenne de la matière)
+  var vifs = r.vifs || [], rayon = 2 * c.A / c.perimetre / 3, hors = null;
+  if (vifs.length) {
+    var loin = r.m.noeuds.map(function (p) { return vifs.every(function (q) { return Math.hypot(p.x + c.x - q.x, p.y + c.y - q.y) > rayon; }); }), sur = function (l) { return ou(l.map(function (v, i) { return loin[i] ? v : -1; }), plus); };
+    hors = { tauMax: sur(tau), vmMax: sur(vm), rayon: rayon };
+  }
+  return { s: s, t: t, tau: tau, vm: vm, hors: hors, sMax: ou(s, plus), sMin: ou(s, function (u, v) { return u < v; }), tauMax: ou(tau, plus), vmMax: ou(vm, plus) };
 }

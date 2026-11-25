@@ -2,7 +2,7 @@
 // (Y. Debard), figures relues ; formules classiques. Tolérance 0,1 % sauf justification écrite.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { caracteristiques, verifierSection, aretes, longueurArete } from '../src/section/geometrie.js';
+import { anglesVifs, caracteristiques, verifierSection, aretes, longueurArete } from '../src/section/geometrie.js';
 import { calculerSection, contraintes } from '../src/section/torsion.js';
 import { mailler } from '../src/section/maillage.js';
 import { section, PROFILES } from '../src/moteur/sections.js';
@@ -89,6 +89,18 @@ test('maillage : aire exacte, bord respecté, taille bornée, rapide', () => {
   const m = mailler(FORMES.U, 200, caracteristiques(FORMES.U).A); m.tri.forEach(t => { const [a, b, c] = t.slice(0, 3).map(i => m.noeuds[i]); assert.ok((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0); });
   // profil très mince : tôle pliée de 2 mm
   const u = calculerSection(S(poly([0, 0], [100, 0], [100, 60], [98, 60], [98, 2], [2, 2], [2, 60], [0, 60]))); pres(u.J, (98 + 2 * 59) * 8 / 3, 'J mince', 0.02);
+});
+test('angles rentrants vifs : repérés, et écartés du cisaillement maximal', () => {
+  assert.equal(anglesVifs(S(rect(0, 0, 10, 20))).length, 0);
+  assert.equal(anglesVifs(S(poly([0, 0], [50, 0], [50, 7], [7, 7], [7, 70], [0, 70]))).length, 1, 'cornière');
+  assert.equal(anglesVifs(S(poly([0, 70], [7, 70], [7, 7], [50, 7], [50, 0], [0, 0]))).length, 1, 'cornière, autre sens');
+  const trou = rect(30, 30, 20, 20); trou.trou = true; assert.equal(anglesVifs(S(rect(0, 0, 80, 80), trou)).length, 4, 'trou carré');
+  const ronds = { type: 'poly', pts: [[0, 0, 0], [50, 0, 0], [50, 7, 0], [7, 7, 5], [7, 70, 0], [0, 70, 0]].map(p => ({ x: p[0], y: p[1], r: p[2] })) }; assert.equal(anglesVifs(S(ronds)).length, 0, 'un rayon suffit');
+  const t = S(poly([-5, 0], [5, 0], [5, 135], [50, 135], [50, 150], [-50, 150], [-50, 135], [-5, 135])), r = calculerSection(t), q = contraintes(r, { Ty: 20000 }), c = r.c, j = y => 20000 * 10 * (c.y * c.y - (y - c.y) ** 2) / 2 / (c.Iz * 10);
+  assert.ok(q.hors.tauMax.val < q.tauMax.val, 'le pic de l\'angle est écarté');
+  // Jouravski au niveau de G, là où la moyenne dans l'épaisseur est la plus grande : τ = T·S / (I·b) ; l'âme est mince, 1 % permis entre moyenne et valeur locale
+  const k = r.m.noeuds.reduce((m, p, i) => (Math.hypot(p.x, p.y) < Math.hypot(r.m.noeuds[m].x, r.m.noeuds[m].y) ? i : m), 0); pres(q.tau[k], j(r.m.noeuds[k].y + c.y), 'τ près de G', 0.01);
+  assert.equal(contraintes(calculerSection(S(rect(0, 0, 10, 20))), { Ty: 1 }).hors, null);
 });
 test('sections refusées : message clair', () => {
   assert.match(verifierSection(S()), /Dessine/); assert.match(verifierSection(S(rect(0, 0, 1, 1), rect(5, 5, 1, 1))), /un seul morceau/); assert.match(verifierSection(S(poly([0, 0], [10, 10], [10, 0], [0, 14]))), /se recoupe/); assert.match(verifierSection(S(poly([0, 0], [10, 0]))), /trois points/); assert.match(verifierSection(S(poly([0, 0], [0, 0], [10, 0]))), /même endroit/); assert.match(verifierSection(S(poly([0, 0, 8], [10, 0], [10, 10], [0, 10, 8]))), /rayon du point/); assert.match(verifierSection(S(rect(0, 0, 10, 10), trou(rect(5, 5, 10, 2)))), /dans le contour/); assert.match(verifierSection(S(rect(0, 0, 50, 50), trou({ type: 'cercle', x: 20, y: 20, r: 10 }), trou({ type: 'cercle', x: 25, y: 20, r: 10 }))), /se touchent/); assert.match(verifierSection(S({ type: 'cercle', x: 0, y: 0, r: 0 })), /rayon/); assert.equal(verifierSection(FORMES.L), ''); assert.equal(calculerSection(S()), null); assert.equal(caracteristiques(S(poly([0, 0], [5, 0], [10, 0]))), null);
