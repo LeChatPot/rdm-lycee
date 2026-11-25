@@ -166,7 +166,7 @@ export function section(def) {
     // A en cm², Iz en cm⁴, vsup et vinf en mm
     s.A = def.A * 100; s.Iz = def.Iz * 1e4;
     s.vsup = def.vsup; s.vinf = def.vinf; s.h = def.vsup + def.vinf;
-    s.description = 'Section quelconque (A = ' + def.A + ' cm², Iz = ' + def.Iz + ' cm⁴)';
+    s.description = (def.nom || 'Section quelconque') + ' (A = ' + def.A + ' cm², Iz = ' + def.Iz + ' cm⁴)';
   } else {
     throw new Error('Type de section inconnu : ' + t);
   }

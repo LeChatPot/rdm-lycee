@@ -63,6 +63,10 @@ function croisent(a, b, c, d) {
   var x = o(a, b, c), y = o(a, b, d), z = o(c, d, a), w = o(c, d, b);
   return ((x > e && y < -e) || (x < -e && y > e)) && ((z > e && w < -e) || (z < -e && w > e));
 }
+function surSegment(p, a, b, tol) {
+  var dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y) < tol;
+}
 /** Vérifie la section ; retourne '' ou un message en français. */
 export function verifierSection(s) {
   var pleins = s.contours.filter(function (c) { return !c.trou; });
@@ -80,6 +84,8 @@ export function verifierSection(s) {
     var m = rayonsTropGrands(c);
     if (m) return nom + ' : le rayon du point ' + m + ' est trop grand pour les côtés voisins.';
     var l = ligneBrisee(c, 8);
+    var br = ligneBrisee(c, 2), tl = Math.max.apply(null, br.map(function (p) { return Math.abs(p.x) + Math.abs(p.y); })) || 1;
+    for (a = 0; a < br.length; a++) for (b = 0; b < br.length; b++) if (b !== a && (b + 1) % br.length !== a && surSegment(br[a], br[b], br[(b + 1) % br.length], 1e-9 * tl)) return nom + ' : le tracé se touche lui-même.';
     if (Math.abs(aireSignee(l)) < 1e-6) return nom + ' : l\'aire est nulle.';
     for (var a = 0; a < l.length; a++) for (var b = a + 2; b < l.length; b++) if (!(a === 0 && b === l.length - 1) && croisent(l[a], l[a + 1], l[b], l[(b + 1) % l.length])) return nom + ' : le tracé se recoupe.';
   }
