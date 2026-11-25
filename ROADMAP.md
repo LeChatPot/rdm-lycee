@@ -40,9 +40,9 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 
 ## v2.2 — Compléments de la poutre
 
-- [ ] **Sections variables par tronçon** (Iz et A différents d'un tronçon à l'autre).
+- [x] **Sections variables par tronçon** (Iz et A différents d'un tronçon à l'autre).
   Critère : poutre console à deux tronçons d'inerties différentes — flèche en bout égale à la formule analytique (intégration par tronçons) à 0,1 % ; cas équivalent du manuel RDM – Flexion si disponible.
-- [ ] **Sections en T et en U** (paramétrées, centre de gravité et vsup ≠ vinf).
+- [x] **Sections en T et en U** (paramétrées, centre de gravité et vsup ≠ vinf).
   Critère : A, Iz, v de l'exemple 7 (section en T) retrouvés à 0,1 % ; un profilé UPN comparé à NF EN 10365 (A, Iy) à 0,5 %.
 - [ ] **Flèche finale du bois avec kdef** (wfin = winst·(1 + kdef), selon NF EN 1995-1-1 §2.3.2.2 et tab. 3.2 ; classes de service 1 à 3).
   Critère : solive C24 calculée à la main (formule 5pL⁴/384EI puis ×(1 + kdef)) retrouvée à 0,1 % ; valeurs kdef citées avec leur tableau.
@@ -51,7 +51,7 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 
 ## v2.3 — Aide au dimensionnement
 
-- [ ] **Optimisation automatique de section** (équivalent du menu « Optimiser » de RDM 7) : plus petite section d'une famille (IPE, HEA, rectangle bois de hauteur variable…) vérifiant contrainte et/ou flèche limite.
+- [x] **Optimisation automatique de section** (équivalent du menu « Optimiser » de RDM 7) : plus petite section d'une famille (IPE, HEA, rectangle bois de hauteur variable…) vérifiant contrainte et/ou flèche limite.
   Critère : exemple 8 du manuel (D = 32,00 mm pour σ, D = 107,49 mm pour la flèche) retrouvé ; pour une famille de profilés, le résultat est le premier profilé conforme et le précédent est non conforme (test).
 - [ ] **Cas de charges alternés** (charge d'exploitation placée travée par travée pour obtenir les moments maximaux sur poutre continue).
   Critère : poutre continue à 2 ou 3 travées égales — moments sur appui et en travée conformes aux coefficients des tables classiques de RDM à 0,1 % ; enveloppe des diagrammes affichée.

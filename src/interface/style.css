@@ -71,6 +71,7 @@ main { position: relative; flex: 1; display: flex; min-height: 0; }
 #comparaison iframe { width: 100%; height: 100%; border: 1px solid var(--bord); }
 @media (max-width: 760px) { #comparaison .volets { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } #comparaison .tete { flex-wrap: wrap; } }
 
+.portee { display: flex; flex-wrap: wrap; gap: 0 1.4rem; } .portee .champ { flex: 1; }
 /* tableau de comparaison */
 .tableauAB { border-collapse: collapse; background: var(--surface); margin: 0 auto; } .tableauAB th, .tableauAB td { border: 1px solid var(--bord); padding: .2rem .6rem; text-align: right; white-space: nowrap; } .tableauAB th { text-align: left; font-weight: 600; } .tableauAB thead th { background: var(--neutre); }
 .tableauAB .meilleur { border: 3px solid var(--focus); background: var(--accentClair); font-weight: 600; } .bilanAB { margin: .4rem 0 0; text-align: center; }
@@ -141,6 +142,7 @@ svg .reaction { fill: var(--reaction); font-size: 12px; }
 .guide { stroke: var(--clair); stroke-width: .8; } .guidePoint { fill: var(--clair); } svg .guideTexte { fill: var(--clair); }
 #guide { pointer-events: none; }
 
+.bande { stroke: none; } .bc1 { fill: #bfdcff; } .bc2 { fill: #7fb6ff; } .bc3 { fill: #3c83e0; } .bc4 { fill: #0b4fb0; } .bt1 { fill: #ffe6bf; } .bt2 { fill: #ffc266; } .bt3 { fill: #e8891a; } .bt4 { fill: #a84f00; } .bc0, .bt0 { fill: #ffffff; } .contourCarte { fill: none; stroke: var(--clair); stroke-width: 1.5; } .fibreNeutre { stroke: #000; stroke-width: 1.2; stroke-dasharray: 8 4; } svg .nomSection { fill: var(--clair); }
 .traitRappel { stroke: var(--discret); stroke-width: 1; } .selection { fill: none; stroke: var(--clair); stroke-width: 3; stroke-dasharray: 7 4; pointer-events: none; } .priseCourbe { fill: none; stroke: transparent; stroke-width: 16; } svg .signe { font-size: 22px; font-weight: 700; }
 #gauche { overflow-x: hidden; }
 /* écran bas ou étroit : barres resserrées, la place va au dessin */

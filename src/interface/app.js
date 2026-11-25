@@ -12,7 +12,7 @@ import { loupeOuverte, basculerLoupe, copierDessin, viserLoupe } from './loupe.j
 import { phrasesDescription, remplirPanneau, placePanneau } from './panneau.js';
 import { annoncerTexte, deplacerSelection, decrireObjet, pointObjet, objetsDessin, memeObjet, montrerBulle, cacherBulle, clavierMenu } from './clavier.js';
 import {
-  boiteNouvelleEtude, boiteAbscisses, boiteNoeud, boiteMateriau, boiteSection, boiteLiaison,
+  boiteNouvelleEtude, boiteAbscisses, boiteNoeud, boiteMateriau, boiteSection, boiteOptimiser, boiteLiaison,
   boiteForce, boiteRepartie, boitePesanteur, boiteValeur, boiteValeurLiaison, boiteValeurForce, boiteValeurRepartie
 } from './boites.js';
 
@@ -195,18 +195,24 @@ const BARRE = [
   ['vue-modele', 'Modèle', () => app.montrerVue('modele')], ['vue-deformee', 'Calculer / Déformée', () => app.montrerVue('deformee')],
   ['vue-pente', 'Pente', () => app.montrerVue('pente')], ['vue-T', 'T', () => app.montrerVue('T'), 'Effort tranchant'],
   ['vue-Mf', 'Mf', () => app.montrerVue('Mf'), 'Moment fléchissant'], ['vue-sSup', 'σ sup', () => app.montrerVue('sSup'), 'Contrainte, fibre supérieure'],
-  ['vue-sInf', 'σ inf', () => app.montrerVue('sInf'), 'Contrainte, fibre inférieure'], ['valeur', 'Valeur en un point', valeurEnUnPoint],
+  ['vue-sInf', 'σ inf', () => app.montrerVue('sInf'), 'Contrainte, fibre inférieure'], ['vue-iso', 'Carte σ', () => app.montrerVue('iso'), 'Carte des contraintes (iso-contraintes)'], ['valeur', 'Valeur en un point', valeurEnUnPoint],
   ['voir', 'Voir', ev => { ev.stopPropagation(); ouvrirMenu(2, $('#b-voir')); }, 'Choisir le résultat à afficher'],
   ['description', 'Description', basculerPanneau, 'Décrire le dessin et les résultats en texte'], ['lire', 'Lire', lireTout, 'Lire à voix haute (touche V)'], ['loupe', 'Loupe', loupe, 'Loupe (touche L)']
 ];
 const MENUS = [
-  ['Fichier', () => [['Nouvelle étude', () => boiteNouvelleEtude(app)], ['Ouvrir…', ouvrir], ['Exemples…', exemples], ['Reprendre la dernière étude', reprendre], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Enregistrer pour RDM 7 (.fle)', enregistrerFle], ['Imprimer', imprimerDessin, 'Ctrl+P'], ['Éditer la notice', editerNotice]]],
+  ['Fichier', () => [['Nouvelle étude', () => boiteNouvelleEtude(app)], ['Ouvrir…', ouvrir], ['Exemples…', exemples], ['Reprendre la dernière étude', reprendre], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Enregistrer pour RDM 7 (.fle)', enregistrerFle], ['Exporter le dessin (PNG)', exporterDessin], ['Imprimer', imprimerDessin, 'Ctrl+P'], ['Éditer la notice', editerNotice]]],
   ['Modéliser', () => [['Nœuds', demarche('noeuds')], ['Matériau', demarche('materiau')], ['Section droite', demarche('section')], ['Liaisons', demarche('liaisons')], ['Charges', demarche('charges')]]],
-  ['Résultats', () => ['modele', 'deformee', 'pente', 'T', 'Mf', 'sSup', 'sInf'].map(v => [v === 'modele' ? 'Modèle' : VUES[v].nom, () => app.montrerVue(v), '', app.vue === v])
+  ['Résultats', () => ['modele', 'deformee', 'pente', 'T', 'Mf', 'sSup', 'sInf', 'iso'].map(v => [v === 'modele' ? 'Modèle' : VUES[v].nom, () => app.montrerVue(v), '', app.vue === v])
     .concat([['Valeur en un point', valeurEnUnPoint]])],
+  ['Optimiser', () => [['Optimiser la section droite…', optimiserSection]]],
   ['Unités', () => [].concat(...Object.entries({ longueur: 'Abscisses', force: 'Forces', pente: 'Pentes' }).map(([g, nom]) =>
     Object.entries(D.UNITES[g]).map(([k, u]) => [nom + ' en ' + u.nom, () => app.essayer(e => { e.unites[g] = k; }), '', app.etude.unites[g] === k])))]
 ];
+function optimiserSection() {
+  if (!pret()) return;
+  if (app.res.etat !== 'ok') { app.signaler(app.etude.section ? app.res.message : 'Choisis d\'abord une section droite, même approximative : elle sera remplacée.', 'info'); return; }
+  boiteOptimiser(app);
+}
 function comparer() {
   if (!pret()) return;
   ouvrirComparaison(app.etude, () => app.aff, etudeA => { if (etudeA && JSON.stringify(etudeA) !== JSON.stringify(app.etude)) remplacerEtude(etudeA); else afficher(); });
@@ -308,7 +314,7 @@ function afficher() {
   // barre d'état
   const et = $('#etat');
   et.innerHTML = '';
-  const s = e.section ? M.section(e.section).description.replace(/(\d)\.(\d)/g, '$1,$2') : 'à choisir';
+  const pa = D.partiesSection(e), s = !e.section ? 'à choisir' : (pa.length > 1 ? pa.length + ' sections différentes' : M.section(pa[0].section).description.replace(/(\d)\.(\d)/g, '$1,$2'));
   [['Nœuds', String(e.noeuds.length)], ['Matériau', e.materiau.nom], ['Section', s], ['Unités', app.aff.x.nom + ', ' + app.aff.force.nom + ', ' + app.aff.pente.nom + ', mm, MPa'], ['g', D.fr(e.g) + ' m/s²']]
     .forEach(([a, b]) => et.append(html('span', {}, html('em', {}, a + ' : '), b)));
   afficherMessage();
@@ -514,12 +520,28 @@ function enregistrerFle() {
     telecharger(D.octetsFle(D.ecrireFle(app.etude, nom, new Date().toLocaleDateString('fr-FR'))), 'application/octet-stream', nom);
   } catch (err) { app.signaler(err.message); }
 }
+/** Image PNG du dessin, pour un compte rendu : les styles calculés sont recopiés dans le dessin. */
+function exporterDessin() {
+  if (!pret()) return;
+  const source = $('#dessin'), c = copieDessin(), l = source.clientWidth, h = source.clientHeight, zoom = 2;
+  const a = source.querySelectorAll('*:not(#guide):not(#guide *)'), b = c.querySelectorAll('*');
+  b.forEach((q, i) => { if (!a[i]) return; const t = getComputedStyle(a[i]); q.setAttribute('style', ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'opacity', 'font-size', 'font-weight', 'font-family', 'text-anchor', 'letter-spacing', 'visibility'].map(p => p + ':' + t.getPropertyValue(p)).join(';')); });
+  c.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); c.setAttribute('width', l * zoom); c.setAttribute('height', h * zoom); c.style.background = getComputedStyle(source).backgroundColor;
+  const image = new Image(), url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(c)], { type: 'image/svg+xml' }));
+  image.onload = () => {
+    const t = html('canvas', { width: l * zoom, height: h * zoom }), x = t.getContext('2d');
+    x.fillStyle = getComputedStyle(source).backgroundColor; x.fillRect(0, 0, t.width, t.height); x.drawImage(image, 0, 0); URL.revokeObjectURL(url);
+    t.toBlob(q => telecharger(q, 'image/png', nomFichier() + '.png'));
+  };
+  image.onerror = () => { URL.revokeObjectURL(url); app.signaler('Le dessin n\'a pas pu être exporté.'); };
+  image.src = url;
+}
 function telecharger(contenu, type, nom) {
   const url = URL.createObjectURL(new Blob([contenu], { type }));
   const a = html('a', { href: url, download: nom });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-  app.signaler('Étude enregistrée : ' + nom + ' (dossier Téléchargements).', 'info');
+  app.signaler((type === 'image/png' ? 'Dessin enregistré : ' : 'Étude enregistrée : ') + nom + ' (dossier Téléchargements).', 'info');
 }
 function exemples() {
   ouvrirBoite({

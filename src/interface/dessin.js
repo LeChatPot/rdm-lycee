@@ -11,7 +11,8 @@ export const VUES = {
   T: { nom: 'Effort tranchant', cle: 'T', grandeur: 'Ty', aff: 'force' },
   Mf: { nom: 'Moment fléchissant', cle: 'Mf', grandeur: 'Mfz', aff: 'moment' },
   sSup: { nom: 'Contrainte, fibre supérieure', cle: 'sSup', grandeur: 'σ sup', aff: 'contrainte' },
-  sInf: { nom: 'Contrainte, fibre inférieure', cle: 'sInf', grandeur: 'σ inf', aff: 'contrainte' }
+  sInf: { nom: 'Contrainte, fibre inférieure', cle: 'sInf', grandeur: 'σ inf', aff: 'contrainte' },
+  iso: { nom: 'Carte des contraintes', cle: 'sInf', grandeur: 'σ', aff: 'contrainte' }
 };
 
 /** Repères de la dernière mise en page (pour retrouver un nœud ou une abscisse sous la souris). */
@@ -57,7 +58,8 @@ export function dessiner(ctx) {
   geo.X0 = marge; geo.X1 = W - marge;
   geo.xA = e.noeuds[0].x; geo.xB = e.noeuds[e.noeuds.length - 1].x;
   definirFleches(s);
-  if (seul) { geo.yP = -1000; diagramme(s, ctx, 0, H, true); return; }
+  const resultatDe = ctx.vue === 'iso' ? carte : diagramme;
+  if (seul) { geo.yP = -1000; resultatDe(s, ctx, 0, H, true); return; }
   const Hs = resultat ? Math.max(st.facile ? 250 : 230, H * 0.52) : H;
   geo.yP = resultat ? Hs - (st.facile ? 140 : 126) : Math.min(H * 0.5, Math.max(100, H - 106));
   // une seule information à la fois : ce qui concerne l'étape en cours
@@ -71,6 +73,16 @@ export function dessiner(ctx) {
   if (avecCharges) repartitions(g, ctx);
   svg('line', { x1: geo.X0, y1: geo.yP, x2: geo.X1, y2: geo.yP, class: 'poutre' }, g);
   plan.segment(geo.X0, geo.yP, geo.X1, geo.yP, 8);
+  // sections différentes : chaque partie a son épaisseur de trait et son nom
+  const parties = D.partiesSection(e);
+  if (parties.length > 1) {
+    const hauteurs = parties.map(p => M.section(p.section).h || 0), hmax = Math.max(...hauteurs) || 1;
+    parties.forEach((p, i) => {
+      const xa = xPix(e.noeuds[p.a - 1].x), xb = xPix(e.noeuds[p.b - 1].x), nom = nomCourt(p.section);
+      svg('line', { x1: xa, y1: geo.yP, x2: xb, y2: geo.yP, class: 'poutre partie', style: 'stroke-width:' + (5 + 7 * hauteurs[i] / hmax).toFixed(1), 'data-bulle': 'poutre du nœud ' + p.a + ' au nœud ' + p.b + ' : ' + nom }, g);
+      if (!une || ctx.etape === 'section') etiquette(2, { texte: nom, classe: 'nomSection', x: (xa + xb) / 2, y: geo.yP, cotes: 'bh', ecart: 14, nb: 10, zone: [xa + 8, geo.yP - 6, xb - 8, geo.yP + 6] });
+    });
+  }
   svg('line', { x1: geo.X0, y1: geo.yP, x2: geo.X1, y2: geo.yP, class: 'prisePoutre', 'data-poutre': '1', 'data-bulle': 'trait épais ' + D.nomsCouleurs(affichage.reg).poutre + ' : la poutre' }, g);
   if (avecLiaisons) e.liaisons.forEach(l => liaison(g, ctx, l, nomsLiaisons));
   if (avecCharges) e.charges.forEach(c => { if (c.type === 'force') force(g, ctx, c); });
@@ -79,7 +91,7 @@ export function dessiner(ctx) {
   noeuds(g, ctx, resultat);
   attente.sort((a, b) => a[0] - b[0]).forEach(a => a[1]());
   g.appendChild(coucheTexte);
-  if (resultat) diagramme(s, ctx, Hs, H, false);
+  if (resultat) resultatDe(s, ctx, Hs, H, false);
   montrerSelection(s, ctx);
 }
 function accueil(s, W, H) {
@@ -387,6 +399,63 @@ function diagramme(s, ctx, haut, H, seul) {
   svg('rect', { id: 'guideFond', class: 'fond', y: haut + (st.facile ? 27 : 4), height: st.txt * 1.5, x: 0, width: 0 }, guide);
   svg('text', { id: 'guideTexte', y: haut + (st.facile ? 43 : 19), class: 'guideTexte', 'text-anchor': 'end', x: geo.W - 16 }, guide);
 }
+/** Nom court d'une section (« IPE 240 », « Rectangle 75 × 225 »). */
+function nomCourt(s) { return M.section(s).description.split(' (')[0].split(',')[0].replace(/(\d)\.(\d)/g, '$1,$2'); }
+
+/* ---------------- carte des contraintes σ(x, y) ---------------- */
+const BANDES = 4; // bandes de chaque signe
+function carte(s, ctx, haut, H, seul) {
+  const e = ctx.etude, res = ctx.res, a = ctx.aff.contrainte, g = svg('g', { id: 'gDiagramme' }, s);
+  const bas = seul ? H - 2 * st.pastille - 8 : H - 4, legende = st.txt * 1.5 + 6, y0 = haut + st.txt * 1.6 + 14, y1 = bas - legende - 8;
+  if (!seul) svg('line', { x1: 12, y1: haut, x2: geo.W - 12, y2: haut, class: 'separateur' }, g);
+  texteSvg(g, 16, haut + 6 + st.txt, 'Carte des contraintes – σ (' + a.nom + ')', { class: 'titreDiagramme' });
+  const sm = res.sigmaMax || 1, parties = D.partiesSection(e), hmax = Math.max(...parties.map(p => { const q = M.section(p.section); return q.vsup + q.vinf; })), ech = Math.min(y1 - y0, 150) / hmax, ym = (y0 + y1) / 2;
+  const NX = 400, chemins = {}, x0 = geo.xA, x1 = geo.xB;
+  for (let i = 0; i < NX; i++) {
+    const xa = x0 + (x1 - x0) * i / NX, xb = x0 + (x1 - x0) * (i + 1) / NX, xm = (xa + xb) / 2, k = Math.max(0, e.noeuds.findIndex(n => n.x > xm) - 1), q = M.section(D.sectionElement(e, k));
+    const Mf = res.valeur(xm).Mf, haute = (q.vsup + q.vinf) * ech, yG = ym - haute / 2 + q.vsup * ech, pas = Math.abs(Mf) > 1e-9 * sm * q.Iz ? sm / BANDES * q.Iz / Math.abs(Mf) : Infinity;
+    // limites exactes des bandes : y = k · (σmax / n) · Iz / |Mf|, de part et d'autre de la fibre neutre
+    [[-1, q.vsup], [1, q.vinf]].forEach(([cote, v]) => {
+      for (let b = 1; b <= BANDES && (b - 1) * pas < v; b++) {
+        const y0b = yG + cote * (b - 1) * pas * ech, y1b = yG + cote * Math.min(v, b * pas) * ech, traction = (cote < 0) === (Mf < 0), cle = pas === Infinity ? 0 : (traction ? b : -b);
+        chemins[cle] = (chemins[cle] || '') + 'M' + xPix(xa).toFixed(1) + ',' + y0b.toFixed(1) + 'H' + (xPix(xb) + 0.3).toFixed(1) + 'V' + y1b.toFixed(1) + 'H' + xPix(xa).toFixed(1) + 'z';
+      }
+    });
+  }
+  Object.keys(chemins).forEach(b => svg('path', { d: chemins[b], class: 'bande b' + (b < 0 ? 'c' : 't') + Math.abs(b), 'data-bulle': +b === 0 ? 'contrainte nulle' : (b > 0 ? 'traction' : 'compression') + ', de ' + a.txt(sm * (Math.abs(b) - 1) / BANDES) + ' à ' + a.txt(sm * Math.abs(b) / BANDES) }, g));
+  // contour et fibre neutre
+  parties.forEach(p => {
+    const q = M.section(p.section), xa = xPix(e.noeuds[p.a - 1].x), xb = xPix(e.noeuds[p.b - 1].x), h = (q.vsup + q.vinf) * ech, yG = ym - h / 2 + q.vsup * ech;
+    svg('rect', { x: xa, y: ym - h / 2, width: xb - xa, height: h, class: 'contourCarte' }, g);
+    svg('line', { x1: xa, y1: yG, x2: xb, y2: yG, class: 'fibreNeutre', 'data-bulle': 'fibre neutre : contrainte nulle' }, g);
+  });
+  // extrêmes écrits (jamais la couleur seule)
+  const ext = res.extrema, p = D.creerPlan([4, y0 - 4, geo.W - 4, y1 + 4], 2), couche = svg('g', { id: 'gTextesDiagramme' }, g);
+  const marques = [];
+  [['sSup', -1], ['sInf', 1]].forEach(([k, cote]) => { const v = ext[k].abs; if (Math.abs(v.val) > 1e-6 * sm) marques.push([v, cote]); });
+  marques.forEach(([v, cote]) => {
+    // à un changement de section, la partie concernée est celle où la contrainte est atteinte
+    const px = xPix(v.x), kn = e.noeuds.findIndex(n => Math.abs(n.x - v.x) < 1e-9), cle = cote < 0 ? 'sSup' : 'sInf', aGauche = kn > 0 && (kn === e.noeuds.length - 1 || Math.abs(res.valeur(v.x, 'g')[cle]) >= Math.abs(res.valeur(v.x, 'd')[cle]) - 1e-9 * sm);
+    const q = M.section(D.sectionElement(e, kn >= 0 ? (aGauche ? kn - 1 : kn) : e.noeuds.findIndex(n => n.x > v.x) - 1)), h = (q.vsup + q.vinf) * ech, py = ym + cote * h / 2;
+    svg('circle', { cx: px, cy: py, r: st.facile ? 6 : 4.5, class: 'extreme' }, g); p.rect([px - 7, py - 7, px + 7, py + 7]);
+    const t = (v.val > 0 ? 'traction ' : 'compression ') + a.txt(v.val);
+    poserEtiquette({ plan: p, couche, texte: t, court: a.txt(v.val), classe: 'valeurExtreme', gras: true, x: px, y: py, zone: [px - 8, py - 8, px + 8, py + 8], cotes: cote < 0 ? 'hdg' : 'bdg', ecart: 9, nb: 10 });
+  });
+  // légende : bandes nommées
+  const noms = [['bc', 'compression'], ['bt', 'traction']], lb = Math.min(22, (geo.W - 40) / 2 / (BANDES + 6)), yL = y1 + 10;
+  let x = 16;
+  noms.forEach(([c, nom]) => {
+    for (let b = 1; b <= BANDES; b++) { svg('rect', { x, y: yL, width: lb, height: st.txt, class: 'bande ' + c + b }, g); x += lb; }
+    const t = nom + (geo.W > 520 ? ' jusqu\'à ' + a.txt(sm) : '');
+    texteSvg(g, x + 6, yL + st.txt * 0.85, t, { class: 'discret' }); x += largeur(t, st.petit) + 18;
+  });
+  if (seul) e.noeuds.forEach((n, i) => {
+    const gn = svg('g', { class: 'noeud', 'data-noeud': n.id }, g);
+    if (i && xPix(n.x) - xPix(e.noeuds[i - 1].x) < 2 * st.pastille + 2) return;
+    svg('circle', { cx: xPix(n.x), cy: H - st.pastille - 3, r: st.pastille, class: 'pastille' }, gn); texteSvg(gn, xPix(n.x), H - st.pastille - 3 + st.txt * 0.35, i + 1, { class: 'numero', 'text-anchor': 'middle' });
+  });
+}
+
 /** Lecture au survol du diagramme. */
 export function lireSurvol(ctx, px, py) {
   const d = geo.diag, gu = $('#guide');

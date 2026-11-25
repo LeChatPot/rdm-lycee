@@ -5,7 +5,7 @@
    ===================================================================== */
 import M from '../moteur/index.js';
 import { fr, frCourt } from './nombres.js';
-import { LIAISONS, CHARGES, longueur, numero } from './etude.js';
+import { LIAISONS, CHARGES, longueur, numero, partiesSection } from './etude.js';
 
 /** Lettre de chaque liaison ; le numéro est celui du nœud (A1 = appui du nœud 1). */
 export const LETTRES = { appui: 'A', encastrement: 'E', rotule: 'R', pente_nulle: 'P', deplacement: 'D', rotation: 'O', ressort_v: 'K', ressort_r: 'C' };
@@ -20,7 +20,12 @@ function enKN(v) { return frCourt(Math.abs(v) / 1000, 3); }
 function versOu(v) { return v < 0 ? 'vers le bas' : 'vers le haut'; }
 function enMm(v) { return frCourt(Math.abs(v) * 1000, 3) + ' mm'; }
 function valeurDeLiaison(l) { var d = LIAISONS[l.type]; return d.grandeur ? ' de ' + frCourt(l.valeur / d.k, 5) + ' ' + d.unite : ''; }
-function nomSection(e) { return M.section(e.section).description.replace(/(\d)\.(\d)/g, '$1,$2'); }
+function nomDe(s) { return M.section(s).description.replace(/(\d)\.(\d)/g, '$1,$2'); }
+/** Section de la poutre, ou de chaque partie si elle change. */
+function nomSection(e) {
+  var p = partiesSection(e);
+  return p.length === 1 ? nomDe(p[0].section) : p.map(function (q) { return 'du nœud ' + q.a + ' au nœud ' + q.b + ', ' + nomDe(q.section); }).join(' ; ');
+}
 
 /** Ce qui est posé sur un nœud, en une phrase sans point final. */
 export function decrireNoeud(e, n) {
@@ -56,6 +61,7 @@ export function decrireModele(e) {
 const GRANDEURS = {
   deformee: { cle: 'v', nom: 'Déformée', k: 1e-3, unite: 'mm' }, pente: { cle: 'th', nom: 'Pente', k: Math.PI / 180, unite: '°' },
   T: { cle: 'T', nom: 'Effort tranchant', k: 1000, unite: 'kN' }, Mf: { cle: 'Mf', nom: 'Moment fléchissant', k: 1000, unite: 'kN·m' },
+  iso: { cle: 'sInf', nom: 'Carte des contraintes', k: 1e6, unite: 'MPa' },
   sSup: { cle: 'sSup', nom: 'Contrainte, fibre supérieure', k: 1e6, unite: 'MPa' }, sInf: { cle: 'sInf', nom: 'Contrainte, fibre inférieure', k: 1e6, unite: 'MPa' }
 };
 /** Où se trouve x sur la poutre, en mots. */
@@ -102,6 +108,7 @@ export function decrireResultat(e, res, vue) {
     if (Math.abs(autre.v) > 0.01 * ref) r.push('Elle ' + (autre.v > 0 ? 'monte' : 'descend') + ' aussi de ' + enMm(autre.v) + ' à x = ' + enX(e, autre.x) + ', ' + situer(e, autre.x) + '.');
     return r;
   }
+  if (vue === 'iso') return decrireCarte(e, res);
   function dire(nom, v, p) { return nom + ' ' + avecUnite(g, v) + ' à x = ' + enX(e, p) + ', ' + situer(e, p); }
   var b = [];
   if (x.max > 1e-4 * ref) b.push(dire('maximum', x.max, x.xmax));
@@ -111,13 +118,24 @@ export function decrireResultat(e, res, vue) {
   if (z.length && z.length <= 12) r.push('Signe : ' + z.map(function (q) { return (q.signe > 0 ? 'positif' : 'négatif') + ' de ' + enX(e, q.a) + ' à ' + enX(e, q.b); }).join(', puis ') + '.');
   return r;
 }
+/** Carte des contraintes en texte : traction et compression maximales, fibre et position. */
+function decrireCarte(e, res) {
+  var t = [], s = res.extrema;
+  [['traction', 'max', 1], ['compression', 'min', -1]].forEach(function (q) {
+    var a = s.sSup[q[1]] * q[2] >= s.sInf[q[1]] * q[2] ? ['supérieure', s.sSup] : ['inférieure', s.sInf], v = a[1][q[1]];
+    if (v * q[2] > 0) t.push('Plus forte ' + q[0] + ' : ' + avecUnite(GRANDEURS.sSup, v) + ', fibre ' + a[0] + ', à x\u00a0=\u00a0' + enX(e, a[1]['x' + q[1]]) + ', ' + situer(e, a[1]['x' + q[1]]) + '.');
+  });
+  t.push('Au niveau du centre de gravité, la contrainte est nulle : c\'est la fibre neutre.');
+  return t;
+}
 /** Tableaux en unités lisibles : valeurs extrêmes de la grandeur, puis actions de liaison. */
 export function tableauxResultat(e, res, vue) {
   if (!res || res.etat !== 'ok') return [];
   var g = GRANDEURS[vue], t = [];
   function u(v, k) { var q = Math.abs(v) < 1e-9 * k ? 0 : v; return (q < 0 ? '−' : '') + frCourt(Math.abs(q) / k, 4); }
   if (g) {
-    var x = res.extrema[g.cle];
+    var x = vue === 'iso' ? { max: Math.max(res.extrema.sSup.max, res.extrema.sInf.max), min: Math.min(res.extrema.sSup.min, res.extrema.sInf.min) } : res.extrema[g.cle];
+    if (vue === 'iso') { x.xmax = x.max === res.extrema.sSup.max ? res.extrema.sSup.xmax : res.extrema.sInf.xmax; x.xmin = x.min === res.extrema.sSup.min ? res.extrema.sSup.xmin : res.extrema.sInf.xmin; }
     t.push({ titre: g.nom + ' (' + g.unite + ')', entetes: ['Valeur extrême', g.unite, 'à x ='], lignes: [['maximum', u(x.max, g.k), enX(e, x.xmax)], ['minimum', u(x.min, g.k), enX(e, x.xmin)]] });
   }
   var a = res.noeuds.filter(function (q) { return q.reaction; }).map(function (q) {
@@ -149,7 +167,7 @@ export function bulleCharge(e, c, noms) {
   return 'flèches ' + accorder(noms.charge, 'f', true) + ' : ' + p.charAt(0).toLowerCase() + p.slice(1);
 }
 export function bulleNoeud(e, n, noms) { return 'point ' + accorder(noms.noeud, 'm') + ' : ' + decrireNoeud(e, n).replace(/^N/, 'n'); }
-export const MOTIFS = { deformee: 'trait plein', pente: 'tirets et points', T: 'tirets', Mf: 'pointillés', sSup: 'longs tirets', sInf: 'tirets et deux points' };
+export const MOTIFS = { iso: 'bandes nommées', deformee: 'trait plein', pente: 'tirets et points', T: 'tirets', Mf: 'pointillés', sSup: 'longs tirets', sInf: 'tirets et deux points' };
 export function bulleCourbe(vue, noms) { return 'courbe ' + accorder(noms.courbe, 'f') + ' (' + MOTIFS[vue] + ') : ' + GRANDEURS[vue].nom.toLowerCase(); }
 /** Légende : quelle couleur et quelle forme pour quel élément. */
 export function legende(noms, vue) {
@@ -184,7 +202,7 @@ export function annoncer(avant, apres) {
   });
   avant.charges.forEach(function (c) { if (!cb[c.id]) t.push(CHARGES[c.type].nom + ' : charge supprimée'); });
   if (cle(avant.materiau) !== cle(apres.materiau)) t.push('Matériau : ' + apres.materiau.nom);
-  if (apres.section && cle(avant.section) !== cle(apres.section)) t.push('Section : ' + nomSection(apres));
+  if (apres.section && (cle(avant.section) !== cle(apres.section) || cle(avant.troncons) !== cle(apres.troncons))) t.push('Section : ' + nomSection(apres));
   if (avant.g !== apres.g) t.push('g = ' + fr(apres.g) + ' m/s²');
   return t;
 }

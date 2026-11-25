@@ -6,7 +6,7 @@
    ===================================================================== */
 import M from '../moteur/index.js';
 import { afficheurs, fr, frCourt } from './nombres.js';
-import { longueur, decrireLiaison, decrireCharge } from './etude.js';
+import { longueur, decrireLiaison, decrireCharge, partiesSection } from './etude.js';
 
 export function construireNotice(e, res) {
   var a = afficheurs(e.unites), n = [];
@@ -21,13 +21,13 @@ export function construireNotice(e, res) {
     'Nom : ' + m.nom, 'Module de Young E = ' + fr(m.E / 1e6) + ' MPa', 'Masse volumique ρ = ' + fr(m.rho) + ' kg/m³',
     'Limite élastique = ' + fr(m.sigmaE / 1e6) + ' MPa' + (m.resistance ? ' (' + m.resistance + ')' : '')
   ].concat(m.source ? ['Source : ' + m.source] : []).concat(m.indicatif ? ['Valeur indicative, non normative.'] : []));
-  if (e.section) {
-    var s = M.section(e.section);
-    partie('Données – Section droite', [
+  partiesSection(e).forEach(function (q, i, l) {
+    var s = M.section(q.section);
+    partie('Données – Section droite' + (l.length > 1 ? ', du nœud ' + q.a + ' au nœud ' + q.b : ''), [
       s.description.replace(/(\d)\.(\d)/g, '$1,$2'), 'Aire A = ' + frCourt(s.A * 1e4, 5) + ' cm²', 'Moment quadratique Iz = ' + frCourt(s.Iz * 1e8, 5) + ' cm⁴',
       'Fibre supérieure vy = ' + frCourt(s.vsup * 1e3, 4) + ' mm ; fibre inférieure vy = ' + frCourt(s.vinf * 1e3, 4) + ' mm'
     ]);
-  }
+  });
   partie('Données – Liaisons', e.liaisons.length ? trier(e, e.liaisons).map(function (l) { return decrireLiaison(e, l); }) : ['Aucune liaison.']);
   partie('Données – Charges', e.charges.length ? e.charges.map(function (c) { return decrireCharge(e, c, a); }) : ['Aucune charge.']);
   if (!res || res.etat !== 'ok') {

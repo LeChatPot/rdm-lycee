@@ -12,6 +12,7 @@ C'est **une seule page web autonome** : elle fonctionne hors ligne, sans install
 - Liaisons : appui simple, encastrement, rotule, pente nulle, appuis élastiques, déplacement et pente imposés.
 - Charges : force nodale (et couple), uniformément répartie, linéaire, poids propre (g = 10 m/s² comme RDM 7).
 - Résultats : déformée, pente, T, Mf, contraintes, valeur en un point, extrêmes marqués sur le graphe, rapport L/flèche, notice imprimable.
+- Sections par tronçon, menu **Optimiser**, carte des contraintes, export PNG du dessin.
 - Exemples prêts à ouvrir et, en option, deux études côte à côte.
 - **Lecture facilitée** (menu Affichage, ou `index.html?mode=facile`) : gros caractères, contraste fort, description en texte, lecture à voix haute, loupe, clavier.
 - Page **Thermique** à part (`dist/thermique.html`) : paroi multicouche, humidité, confort d'été, carbone et, en option, deux parois comparées côte à côte.

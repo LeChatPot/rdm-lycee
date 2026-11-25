@@ -78,7 +78,7 @@ const controler = (p, facile) => p.evaluate(facile => {
       ep('.courbe').forEach(e => { if (e < 4) d.push('courbe trop fine : ' + e.toFixed(1)); });
       s.querySelectorAll('.noeud .point').forEach(q => { const w = q.getBoundingClientRect().width; if (w < 14) d.push('nœud trop petit : ' + w.toFixed(1)); });
       t.forEach(q => { const f = parseFloat(getComputedStyle(q).fontSize) * ech; if (f < 20.9) d.push('texte du dessin trop petit (' + f.toFixed(1) + ') : ' + q.textContent); });
-      if (s.querySelector('.courbe') && !/déform|Déform/.test(s.textContent) && !s.querySelector('.courbe').getAttribute('stroke-dasharray')) d.push('courbe sans motif');
+      if (s.querySelector('.bande') && !/traction/.test(s.textContent)) d.push('carte sans texte'); if (s.querySelector('.courbe') && !/déform|Déform/.test(s.textContent) && !s.querySelector('.courbe').getAttribute('stroke-dasharray')) d.push('courbe sans motif');
     }
   }
   if (facile) {
@@ -115,7 +115,7 @@ for (const [nom, adresse, vision, facile] of CONFIGS) for (const [w, h] of [[136
   await faire(p, REFERENCE, async n => verifier(String(i++).padStart(2, '0') + '_' + n));
   const m = await texte(p, '#message');
   ok(facile ? m.includes('flèche maximale 15,7 mm à x = 2,95 m, au milieu') : m.includes('−15,713 mm à x = 2,953 m'), id + ' : ' + m.slice(0, 120));
-  for (const [v, n] of [['Déformée', '10_deformee'], ['Pente', '11_pente'], ['Effort tranchant', '12_T'], ['Moment fléchissant', '13_Mf'], ['Contrainte, fibre supérieure', '14_sup'], ['Contrainte, fibre inférieure', '15_inf']]) { await voir(p, v); await verifier(n); }
+  for (const [v, n] of [['Déformée', '10_deformee'], ['Pente', '11_pente'], ['Effort tranchant', '12_T'], ['Moment fléchissant', '13_Mf'], ['Contrainte, fibre supérieure', '14_sup'], ['Contrainte, fibre inférieure', '15_inf'], ['Carte des contraintes', '15_carte']]) { await voir(p, v); await verifier(n); }
   if (facile) {
     await voir(p, 'Déformée');
     if (!(await p.locator('#panneau').isVisible())) await p.click('#b-description');

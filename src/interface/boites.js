@@ -141,6 +141,9 @@ const FORMES = {
 };
 export function boiteSection(app) {
   const s0 = app.etude.section;
+  const nd = app.etude.noeuds, choixNoeuds = nd.map((q, i) => [q.id, 'nœud ' + (i + 1) + '  (x = ' + app.aff.x.txt(q.x) + ')']);
+  // comme dans RDM 7 : la première section va à toute la poutre, les suivantes du nœud origine au nœud extrémité
+  const portee = nd.length > 2 && s0 ? html('div', { class: 'portee' }, liste('de', 'Du', choixNoeuds, nd[0].id), liste('a', 'au', choixNoeuds, nd[nd.length - 1].id)) : null;
   let type = s0 ? s0.type : 'profil', profil = s0 && s0.type === 'profil' ? s0.nom : '', famille = profil ? profil.split(' ')[0] : 'IPE';
   const formes = html('div', { class: 'formes' }), zone = html('div', { class: 'parametres' });
   const croquis = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -195,11 +198,52 @@ export function boiteSection(app) {
   formes.append(...Object.entries(Object.assign({ profil: ['Bibliothèque'] }, FORMES)).map(([k, v]) =>
     html('button', { type: 'button', 'data-forme': k, onclick: () => { type = k; afficher(); } }, v[0])));
   ouvrirBoite({
-    id: 'section', titre: 'Section droite (pour toute la poutre)', large: true,
-    corps: [html('div', { class: 'trois' }, formes, zone, html('div', { class: 'apercu' }, croquis, car))],
-    valider: () => { const d = definition(true); M.section(d); app.modifier(e => { e.section = d; }); }
+    id: 'section', titre: 'Section droite', large: true,
+    corps: [portee, html('div', { class: 'trois' }, formes, zone, html('div', { class: 'apercu' }, croquis, car))],
+    valider: bo => {
+      const d = definition(true), v = n => (portee ? bo.querySelector('[name=' + n + ']').value : undefined);
+      M.section(d);
+      app.modifier(e => D.poserSection(e, d, v('de'), v('a')));
+    }
   });
   afficher();
+}
+
+/* ---------------- Optimiser ---------------- */
+export function boiteOptimiser(app) {
+  const e = app.etude, a = app.aff, L = D.longueur(e), T = D.TYPES_OPTIMISER;
+  let type = e.section && e.section.type === 'profil' ? e.section.nom.split(' ')[0] : (e.section && T[e.section.type] ? e.section.type : 'IPE'), trouve = null;
+  const types = html('div', { class: 'bibliotheque', role: 'group', 'aria-label': 'Type de section' }), fixes = html('div', {}), sortie = html('div', { id: 'resultatOptimiser', role: 'status' });
+  const b = ouvrirBoite({
+    id: 'optimiser', titre: 'Optimiser la section droite', large: true,
+    corps: [html('div', { class: 'deux' }, types, html('div', {},
+      champ('sigma', 'Contrainte maximale admise', D.pourChamp(e.materiau.sigmaE / 1e6), 'MPa'), champ('fleche', 'Flèche maximale admise (facultatif)', '', 'mm'), champ('pente', 'Pente maximale admise (facultatif)', '', a.pente.nom), fixes,
+      html('p', { class: 'aide' }, 'Repère : L/300 = ' + D.frCourt(L / 300 * 1000, 4) + ' mm. La section trouvée est la plus petite qui respecte toutes les limites, pour toute la poutre.'), sortie))],
+    boutons: [html('button', { type: 'button', 'data-action': 'calculer', onclick: () => calculer() }, 'Calculer')],
+    valider: () => { if (!trouve) calculer(); if (!trouve) throw new Error('Aucune section trouvée.'); app.modifier(q => D.poserSection(q, trouve.section)); }
+  });
+  b.querySelector('[data-action=ok]').textContent = 'Appliquer';
+  const nombre = (n, lib, k) => (b.querySelector('[name=' + n + ']').value.trim() === '' ? 0 : lire(b, n, lib, { positif: true }) * k);
+  function calculer() {
+    trouve = null; sortie.replaceChildren();
+    try {
+      const lim = { sigma: nombre('sigma', 'Contrainte', 1e6), fleche: nombre('fleche', 'Flèche', 1e-3), pente: nombre('pente', 'Pente', a.pente.k) }, f = {};
+      T[type].fixes && T[type].fixes.forEach(([k, lib]) => { f[k] = lire(b, k, lib, { positif: true }); });
+      trouve = D.optimiser(e, type, lim, f);
+      const s = M.section(trouve.section), v = trouve.valeurs, l = [['Section trouvée', s.description.replace(/(\d)\.(\d)/g, '$1,$2')], ['Contrainte', a.contrainte.txt(v.sigma)], ['Flèche', D.frCourt(v.fleche * 1000, 4) + ' mm'], ['Masse', D.frCourt(v.masse, 3) + ' kg']];
+      Object.keys(trouve.parCritere).forEach(k => l.push([T[type].libelle + ' pour la ' + D.CRITERES_OPTIMISER[k], D.fr(trouve.parCritere[k], 2) + ' mm']));
+      if (trouve.precedent) l.push([trouve.precedent.nom + ' ne convient pas', trouve.precedent.depasse.map(k => D.CRITERES_OPTIMISER[k]).join(', ') + ' dépassée']);
+      sortie.append(html('table', { class: 'caracteristiques' }, l.map(q => html('tr', {}, html('th', {}, q[0]), html('td', {}, q[1])))));
+    } catch (err) { sortie.append(html('p', { class: 'erreur' }, err.message)); if (err.champ) err.champ.focus(); }
+  }
+  function afficherType() {
+    types.querySelectorAll('button').forEach(q => q.classList.toggle('choisi', q.dataset.type === type));
+    fixes.replaceChildren(...(T[type].fixes || []).map(([k, lib, d]) => champ(k, lib, D.pourChamp(e.section && e.section.type === type ? e.section[k] : d), 'mm')));
+    trouve = null; sortie.replaceChildren();
+  }
+  Object.keys(T).forEach(k => types.append(html('button', { type: 'button', 'data-type': k, onclick: () => { type = k; afficherType(); } }, T[k].nom)));
+  afficherType();
+  b.querySelector('[name=sigma]').focus(); b.querySelector('[name=sigma]').select();
 }
 
 /* ---------------- Liaison avec une valeur ---------------- */
