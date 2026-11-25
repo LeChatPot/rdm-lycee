@@ -18,6 +18,7 @@ import {
   TAILLES, CLE_REGLAGES, reglagesDefaut, reglagesFaciles, validerReglages, lireAdresse, ecrireAdresse, lireReglages, garderReglages, oublierReglages,
   tailleTexte, echelle, couleursDessin, couleursInterface, nomsCouleurs
 } from './reglages.js';
+import { sectionDuFichier } from '../section/etude.js';
 import { comparerCriteres, texteEcart, bilanCriteres } from './criteres.js';
 import { creerPlan, positionsAutour, traitRappel } from './placement.js';
 import {
@@ -38,6 +39,6 @@ const ModeleRDM = {
   tailleTexte, echelle, couleursDessin, couleursInterface, nomsCouleurs, creerPlan, positionsAutour, traitRappel,
   nomLiaison, codeLiaison, decrireNoeud, decrireModele, decrireResultat, tableauxResultat, zonesDeSigne, legende, phraseCharge,
   bulleLiaison, bulleCharge, bulleNoeud, bulleCourbe, annoncer, ETAPES, etapeEnCours, pourVoix,
-  comparerCriteres, texteEcart, bilanCriteres, optimiser, TYPES_OPTIMISER, CRITERES_OPTIMISER
+  sectionDuFichier, comparerCriteres, texteEcart, bilanCriteres, optimiser, TYPES_OPTIMISER, CRITERES_OPTIMISER
 };
 export default ModeleRDM;

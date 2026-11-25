@@ -15,6 +15,7 @@ import {
   tailleTexte, echelle, couleursDessin, couleursInterface, nomsCouleurs
 } from '../modele/reglages.js';
 import { materiauOssature } from './etude.js';
+import { sectionDuFichier } from '../section/etude.js';
 import { decrireOssature, decrireResultatOss, tableauxOssature, legendeOssature } from './description.js';
 
 export const M = { MATERIAUX, PROFILES, section };
@@ -22,7 +23,7 @@ export const D = {
   lireNombre, nombreObligatoire, fr, frCourt, pourChamp, afficheurs, UNITES, creerHistorique, comparerCriteres, texteEcart, bilanCriteres, pourVoix,
   creerPlan, positionsAutour, traitRappel, TAILLES, CLE_REGLAGES, reglagesDefaut, reglagesFaciles, validerReglages, lireAdresse, ecrireAdresse, lireReglages,
   garderReglages, oublierReglages, tailleTexte, echelle, couleursDessin, couleursInterface, nomsCouleurs,
-  materiauBibliotheque: materiauOssature, decrireModele: decrireOssature, legende: legendeOssature,
+  materiauBibliotheque: materiauOssature, sectionDuFichier, decrireModele: decrireOssature, legende: legendeOssature,
   // le panneau de description est commun : l'étude d'une ossature est « ouverte » dès son premier nœud
   decrireResultat: function (e, r, vue) { return decrireResultatOss(e, r, vue); },
   tableauxResultat: function (e, r, vue) { return tableauxOssature(e, r, vue); }

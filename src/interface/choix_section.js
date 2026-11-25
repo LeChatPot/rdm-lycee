@@ -66,19 +66,35 @@ const FORMES = {
   U: ['U (ouvert vers le haut)', [['h', 'Hauteur h', 60], ['b', 'Largeur b', 100], ['tw', 'Épaisseur des ailes tw', 6], ['tf', 'Épaisseur de l\'âme tf', 8]]],
   quelconque: ['Quelconque', [['A', 'Aire A', 10, 'cm²'], ['Iz', 'Moment quadratique Iz', 100, 'cm⁴'], ['vsup', 'Fibre supérieure vy', 50, 'mm'], ['vinf', 'Fibre inférieure vy', 50, 'mm']]]
 };
+/** Sections envoyées par la page Sections (navigateur). */
+function mesSectionsGardees() {
+  try { const l = JSON.parse(window.localStorage.getItem('rdm-lycee-sections')); return Array.isArray(l) ? l.filter(q => { try { return q.type === 'quelconque' && q.nom && M.section(q).A > 0; } catch (err) { return false; } }) : []; } catch (err) { return []; }
+}
 /** o : { section, avant, valider(definition, boite) }. */
 export function boiteChoixSection(o) {
   const s0 = o.section;
-  let type = s0 ? s0.type : 'profil', profil = s0 && s0.type === 'profil' ? s0.nom : '', famille = profil ? profil.split(' ')[0] : 'IPE';
+  const perso = mesSectionsGardees();
+  let choisie = s0 && s0.type === 'quelconque' ? s0.nom || '' : '', type = s0 ? (choisie ? 'perso' : s0.type) : 'profil', profil = s0 && s0.type === 'profil' ? s0.nom : '', famille = profil ? profil.split(' ')[0] : 'IPE';
+  if (choisie && !perso.some(q => q.nom === choisie)) perso.push(Object.assign({}, s0));
   const formes = html('div', { class: 'formes' }), zone = html('div', { class: 'parametres' });
   const croquis = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   croquis.setAttribute('class', 'croquis');
   croquis.setAttribute('role', 'img'); croquis.setAttribute('aria-label', 'Croquis de la section droite');
   const car = html('table', { class: 'caracteristiques' });
+  /** Fichier enregistré par la page Sections : ses caractéristiques sont recalculées. */
+  function ouvrirFichierSection() {
+    const f = html('input', { type: 'file', accept: '.json', onchange: () => f.files[0] && f.files[0].text().then(t => { const q = D.sectionDuFichier(t); const k = perso.findIndex(z => z.nom === q.nom); if (k >= 0) perso.splice(k, 1); perso.push(q); choisie = q.nom; afficher(); }).catch(err => { document.querySelector('#boite .erreur').textContent = err.message; }) });
+    f.click();
+  }
   function definition(strict) {
     if (type === 'profil') {
       if (!profil) { if (strict) throw new Error('Choisis un profilé dans la liste.'); return null; }
       return { type, nom: profil };
+    }
+    if (type === 'perso') {
+      const q = perso.find(z => z.nom === choisie);
+      if (!q) { if (strict) throw new Error('Choisis une de tes sections dans la liste.'); return null; }
+      return Object.assign({}, q);
     }
     const d = { type };
     const rot = zone.querySelector('[name=rot]');
@@ -108,6 +124,10 @@ export function boiteChoixSection(o) {
         type: 'button', 'data-profil': n, class: n === profil ? 'choisi' : '',
         onclick: () => { profil = n; l.querySelectorAll('button').forEach(q => q.classList.toggle('choisi', q.dataset.profil === n)); apercu(); }
       }, n)));
+    } else if (type === 'perso') {
+      const l = html('div', { class: 'bibliotheque', role: 'group', 'aria-label': 'Mes sections' });
+      zone.append(l, html('p', { class: 'aide' }, perso.length ? 'Sections de la page Sections, gardées sur cet ordinateur.' : 'Aucune section gardée : dessine-la dans la page Sections, puis clique sur « Utiliser ». Tu peux aussi ouvrir un fichier de section.'), html('button', { type: 'button', 'data-action': 'fichierSection', onclick: () => ouvrirFichierSection() }, 'Ouvrir un fichier de section'));
+      perso.forEach(q => l.append(html('button', { type: 'button', 'data-perso': q.nom, class: q.nom === choisie ? 'choisi' : '', onclick: () => { choisie = q.nom; l.querySelectorAll('button').forEach(z => z.classList.toggle('choisi', z.dataset.perso === q.nom)); apercu(); } }, q.nom)));
     } else {
       FORMES[type][1].forEach(([k, lib, def, un]) => {
         const v = s0 && s0.type === type ? s0[k] : def;
@@ -120,7 +140,7 @@ export function boiteChoixSection(o) {
     }
     apercu();
   }
-  formes.append(...Object.entries(Object.assign({ profil: ['Bibliothèque'] }, FORMES)).map(([k, v]) =>
+  formes.append(...Object.entries(Object.assign({ profil: ['Bibliothèque'], perso: ['Mes sections'] }, FORMES)).map(([k, v]) =>
     html('button', { type: 'button', 'data-forme': k, onclick: () => { type = k; afficher(); } }, v[0])));
   ouvrirBoite({
     id: 'section', titre: 'Section droite', large: true,
