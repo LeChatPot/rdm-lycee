@@ -16,7 +16,7 @@ const lire = (...p) => readFileSync(join(racine, ...p), 'utf8');
 // Ordre des modules : chaque module ne dépend que des précédents.
 const MODULES = {
   moteur: ['outils.js', 'materiaux.js', 'sections.js', 'calcul.js', 'index.js'],
-  modele: ['nombres.js', 'etude.js', 'historique.js', 'resolution.js', 'notice.js', 'sauvegarde.js', 'fichier_rdm7.js', 'exemples.js', 'reglages.js', 'placement.js', 'description.js', 'criteres.js', 'index.js'],
+  modele: ['nombres.js', 'etude.js', 'historique.js', 'resolution.js', 'optimiser.js', 'notice.js', 'sauvegarde.js', 'fichier_rdm7.js', 'exemples.js', 'reglages.js', 'placement.js', 'description.js', 'criteres.js', 'index.js'],
   interface: ['base.js', 'boite.js', 'affichage.js', 'dessin.js', 'boites.js', 'tableau_ab.js', 'comparaison.js', 'voix.js', 'loupe.js', 'panneau.js', 'clavier.js', 'app.js']
 };
 

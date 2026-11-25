@@ -10,6 +10,7 @@ import { TOL_X, arrondirX, charge } from './outils.js';
    5. CALCUL
    modele = {
      L, E, Iz, A, rho, g, vsup, vinf,
+     troncons : [{ x1, x2, Iz, A, vsup, vinf }]  (facultatif : section propre à une partie de la poutre)
      appuis : [{ type, x, valeur }]
        type : 'encastrement' | 'appui' | 'pente_nulle' | 'deplacement'
             | 'rotation' | 'ressort_v' | 'ressort_r' | 'rotule'
@@ -55,6 +56,16 @@ export function calculer(modele, facteurs) {
     }
     return true;
   });
+  var troncons = (modele.troncons || []).filter(function (t) {
+    if (!(+t.Iz > 0)) { res.erreurs.push('Le moment quadratique d\'un tronçon doit être positif.'); return false; }
+    return ajouterX(+t.x1, 'Tronçon') && ajouterX(+t.x2, 'Tronçon');
+  });
+  if (res.erreurs.length) return res;
+  /** Section d'un élément [xa, xb] : celle du dernier tronçon qui le couvre, sinon celle de la poutre. */
+  function sectionEn(xa, xb) {
+    for (var q = troncons.length - 1; q >= 0; q--) if (xa >= Math.min(+troncons[q].x1, +troncons[q].x2) - TOL_X && xb <= Math.max(+troncons[q].x1, +troncons[q].x2) + TOL_X) return troncons[q];
+    return null;
+  }
   xs = xs.map(arrondirX).sort(function (a, b) { return a - b; });
   var noeuds = [];
   xs.forEach(function (x) { if (!noeuds.length || x - noeuds[noeuds.length - 1] > TOL_X) noeuds.push(x); });
@@ -105,7 +116,8 @@ export function calculer(modele, facteurs) {
   var elems = [];
   for (var e = 0; e < nn - 1; e++) {
     var xa = noeuds[e], xb = noeuds[e + 1], h = xb - xa;
-    var qa = poidsLin, qb = poidsLin;
+    var tr = sectionEn(xa, xb), EIe = tr ? E * tr.Iz : EI, pl = tr ? poidsLin * (+tr.A) / (+modele.A) : poidsLin;
+    var qa = pl, qb = pl;
     charges.forEach(function (c) {
       if (c.type !== 'repartie') return;
       var x1 = Math.min(+c.x1, +c.x2), x2 = Math.max(+c.x1, +c.x2);
@@ -117,7 +129,7 @@ export function calculer(modele, facteurs) {
       }
     });
     var dof = [dV[e], dTR[e], dV[e + 1], dTL[e + 1]];
-    var c1 = EI / (h * h * h);
+    var c1 = EIe / (h * h * h);
     var ke = [
       [12 * c1, 6 * h * c1, -12 * c1, 6 * h * c1],
       [6 * h * c1, 4 * h * h * c1, -6 * h * c1, 2 * h * h * c1],
@@ -131,7 +143,7 @@ export function calculer(modele, facteurs) {
       F[dof[r]] += fe[r];
       for (var s2 = 0; s2 < 4; s2++) K[dof[r]][dof[s2]] += ke[r][s2];
     }
-    elems.push({ i: e, x0: xa, h: h, dof: dof, ke: ke, fe: fe, a: qa, b: (qb - qa) / h });
+    elems.push({ i: e, x0: xa, h: h, dof: dof, ke: ke, fe: fe, a: qa, b: (qb - qa) / h, EI: EIe, tr: tr });
   }
   charges.forEach(function (c) {
     var n;
@@ -225,7 +237,6 @@ export function calculer(modele, facteurs) {
       fint.push(t);
     }
     el.Fy0 = fint[0]; el.M0 = fint[1]; el.v0 = u[0]; el.th0 = u[1];
-    el.EI = EI;
   });
 
   function evalElem(el, s) {
@@ -240,7 +251,10 @@ export function calculer(modele, facteurs) {
 
   var vsup = (modele.vsup !== undefined) ? +modele.vsup : 0;
   var vinf = (modele.vinf !== undefined) ? +modele.vinf : 0;
-  function contraintes(Mf) { return { sSup: -vsup * Mf / Iz, sInf: vinf * Mf / Iz }; }
+  function contraintes(Mf, el) {
+    if (el && el.tr) return { sSup: -el.tr.vsup * Mf / el.tr.Iz, sInf: el.tr.vinf * Mf / el.tr.Iz };
+    return { sSup: -vsup * Mf / Iz, sInf: vinf * Mf / Iz };
+  }
 
   // valeur en une abscisse ; cote : 'g' (limite à gauche) ou 'd' (à droite)
   function valeurEn(xq, cote) {
@@ -256,7 +270,7 @@ export function calculer(modele, facteurs) {
     var elx = elems[idx];
     var s = Math.min(Math.max(xq - elx.x0, 0), elx.h);
     var o = evalElem(elx, s);
-    var c2 = contraintes(o.Mf);
+    var c2 = contraintes(o.Mf, elx);
     o.sSup = c2.sSup; o.sInf = c2.sInf; o.x = xq;
     return o;
   }
@@ -267,7 +281,7 @@ export function calculer(modele, facteurs) {
   elems.forEach(function (el) {
     for (var p = 0; p <= NP; p++) {
       var s = (p === NP) ? el.h : el.h * p / NP;
-      var o = evalElem(el, s), c3 = contraintes(o.Mf);
+      var o = evalElem(el, s), c3 = contraintes(o.Mf, el);
       ech.x.push(p === NP ? noeuds[el.i + 1] : el.x0 + s);
       ech.T.push(o.T); ech.Mf.push(o.Mf); ech.v.push(o.v); ech.th.push(o.th);
       ech.sSup.push(c3.sSup); ech.sInf.push(c3.sInf);
@@ -316,6 +330,22 @@ export function calculer(modele, facteurs) {
   ext.sSup = { max: Math.max(cMax.sSup, cMin.sSup), min: Math.min(cMax.sSup, cMin.sSup) };
   ext.sInf = { max: Math.max(cMax.sInf, cMin.sInf), min: Math.min(cMax.sInf, cMin.sInf) };
   ext.sAbs = Math.max(Math.abs(ext.Mf.max), Math.abs(ext.Mf.min)) * Math.max(vsup, vinf) / Iz;
+  if (troncons.length) {
+    // sections différentes : extrêmes de contrainte cherchés élément par élément (aux extrêmes de Mf de chacun)
+    ['sSup', 'sInf'].forEach(function (k) { ext[k] = { max: -Infinity, xmax: 0, min: Infinity, xmin: 0 }; });
+    elems.forEach(function (el) {
+      var pts = [0, el.h], npts = 400;
+      for (var p = 1; p <= npts; p++) { var z = affiner(el, el.h * (p - 1) / npts, el.h * p / npts, 'Mf', derivees.Mf); if (z !== null) pts.push(z); }
+      pts.forEach(function (s) {
+        var c4 = contraintes(evalElem(el, s).Mf, el);
+        ['sSup', 'sInf'].forEach(function (k) {
+          if (c4[k] > ext[k].max) { ext[k].max = c4[k]; ext[k].xmax = el.x0 + s; }
+          if (c4[k] < ext[k].min) { ext[k].min = c4[k]; ext[k].xmin = el.x0 + s; }
+        });
+      });
+    });
+    ext.sAbs = Math.max(Math.abs(ext.sSup.max), Math.abs(ext.sSup.min), Math.abs(ext.sInf.max), Math.abs(ext.sInf.min));
+  }
   ext.MfAbs = Math.abs(ext.Mf.max) >= Math.abs(ext.Mf.min)
     ? { val: ext.Mf.max, x: ext.Mf.xmax } : { val: ext.Mf.min, x: ext.Mf.xmin };
   ext.vAbs = Math.abs(ext.v.max) >= Math.abs(ext.v.min)

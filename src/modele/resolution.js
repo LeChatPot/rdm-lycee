@@ -3,7 +3,7 @@
    nœuds de l'étude. Le moteur n'est pas modifié. Module sans DOM.
    ===================================================================== */
 import M from '../moteur/index.js';
-import { longueur, numero, noeud, LIAISONS } from './etude.js';
+import { longueur, numero, noeud, sectionElement, LIAISONS } from './etude.js';
 
 /** Ce qu'il reste à faire avant de pouvoir calculer (dans l'ordre de la démarche). */
 export function manques(e) {
@@ -28,8 +28,15 @@ export function versMoteur(e) {
     } else if (c.type === 'poids_propre') charges.push({ type: 'poids_propre' });
     else charges.push({ type: 'repartie', x1: pos(c.origine), x2: pos(c.extremite), p1: c.p1, p2: c.p2 });
   });
+  var troncons = [];
+  for (var i = 0; i < e.noeuds.length - 1; i++) {
+    var q = sectionElement(e, i);
+    if (q === e.section) continue;
+    var t = M.section(q);
+    troncons.push({ x1: e.noeuds[i].x - x0, x2: e.noeuds[i + 1].x - x0, Iz: t.Iz, A: t.A, vsup: t.vsup, vinf: t.vinf });
+  }
   return {
-    L: longueur(e), E: e.materiau.E, rho: e.materiau.rho, g: e.g,
+    troncons: troncons, L: longueur(e), E: e.materiau.E, rho: e.materiau.rho, g: e.g,
     Iz: s.Iz, A: s.A, vsup: s.vsup, vinf: s.vinf,
     appuis: e.liaisons.map(function (l) { return { type: l.type, x: pos(l.noeud), valeur: l.valeur }; }),
     charges: charges
@@ -101,10 +108,12 @@ export function resoudre(e) {
     ext[k] = { max: q.max, xmax: q.xmax + x0, min: q.min, xmin: q.xmin + x0 };
   });
   // σsup = −vsup·Mf/Iz ; σinf = vinf·Mf/Iz : mêmes positions que les extrêmes de Mf
-  var sMax = valeur(ext.Mf.xmax), sMin = valeur(ext.Mf.xmin), mod = versMoteur(e);
+  var mod = versMoteur(e);
   var sig = function (Mf, v) { return Mf * v / mod.Iz; };
   ext.sSup = { max: sig(-ext.Mf.min, mod.vsup), xmax: ext.Mf.xmin, min: sig(-ext.Mf.max, mod.vsup), xmin: ext.Mf.xmax };
   ext.sInf = { max: sig(ext.Mf.max, mod.vinf), xmax: ext.Mf.xmax, min: sig(ext.Mf.min, mod.vinf), xmin: ext.Mf.xmin };
+  // sections différentes : les extrêmes de contrainte ne sont plus forcément à ceux de Mf
+  if (mod.troncons.length) ['sSup', 'sInf'].forEach(function (k) { var z = r.extrema[k]; ext[k] = { max: z.max, xmax: z.xmax + x0, min: z.min, xmin: z.xmin + x0 }; });
   function abs(q) { return Math.abs(q.max) >= Math.abs(q.min) ? { val: q.max, x: q.xmax } : { val: q.min, x: q.xmin }; }
   ['v', 'th', 'T', 'Mf', 'sSup', 'sInf'].forEach(function (k) { ext[k].abs = abs(ext[k]); });
   var ech = Object.assign({}, r.echantillons, { x: r.echantillons.x.map(function (x) { return x + x0; }) });
@@ -119,7 +128,11 @@ export function resoudre(e) {
 }
 
 /** Masse de la poutre (kg). */
-export function massePoutre(e) { return M.section(e.section).A * e.materiau.rho * longueur(e); }
+export function massePoutre(e) {
+  var m = 0;
+  for (var i = 0; i < e.noeuds.length - 1; i++) m += M.section(sectionElement(e, i)).A * e.materiau.rho * (e.noeuds[i + 1].x - e.noeuds[i].x);
+  return m;
+}
 
 /** Longueur de référence de la flèche en x : travée entre deux appuis, ou console. */
 export function longueurReference(e, x) {
@@ -135,7 +148,7 @@ export function longueurReference(e, x) {
 /** Valeurs en un point : une seule ligne, ou deux si une grandeur saute (force, couple, rotule). */
 export function valeursEnUnPoint(res, x) {
   var g = res.valeur(x, 'g'), d = res.valeur(x, 'd');
-  var saut = ['T', 'Mf', 'th'].some(function (k) {
+  var saut = ['T', 'Mf', 'th', 'sSup'].some(function (k) {
     var ech = Math.max(Math.abs(res.extrema[k].max), Math.abs(res.extrema[k].min)) || 1;
     return Math.abs(g[k] - d[k]) > 1e-6 * ech;
   });

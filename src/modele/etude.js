@@ -36,7 +36,7 @@ export function materiauBibliotheque(code) {
 export function etudeVide() {
   return {
     format: FORMAT, version: 2, titre: '', noeuds: [], materiau: materiauBibliotheque('S235'),
-    section: null, liaisons: [], charges: [], g: 10, unites: Object.assign({}, UNITES_DEFAUT), compteur: 0
+    section: null, troncons: {}, liaisons: [], charges: [], g: 10, unites: Object.assign({}, UNITES_DEFAUT), compteur: 0
   };
 }
 function nouvelId(e, prefixe) { e.compteur += 1; return prefixe + e.compteur; }
@@ -65,7 +65,7 @@ export function creerNoeuds(e, xs) {
   verifierAbscisses(xs);
   for (var i = 1; i < xs.length; i++) if (xs[i] < xs[i - 1]) throw new Error('Les abscisses doivent être croissantes : le nœud ' + (i + 1) + ' est avant le nœud ' + i + '.');
   e.noeuds = xs.map(function (x) { return { id: nouvelId(e, 'n'), x: x }; });
-  e.liaisons = []; e.charges = [];
+  e.liaisons = []; e.charges = []; e.troncons = {};
 }
 export function ajouterNoeud(e, x) {
   if (!e.noeuds.length) throw new Error('Commence par Nouvelle étude.');
@@ -73,6 +73,9 @@ export function ajouterNoeud(e, x) {
   var n = { id: nouvelId(e, 'n'), x: x };
   e.noeuds.push(n);
   e.noeuds.sort(function (a, b) { return a.x - b.x; });
+  // le nouveau nœud coupe un élément : les deux moitiés gardent la même section
+  var k = e.noeuds.indexOf(n), t = e.troncons || {};
+  if (k > 0 && t[e.noeuds[k - 1].id]) t[n.id] = t[e.noeuds[k - 1].id];
   retirerRotulesExtremes(e);
   return n;
 }
@@ -95,6 +98,7 @@ export function supprimerNoeud(e, id) {
   if (e.noeuds.length <= 2) throw new Error('Il faut garder au moins 2 nœuds.');
   var avant = e.liaisons.length + e.charges.length;
   e.noeuds = e.noeuds.filter(function (n) { return n.id !== id; });
+  if (e.troncons) { delete e.troncons[id]; delete e.troncons[e.noeuds[e.noeuds.length - 1].id]; }
   e.liaisons = e.liaisons.filter(function (l) { return l.noeud !== id; });
   e.charges = e.charges.filter(function (c) { return c.noeud !== id && c.origine !== id && c.extremite !== id; });
   retirerRotulesExtremes(e);
@@ -103,6 +107,32 @@ export function supprimerNoeud(e, id) {
 function estExtreme(e, id) { var k = numero(e, id); return k === 1 || k === e.noeuds.length; }
 function retirerRotulesExtremes(e) {
   e.liaisons = e.liaisons.filter(function (l) { return l.type !== 'rotule' || !estExtreme(e, l.noeud); });
+}
+
+/* ---------------- sections ---------------- */
+/** Section de l'élément i (du nœud i au nœud i + 1). */
+export function sectionElement(e, i) { return (e.troncons && e.troncons[e.noeuds[i].id]) || e.section; }
+/** Donne une section à toute la poutre, ou du nœud a au nœud b (comme dans RDM 7 : la première va à toute la poutre). */
+export function poserSection(e, section, idA, idB) {
+  var i = idA ? numero(e, idA) - 1 : 0, j = idB ? numero(e, idB) - 1 : e.noeuds.length - 1;
+  if (i > j) { var t = i; i = j; j = t; }
+  if (i < 0 || i === j) throw new Error('Choisis deux nœuds différents pour le tronçon.');
+  if (!e.troncons) e.troncons = {};
+  if (!e.section || (i === 0 && j === e.noeuds.length - 1)) { e.section = section; e.troncons = {}; return; }
+  for (var k = i; k < j; k++) {
+    if (JSON.stringify(section) === JSON.stringify(e.section)) delete e.troncons[e.noeuds[k].id];
+    else e.troncons[e.noeuds[k].id] = section;
+  }
+}
+/** Parties de poutre de même section : [{ a, b (numéros de nœuds), section }]. */
+export function partiesSection(e) {
+  var p = [];
+  if (!e.section) return p;
+  for (var i = 0; i < e.noeuds.length - 1; i++) {
+    var s = sectionElement(e, i), d = p[p.length - 1];
+    if (d && JSON.stringify(d.section) === JSON.stringify(s)) d.b = i + 2; else p.push({ a: i + 1, b: i + 2, section: s });
+  }
+  return p;
 }
 
 /* ---------------- liaisons ---------------- */
@@ -206,6 +236,7 @@ export function depuisFichier(texte) {
     e.materiau = M.MATERIAUX[m.code] ? materiauBibliotheque(m.code)
       : { code: '', nom: String(m.nom || 'Matériau'), E: +m.E, rho: +m.rho, sigmaE: +m.sigmaE };
     if (o.section) { M.section(o.section); e.section = o.section; }
+    Object.keys(o.troncons || {}).forEach(function (k) { if (!ids[k]) throw new Error('tronçon inconnu'); M.section(o.troncons[k]); e.troncons[ids[k]] = o.troncons[k]; });
     (o.liaisons || []).forEach(function (l) { poserLiaison(e, ids[l.noeud], l.type, +l.valeur); });
     (o.charges || []).forEach(function (c) {
       if (c.type === 'force') poserForce(e, ids[c.noeud], +c.Fy, +c.Mz);

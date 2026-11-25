@@ -5,12 +5,13 @@
 import { lireNombre, nombreObligatoire, fr, frCourt, pourChamp, afficheurs, UNITES } from './nombres.js';
 import {
   LIAISONS, CHARGES, etudeVide, materiauBibliotheque, longueur, numero, noeud, creerNoeuds, ajouterNoeud, deplacerNoeud, modifierAbscisses,
-  supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
+  sectionElement, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier
 } from './etude.js';
 import { creerHistorique } from './historique.js';
 import { EXEMPLES } from './exemples.js';
 import { manques, versMoteur, estMecanisme, resoudre, massePoutre, longueurReference, valeursEnUnPoint } from './resolution.js';
+import { optimiser, TYPES_OPTIMISER, CRITERES_OPTIMISER } from './optimiser.js';
 import { construireNotice } from './notice.js';
 import { estFle, lireFle, ecrireFle, octetsFle } from './fichier_rdm7.js';
 import {
@@ -28,7 +29,7 @@ import { sauvegarder, relireSauvegarde, effacerSauvegarde } from './sauvegarde.j
 const ModeleRDM = {
   lireNombre, nombreObligatoire, fr, frCourt, pourChamp, afficheurs, UNITES,
   LIAISONS, CHARGES, etudeVide, materiauBibliotheque, longueur, numero, noeud, creerNoeuds, ajouterNoeud, deplacerNoeud, modifierAbscisses,
-  supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
+  sectionElement, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier,
   creerHistorique, manques, versMoteur, estMecanisme, resoudre, massePoutre, valeursEnUnPoint, construireNotice,
   estFle, lireFle, ecrireFle, octetsFle, sauvegarder, relireSauvegarde, effacerSauvegarde, longueurReference, EXEMPLES,
@@ -36,6 +37,6 @@ const ModeleRDM = {
   tailleTexte, echelle, couleursDessin, couleursInterface, nomsCouleurs, creerPlan, positionsAutour, traitRappel,
   nomLiaison, codeLiaison, decrireNoeud, decrireModele, decrireResultat, tableauxResultat, zonesDeSigne, legende, phraseCharge,
   bulleLiaison, bulleCharge, bulleNoeud, bulleCourbe, annoncer, ETAPES, etapeEnCours, pourVoix,
-  comparerCriteres, texteEcart, bilanCriteres
+  comparerCriteres, texteEcart, bilanCriteres, optimiser, TYPES_OPTIMISER, CRITERES_OPTIMISER
 };
 export default ModeleRDM;
