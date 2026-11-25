@@ -238,7 +238,7 @@ function dessiner() {
   if (pts.length > 1 || et.contours.some(c => c.type === 'cercle')) { b = enveloppeBrute(); }
   if (traceEnCours || (outil === 'point' && pts.length < 3)) b = { x0: -120, x1: 120, y0: 0, y1: 160 };
   if (glisse) b = glisse.cadre;
-  const mx = Math.min(cotes ? 100 : 80, geo.W * 0.2), my = Math.min(64, geo.H * 0.18);
+  const mx = Math.min(cotes ? 100 : 80, geo.W * 0.2), my = Math.min(64, geo.H * 0.2);
   geo.k = Math.min((geo.W - 2 * mx) / Math.max(b.x1 - b.x0, 1e-6), (geo.H - 2 * my) / Math.max(b.y1 - b.y0, 1e-6));
   geo.ox = geo.W / 2 - geo.k * (b.x0 + b.x1) / 2; geo.oy = geo.H / 2 + geo.k * (b.y0 + b.y1) / 2; geo.pas = rond(16 / geo.k); geo.cadre = b;
   plan = D.creerPlan([2, 2, geo.W - 2, geo.H - 2], 2);
@@ -265,7 +265,7 @@ function reperes(g, ct) {
   const gx = X(car.x), gy = Y(car.y), b = geo.cadre, R = 24;
   if (!ct) {
     svg('line', { x1: X(b.x0) - R, y1: gy, x2: X(b.x1) + R, y2: gy, class: 'axeSection' }, g); svg('line', { x1: gx, y1: Y(b.y0) + R, x2: gx, y2: Y(b.y1) - R, class: 'axeSection' }, g);
-    texteSvg(g, X(b.x1) + R + 4, gy + 4, 'z', { class: 'discret' }); texteSvg(g, gx - 4, Y(b.y1) - R - 4, 'y', { class: 'discret' });
+    texteSvg(g, X(b.x1) + R + 4, gy + 4, 'z', { class: 'discret' }); texteSvg(g, gx + 6, Y(b.y1) - 14, 'y', { class: 'discret' }); plan.rect([gx + 4, Y(b.y1) - 26, gx + 16, Y(b.y1) - 10]);
     if (Math.abs(car.alpha) > 1e-3 && Math.abs(Math.abs(car.alpha) - Math.PI / 2) > 1e-3) { const L = 0.6 * Math.max(b.x1 - b.x0, b.y1 - b.y0) * geo.k; [0, Math.PI / 2].forEach((d, i) => { const a = car.alpha + d, dx = Math.cos(a) * L, dy = -Math.sin(a) * L; svg('line', { x1: gx - dx, y1: gy - dy, x2: gx + dx, y2: gy + dy, class: 'axePrincipal' }, g); etiquette(g, String(i + 1), gx + dx * 0.96, gy + dy * 0.96, { petit: true, ecart: 4, classe: 'nomAxe' }); }); }
   }
   svg('path', { d: `M${gx - 6},${gy}h12M${gx},${gy - 6}v12`, class: 'pointG' }, g); svg('circle', { cx: gx, cy: gy, r: 4, class: 'pointG' }, g);
