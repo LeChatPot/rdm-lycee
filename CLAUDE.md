@@ -20,6 +20,7 @@ Références utiles : `docs/references-rdm7/` (fiches de pilotage et de vérific
 3. **Interface sobre, style institutionnel** : organisation de l'écran de RDM 7 – Flexion (menus, barre verticale dans l'ordre de la démarche, barre de résultats, grande zone de dessin bleu nuit), boutons nets, typographie simple. Tout se fait par les barres d'outils et de petites boîtes de dialogue, jamais par un long formulaire. **Pas d'emojis, pas de dégradés, pas de cartes tape-à-l'œil**, pas d'animations gratuites.
 4. **Tout en français, tutoiement de l'élève** (« Choisis un outil », « Ajoute un appui »). Jamais de vouvoiement dans l'interface.
 5. **Page autonome hors ligne** : `npm run build` produit un seul fichier `dist/index.html`, sans ressource externe (ni CDN, ni police en ligne, ni bibliothèque). Doit fonctionner sur les PC du lycée (navigateur récent, parfois sans droits d'installation), sur tablette (tactile, écran étroit) et sur Chromebook. Le test `tests/build.test.mjs` vérifie l'autonomie.
+6. **Accessibilité : toute nouvelle fonction doit fonctionner en lecture facilitée (200 %, contraste fort, couleur jamais seule, description textuelle, clavier).** Recette : `tests/interface/recette_lecture.mjs`. Aucun nom d'élève ni information personnelle dans le dépôt.
 
 ## Défauts de RDM 7 à ne JAMAIS reproduire
 

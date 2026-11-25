@@ -1,0 +1,245 @@
+// =====================================================================
+// Recette de la lecture facilitée (Chrome sans affichage).
+// La solive de référence est refaite dans chaque configuration, à la
+// souris puis entièrement au clavier. Contrôles : tailles, traits,
+// étiquettes, débordements, description, couleurs, voix, loupe.
+// Captures de la solive : docs/captures-recette/lecture/ (ignoré par git) ;
+// captures de la poutre de démonstration : docs/captures/L*.png.
+// =====================================================================
+import { chromium } from 'playwright-core';
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const cap = join(racine, 'docs', 'captures'), prive = join(racine, 'docs', 'captures-recette', 'lecture');
+[cap, prive].forEach(d => mkdirSync(d, { recursive: true }));
+const echecs = [], erreursJS = [];
+function ok(c, m) { console.log((c ? 'OK  ' : 'KO  ') + m); if (!c) echecs.push(m); }
+const nav = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' });
+const URL = pathToFileURL(join(racine, 'dist', 'index.html')).href;
+const REFERENCE = { x1: '5.905', profil: 'IPE 240', p: '-8112', dossier: prive };
+const DEMONSTRATION = { x1: '4', profil: 'IPE 200', p: '-6000', dossier: cap };
+
+async function ouvrir(w, h, adresse, vision, options) {
+  const c = await nav.newContext(Object.assign({ viewport: { width: w, height: h }, locale: 'fr-FR' }, options || {}));
+  const p = await c.newPage();
+  p.on('pageerror', e => erreursJS.push(adresse + ' ' + w + 'x' + h + ' : ' + e));
+  p.on('dialog', d => d.accept());
+  if (vision) { const s = await c.newCDPSession(p); await s.send('Emulation.setEmulatedVisionDeficiency', { type: vision }); }
+  await p.goto(URL + adresse);
+  return p;
+}
+const texte = async (p, s) => (await (s === '#dessin' ? p.textContent(s) : p.innerText(s))).replace(/[  ]/g, ' ');
+const photo = (p, d, n) => p.screenshot({ path: join(d, n + '.png') });
+async function noeud(p, k) { const b = await p.locator('#dessin .noeud .point').nth(k - 1).boundingBox(); await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2); }
+/** La poutre, à la souris. */
+async function faire(p, P, apres) {
+  const vu = async n => { if (apres) await apres(n); };
+  if (await p.locator('#b-nouvelle').isVisible()) await p.click('#b-nouvelle'); else { await p.click('[data-menu="Fichier"]'); await p.click('#menu button:has-text("Nouvelle étude")'); }
+  await p.fill('[name=x1]', P.x1); await vu('nouvelle'); await p.click('[data-action=ok]');
+  await p.click('#g-section'); await p.click(`[data-profil="${P.profil}"]`); await vu('section'); await p.click('[data-action=ok]');
+  await p.click('#g-liaisons'); await vu('palette'); await p.click('[data-outil=appui]'); await noeud(p, 1); await vu('liaisons'); await noeud(p, 2);
+  await p.click('#g-charges'); await p.click('[data-outil=uniforme]'); await p.fill('[name=p1]', P.p); await vu('valeur'); await p.click('[data-action=ok]'); await noeud(p, 1);
+  await p.keyboard.press('Escape'); await vu('charge');
+}
+async function voir(p, nom) {
+  await p.click('[data-menu="Résultats"]'); await p.click(`#menu button:has(span:text-is("${nom}"))`);
+}
+/** Contrôles communs à tous les écrans. Retourne la liste des défauts. */
+const controler = (p, facile) => p.evaluate(facile => {
+  const d = [], vis = q => { const r = q.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(q).visibility !== 'hidden'; };
+  if (document.documentElement.scrollWidth > innerWidth) d.push('la page dépasse en largeur');
+  if (document.documentElement.scrollHeight > innerHeight) d.push('la page dépasse en hauteur');
+  // boutons : texte entier, et dans l'écran (hors zones qui défilent)
+  document.querySelectorAll('header button, #barre button, #gauche button, #outil button, dialog[open] .actions button').forEach(b => {
+    if (!vis(b)) return;
+    const r = b.getBoundingClientRect();
+    if (b.scrollWidth > b.clientWidth + 1) d.push('bouton coupé : ' + b.textContent);
+    if (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1) d.push('bouton hors écran : ' + b.textContent);
+  });
+  const zones = ['#outil', '#message'].map(s => document.querySelector(s)).filter(q => q && vis(q));
+  zones.forEach(z => { if (z.scrollHeight > z.clientHeight + 2) d.push('texte coupé : ' + z.id); });
+  // textes du dessin : pas de recouvrement entre eux, dans le dessin
+  const s = document.querySelector('#dessin');
+  if (s && vis(s)) {
+    const cadre = s.getBoundingClientRect(), t = [...s.querySelectorAll('text')].filter(q => vis(q) && q.textContent && !q.closest('#guide'));
+    const r = t.map(q => q.getBoundingClientRect());
+    t.forEach((q, i) => {
+      if (r[i].left < cadre.left - 1 || r[i].right > cadre.right + 1 || r[i].top < cadre.top - 1 || r[i].bottom > cadre.bottom + 1) d.push('étiquette coupée : ' + q.textContent);
+      for (let j = i + 1; j < t.length; j++) if (r[i].left < r[j].right - 2 && r[i].right > r[j].left + 2 && r[i].top < r[j].bottom - 4 && r[i].bottom > r[j].top + 4) d.push('étiquettes qui se recouvrent : ' + q.textContent + ' / ' + t[j].textContent);
+    });
+    // aucune étiquette sur la poutre ni sur la courbe
+    const traits = [...s.querySelectorAll('.poutre, .courbe')].flatMap(l => { const m = l.getScreenCTM(), n = l.getTotalLength(); return Array.from({ length: 161 }, (_, i) => l.getPointAtLength(n * i / 160).matrixTransform(m)); });
+    t.forEach((q, i) => { if (q.classList.contains('numero')) return; if (traits.some(a => a.x > r[i].left + 2 && a.x < r[i].right - 2 && a.y > r[i].top + 5 && a.y < r[i].bottom - 5)) d.push('étiquette sur un trait : ' + q.textContent); });
+    if (facile) {
+      const ech = cadre.width / s.viewBox.baseVal.width, ep = c => [...s.querySelectorAll(c)].map(q => parseFloat(getComputedStyle(q).strokeWidth) * ech);
+      ep('.poutre').forEach(e => { if (e < 5) d.push('poutre trop fine : ' + e.toFixed(1)); });
+      ep('.courbe').forEach(e => { if (e < 4) d.push('courbe trop fine : ' + e.toFixed(1)); });
+      s.querySelectorAll('.noeud .point').forEach(q => { const w = q.getBoundingClientRect().width; if (w < 14) d.push('nœud trop petit : ' + w.toFixed(1)); });
+      t.forEach(q => { const f = parseFloat(getComputedStyle(q).fontSize) * ech; if (f < 20.9) d.push('texte du dessin trop petit (' + f.toFixed(1) + ') : ' + q.textContent); });
+      if (s.querySelector('.courbe') && !/déform|Déform/.test(s.textContent) && !s.querySelector('.courbe').getAttribute('stroke-dasharray')) d.push('courbe sans motif');
+    }
+  }
+  if (facile) {
+    // contraste d'au moins 7:1 pour tout texte visible, champs compris (les boutons inactifs aussi)
+    const rgb = t => { const m = (t.match(/[d.]+/g) || [0, 0, 0, 0]).map(Number); return m.length > 3 && m[3] === 0 ? null : m.slice(0, 3); };
+    const lum = v => { const x = v.map(n => { n /= 255; return n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x[0] + 0.7152 * x[1] + 0.0722 * x[2]; };
+    const fondDe = q => { for (; q; q = q.parentElement) { const f = rgb(getComputedStyle(q).backgroundColor); if (f) return f; } return [255, 255, 255]; };
+    document.querySelectorAll('body *').forEach(q => {
+      const saisie = q.tagName === 'INPUT' && q.type === 'text' || q.tagName === 'SELECT';
+      if (q.closest('svg') || !vis(q) || q.id === 'annonce' || !(saisie || [...q.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))) return;
+      const coul = rgb(getComputedStyle(q).color) || [0, 0, 0], a = lum(coul), b = lum(fondDe(q)), k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      if (k < 7) d.push('contraste ' + k.toFixed(1) + ' : ' + (saisie ? 'champ ' + q.name : q.textContent.trim().slice(0, 30)));
+    });
+    document.querySelectorAll('body *').forEach(q => {
+      if (q.closest('svg') || !vis(q) || q.id === 'annonce' || q.tagName === 'OPTION' || ![...q.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) return;
+      const f = parseFloat(getComputedStyle(q).fontSize);
+      if (f < 20.9) d.push('texte trop petit (' + f.toFixed(1) + ') : ' + q.textContent.trim().slice(0, 30));
+    });
+  }
+  return [...new Set(d)];
+}, facile);
+
+const CONFIGS = [
+  ['normal', '', null, false], ['facile_clair', '?mode=facile', null, true], ['facile_sombre_200', '?mode=facile&taille=200&fond=sombre', null, true],
+  ['facile_deuteranopie', '?mode=facile&fond=sombre', 'deuteranopia', true], ['facile_protanopie', '?mode=facile', 'protanopia', true]
+];
+for (const [nom, adresse, vision, facile] of CONFIGS) for (const [w, h] of [[1366, 768], [800, 1280]]) {
+  const id = nom + '_' + w + 'x' + h;
+  console.log('\n' + id);
+  const p = await ouvrir(w, h, adresse, vision), defauts = {};
+  const verifier = async n => { await photo(p, prive, id + '_' + n); const d = await controler(p, facile); if (d.length) defauts[n] = d; };
+  await verifier('00_accueil');
+  let i = 1;
+  await faire(p, REFERENCE, async n => verifier(String(i++).padStart(2, '0') + '_' + n));
+  const m = await texte(p, '#message');
+  ok(facile ? m.includes('flèche maximale 15,7 mm à x = 2,95 m, au milieu') : m.includes('−15,713 mm à x = 2,953 m'), id + ' : ' + m.slice(0, 120));
+  for (const [v, n] of [['Déformée', '10_deformee'], ['Pente', '11_pente'], ['Effort tranchant', '12_T'], ['Moment fléchissant', '13_Mf'], ['Contrainte, fibre supérieure', '14_sup'], ['Contrainte, fibre inférieure', '15_inf']]) { await voir(p, v); await verifier(n); }
+  if (facile) {
+    await voir(p, 'Déformée');
+    if (!(await p.locator('#panneau').isVisible())) await p.click('#b-description');
+    await verifier('16_description');
+    const t = await texte(p, '#panneau');
+    ok(t.includes('Poutre de 5,905 m.') && t.includes('Nœud 1 à x = 0 m : appui simple.') && t.includes('Nœud 2 à x = 5,905 m : appui simple.') && t.includes('Charge répartie de 8,11 kN/m vers le bas sur toute la poutre.') && t.includes('Déformée : la poutre descend, flèche maximale 15,7 mm à x = 2,95 m, au milieu.'), id + ' : description juste');
+    ok(/Nœud 1\s+23,95/.test(t) && /Actions de liaison/.test(t), id + ' : actions de liaison dans le tableau');
+    await p.click('[data-menu="Affichage"]'); await verifier('17_menu'); await p.click('#menu button:has-text("Réglages d")'); await verifier('18_reglages'); await p.keyboard.press('Escape');
+    if (await p.locator('#zone.seul').count()) await p.click('#b-description');
+    await p.keyboard.press('l'); await p.mouse.move(w * 0.6, h * 0.55); await verifier('19_loupe'); await p.keyboard.press('l');
+  }
+  Object.entries(defauts).forEach(([n, l]) => ok(false, id + ' ' + n + ' : ' + l.join(' ; ')));
+  if (!Object.keys(defauts).length) ok(true, id + ' : rien de coupé, recouvert, trop fin ou trop petit');
+  await p.context().close();
+}
+
+// ------------------------------------------------ entièrement au clavier
+console.log('\nAu clavier');
+for (const [nom, adresse] of [['facile', '?mode=facile'], ['normal', '']]) {
+  const p = await ouvrir(1366, 768, adresse), T = k => p.keyboard.press(k);
+  const focus = () => p.evaluate(() => { const a = document.activeElement; return a.id || a.dataset.outil || a.dataset.profil || a.name || a.textContent; });
+  const jusqua = async cible => { for (let i = 0; i < 60; i++) { if (await focus() === cible) return true; await T('Tab'); } return false; };
+  const annonce = async () => texte(p, '#annonce');
+  ok(await jusqua('b-nouvelle'), nom + ' : Tab jusqu\'à Nouvelle étude'); await T('Enter');
+  await jusqua('x1'); await p.keyboard.type('5.905'); await T('Enter');
+  ok((await annonce()).includes('poutre de 5,905 m, 2 nœuds'), nom + ' : annonce « ' + await annonce() + ' »');
+  ok(await jusqua('g-section'), nom + ' : Tab jusqu\'à Section'); await T('Enter');
+  ok(await jusqua('IPE 240'), nom + ' : Tab jusqu\'à IPE 240'); await T('Space'); await jusqua('OK'); await T('Enter');
+  ok((await annonce()).includes('Section : IPE 240'), nom + ' : annonce « ' + await annonce() + ' »');
+  await jusqua('g-liaisons'); await T('Enter'); ok(await jusqua('appui'), nom + ' : Tab jusqu\'à Appui simple'); await T('Enter');
+  ok(await focus() === 'dessin', nom + ' : le dessin prend le focus'); await photo(p, prive, 'clavier_' + nom + '_1'); await T('Enter');
+  ok((await annonce()).includes('Appui simple ajouté au nœud 1'), nom + ' : annonce « ' + await annonce() + ' »');
+  await T('ArrowRight'); ok((await annonce()).startsWith('Nœud 2 à x = 5,905 m'), nom + ' : flèche droite, « ' + await annonce() + ' »'); await photo(p, prive, 'clavier_' + nom + '_2'); await T('Enter');
+  await T('Escape');
+  if (await p.locator('#palette').isVisible()) await T('Escape');
+  await jusqua('g-charges'); await T('Enter'); await jusqua('uniforme'); await T('Enter'); await p.keyboard.type('-8112'); await T('Enter');
+  ok(await focus() === 'dessin', nom + ' : après la valeur, le dessin prend le focus'); await T('Home'); await T('Enter');
+  ok((await annonce()).includes('Charge répartie de 8,11 kN/m vers le bas sur toute la poutre : charge ajoutée'), nom + ' : annonce « ' + await annonce() + ' »');
+  await T('Escape'); const m = await texte(p, '#message');
+  ok(m.includes(nom === 'facile' ? '15,7 mm à x = 2,95 m' : '−15,713 mm'), nom + ' : résultat au clavier, ' + m.slice(0, 90));
+  // menu Résultats au clavier
+  await p.evaluate(() => document.querySelector('[data-menu="Résultats"]').focus()); await T('ArrowDown'); await T('ArrowDown'); await T('ArrowDown'); await T('ArrowDown'); await T('ArrowDown'); await T('Enter');
+  ok((await texte(p, '#dessin')).includes('Moment fléchissant'), nom + ' : menu Résultats aux flèches'); await photo(p, prive, 'clavier_' + nom + '_3');
+  await p.keyboard.press('Control+z'); ok((await annonce()).includes('charge supprimée'), nom + ' : Ctrl+Z annoncé, « ' + await annonce() + ' »'); await p.keyboard.press('Control+y');
+  // menu d'un nœud, élément par élément
+  await p.evaluate(() => document.querySelector('[data-menu="Résultats"]').focus()); await T('ArrowDown'); await T('Enter');
+  await jusqua('dessin'); await T('Home'); await T('ArrowDown'); ok((await annonce()).includes('A1 appui simple'), nom + ' : flèche bas, « ' + await annonce() + ' »'); await T('Enter');
+  ok((await focus()).startsWith('Remplacer'), nom + ' : Entrée ouvre le menu de l\'appui'); await T('Escape'); ok(await focus() === 'dessin', nom + ' : Échap revient au dessin');
+  await T('Delete'); ok((await annonce()).includes('Appui simple supprimé au nœud 1'), nom + ' : Suppr, « ' + await annonce() + ' »');
+  await p.context().close();
+}
+
+// ------------------------------------------------ réglages
+console.log('\nRéglages');
+{
+  const p = await ouvrir(1366, 768, '');
+  await p.click('[data-menu="Affichage"]'); await p.click('#menu button:has-text("Lecture facilitée")');
+  ok(await p.evaluate(() => document.body.classList.contains('facile') && parseFloat(getComputedStyle(document.body).fontSize) >= 21 && Math.abs(parseFloat(getComputedStyle(document.body).lineHeight) / parseFloat(getComputedStyle(document.body).fontSize) - 1.5) < 0.01), 'un seul choix : 21 px, interligne 1,5');
+  await p.reload(); ok(await p.evaluate(() => document.body.classList.contains('facile')), 'réglage gardé au rechargement');
+  await p.goto(URL + '?taille=125'); ok(await p.evaluate(() => !document.body.classList.contains('facile') && parseFloat(getComputedStyle(document.body).fontSize) === 17.5), 'l\'adresse passe avant la mémoire');
+  await p.goto(URL); ok(await p.evaluate(() => document.body.classList.contains('facile')), 'un lien ne change pas ce qui est gardé');
+  await p.click('[data-menu="Affichage"]'); await p.click('#menu button:has-text("Réglages d")'); await p.check('[name=taille][value="200"]');
+  ok((await p.inputValue('[name=lien]')).endsWith('index.html?mode=facile&taille=200'), 'lien proposé : ' + (await p.inputValue('[name=lien]')).replace(/.*\//, ''));
+  await p.click('[data-action=defaut]'); ok(await p.evaluate(() => document.body.className.trim().split(' ').every(c => c === 'sansEtude' || !c) && localStorage.getItem('rdm-lycee-affichage') === null), 'réglages par défaut : tout est remis à zéro');
+  await p.evaluate(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('interdit'); } }); }); await p.click('[data-menu="Affichage"]'); await p.click('#menu button:has-text("Lecture facilitée")');
+  ok(await p.evaluate(() => document.body.classList.contains('facile')), 'sans stockage, le mode marche quand même');
+  await p.context().close();
+}
+// ------------------------------------------------ une information, loupe, bulles, voix
+console.log('\nUne information à la fois, loupe, infobulles, voix');
+{
+  const p = await ouvrir(1366, 768, '?mode=facile&info=une');
+  await faire(p, DEMONSTRATION);
+  await p.click('#g-noeuds'); ok(await p.locator('#gPoutre > [data-liaison]').count() === 0 && await p.locator('#gPoutre > [data-charge]').count() === 0, 'étape Nœuds : les nœuds seuls'); await photo(p, cap, 'L04_une_information');
+  await p.click('#g-liaisons'); ok(await p.locator('#gPoutre > [data-liaison]').count() === 2 && await p.locator('#gPoutre > [data-charge]').count() === 0, 'étape Liaisons : sans les charges');
+  await p.context().close();
+}
+{
+  const p = await ouvrir(1366, 768, '?mode=facile');
+  await faire(p, DEMONSTRATION); await photo(p, cap, 'L01_lecture_facilitee');
+  await voir(p, 'Moment fléchissant'); await photo(p, cap, 'L02_moment');
+  const c = await p.evaluate(() => { const l = document.querySelector('.courbe'), q = l.getPointAtLength(l.getTotalLength() * 0.3).matrixTransform(l.getScreenCTM()); return [q.x, q.y]; });
+  await p.mouse.move(c[0], c[1]); ok((await texte(p, '#bulle')) === 'courbe bleue (pointillés) : moment fléchissant', 'infobulle : ' + await texte(p, '#bulle')); await photo(p, cap, 'L03_infobulle');
+  await p.keyboard.press('Escape'); ok(await p.locator('#bulle').isHidden(), 'Échap cache l\'infobulle');
+  ok((await texte(p, '#dessin')).includes('+'), 'zone positive marquée « + »');
+  await p.click('#b-loupe'); await p.mouse.move(c[0], c[1]);
+  ok(await p.evaluate(() => { const a = document.querySelector('#dessin'), b = document.querySelector('#loupe svg'); return Math.abs(b.getBoundingClientRect().width / b.viewBox.baseVal.width / (a.getBoundingClientRect().width / a.viewBox.baseVal.width) - 3) < 0.1; }), 'loupe : trois fois plus grand'); await p.keyboard.press('l'); ok(await p.locator('#loupe').count() === 0, 'L ferme la loupe');
+  await p.click('#b-lire'); await p.waitForTimeout(1300); ok((await texte(p, '#message')).includes('Aucune voix française') || await p.evaluate(() => speechSynthesis.speaking || speechSynthesis.pending), 'sans voix française : ' + (await texte(p, '#message')).slice(0, 60));
+  await p.click('[data-menu="Fichier"]'); await p.keyboard.press('Escape'); await p.click('#g-section'); await p.click('[data-forme=rect]'); await p.focus('[name=h]'); await p.keyboard.type('lv'); ok(await p.locator('#loupe').count() === 0, 'L et V ne font rien pendant une saisie'); await p.keyboard.press('Escape');
+  await p.context().close();
+}
+{ // voix simulée : une voix installée et une voix en ligne
+  const c = await nav.newContext({ viewport: { width: 1366, height: 768 }, locale: 'fr-FR' }), p = await c.newPage(); p.on('pageerror', e => erreursJS.push('voix : ' + e));
+  await p.addInitScript(() => {
+    window.lus = [];
+    const voix = [{ name: 'En ligne', lang: 'fr-FR', localService: false }, { name: 'Installée', lang: 'fr-FR', localService: true }];
+    window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+    Object.defineProperty(window, 'speechSynthesis', { value: { speaking: false, pending: false, getVoices: () => voix, cancel() { this.speaking = false; }, speak(u) { this.speaking = true; window.lus.push([u.text, u.voice.name]); }, addEventListener() {} } });
+  });
+  await p.goto(URL + '?mode=facile'); await faire(p, REFERENCE); await p.keyboard.press('v'); await p.waitForTimeout(100);
+  const l = await p.evaluate(() => window.lus);
+  ok(l.length >= 6 && l.every(q => q[1] === 'Installée'), 'lecture : ' + l.length + ' phrases, voix installée seulement');
+  ok(l.some(q => q[0].includes('8,11 kilonewtons par mètre')) && l.some(q => q[0].includes('15,7 millimètres à x égale 2,95 mètres')) && /Étape|Outil/.test(l[0][0]), 'lecture : consigne, description, résultat, unités en toutes lettres');
+  ok((await texte(p, '#b-lire')) === 'Arrêter la lecture', 'bouton : ' + await texte(p, '#b-lire')); await p.keyboard.press('v'); await p.waitForTimeout(50); ok((await texte(p, '#b-lire')) === 'Lire', 'V arrête la lecture');
+  await c.close();
+}
+// ------------------------------------------------ dessins chargés, zoom du navigateur
+console.log('\nDessins chargés et zoom');
+for (const [nom, adresse, w, h] of [['facile', '?mode=facile', 1366, 768], ['facile200', '?mode=facile&taille=200', 1366, 768], ['normal', '', 1366, 768]]) {
+  const p = await ouvrir(w, h, adresse);
+  for (const ex of ['Poutre continue', 'Console', 'Étagère']) {
+    await p.click('[data-menu="Fichier"]'); await p.click('#menu button:has-text("Exemples")'); await p.click(`[data-exemple^="${ex}"]`);
+    for (const v of ['Modèle', 'Moment fléchissant', 'Effort tranchant']) { await voir(p, v); const d = await controler(p, nom !== 'normal'); ok(!d.length, nom + ', ' + ex + ', ' + v + (d.length ? ' : ' + d.join(' ; ') : '')); await photo(p, prive, 'exemple_' + nom + '_' + ex.replace(/[^A-Za-z]/g, '') + '_' + v.replace(/[^A-Za-z]/g, '')); }
+  }
+  await p.setInputFiles('#fichier', join(racine, 'tests', 'donnees', 'toutes_liaisons.fle')); await p.waitForTimeout(300); await voir(p, 'Modèle');
+  const d = await controler(p, nom !== 'normal'); ok(!d.length, nom + ', toutes les liaisons' + (d.length ? ' : ' + d.join(' ; ') : '')); await photo(p, prive, 'exemple_' + nom + '_toutes');
+  await p.context().close();
+}
+for (const [z, w, h] of [[125, 1093, 614], [150, 911, 512], [200, 683, 384]]) { // Ctrl + du navigateur
+  const p = await ouvrir(w, h, ''); await p.click('[data-menu="Fichier"]'); await p.click('#menu button:has-text("Exemples")'); await p.click('[data-exemple^="Poutre continue"]'); await voir(p, 'Moment fléchissant');
+  const d = await p.evaluate(() => ({ page: document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight, texte: Math.min(...[...document.querySelectorAll('#dessin text')].filter(t => !t.closest('#guide')).map(t => parseFloat(getComputedStyle(t).fontSize))) * document.querySelector('#dessin').clientWidth / document.querySelector('#dessin').viewBox.baseVal.width }));
+  ok(d.page && d.texte >= 11, 'zoom du navigateur ' + z + ' % : rien ne dépasse, texte du dessin ' + (d.texte * z / 100).toFixed(1) + ' px à l\'écran'); await photo(p, prive, 'zoom_' + z); await p.context().close();
+}
+await nav.close();
+if (erreursJS.length) console.log('Erreurs JavaScript :', erreursJS);
+if (echecs.length || erreursJS.length) { console.log(`\nÉCHEC : ${echecs.length} vérification(s), ${erreursJS.length} erreur(s) JavaScript`); process.exit(1); }
+console.log('\nRecette Lecture facilitée : toutes les vérifications sont conformes.');

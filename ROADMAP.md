@@ -12,6 +12,13 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 - [x] Même structure d'écran, même démarche et même vocabulaire que RDM 7 – Flexion, sans ses pièges (voir CLAUDE.md).
   Critère : test Playwright vert — solive de référence vérifiée dans RDM 7, en moins de 10 clics après « Nouvelle étude » ; exemple 1 du manuel (réactions identiques).
 
+## Accessibilité
+
+- [x] **Lecture facilitée** de la page Flexion (tailles, contraste, motifs, description, voix, loupe, clavier).
+  Critère : `recette_lecture.mjs` verte dans 5 configurations et 2 résolutions (daltonisme simulé compris), scénario entièrement au clavier.
+- [ ] Écoute réelle de la voix et essai avec un lecteur d'écran (NVDA) sur un PC du lycée.
+- [ ] Lecture facilitée des pages Thermique et Pont thermique.
+
 ## Module Thermique
 
 - [x] **A. Paroi multicouche** (R, U, φ, températures), comparaison de deux parois.

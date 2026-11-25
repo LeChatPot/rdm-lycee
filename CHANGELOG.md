@@ -5,6 +5,9 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 ## [Non publié]
 
 ### Ajouté
+- Flexion : menu Affichage, préréglage « Lecture facilitée » (texte d'au moins 21 px, traits épais, contraste 7:1, motifs et noms en toutes lettres, étapes numérotées) et réglages détaillés (taille, contraste, fond, traits de repère, une seule information à la fois), mémorisés ou donnés dans l'adresse (`?mode=facile`).
+- Flexion : panneau Description (modèle, résultats et tableaux en texte), lecture à voix haute avec les voix installées, loupe ×3, infobulles, tout au clavier et annonces pour le lecteur d'écran.
+- Page `lecture_facilitee.html`, qui ouvre le logiciel déjà réglé.
 - Page Thermique (`dist/thermique.html`) : paroi multicouche (R, U, densité de flux, températures), bibliothèque de conductivités Th-bat, comparaison de deux parois en option.
 - Thermique : couches à ossature (montants) et onglet Humidité (diagramme de Glaser, pare-vapeur), indicatifs.
 - Thermique : couche donnée par son R, mur à lame d'air ventilée, alerte si l'épaisseur semble en mètres, métaux étanches à la vapeur, aucun R affiché quand des montants trop conducteurs le rendraient faux.
@@ -14,6 +17,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 - Flexion : rapport L/flèche, exemples prêts à ouvrir, section en T avec l'aile en bas ou en haut, comparaison de deux études côte à côte.
 
 ### Modifié
+- Flexion : couleurs du dessin sans opposition rouge / vert, étiquettes écartées avec un trait de rappel, diagramme seul quand l'écran est bas.
 - Thermique : données reprises des Règles Th-Bat 2020 (version du 29/04/2026) ; Rsi, Rse et lames d'air ne sont plus indicatifs, R des lames d'air proposée d'après l'épaisseur, béton armé en trois classes d'acier, capacité intérieure sans résistances superficielles.
 - Pont thermique : alerte si la coupe est à moins de 1 m de la liaison.
 - Flexion : charges et liaisons à valeur dans l'ordre des clics de RDM 7 (la valeur, puis le nœud), sans cumul.

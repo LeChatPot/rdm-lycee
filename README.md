@@ -13,6 +13,7 @@ C'est **une seule page web autonome** : elle fonctionne hors ligne, sans install
 - Charges : force nodale (et couple), uniformément répartie, linéaire, poids propre (g = 10 m/s² comme RDM 7).
 - Résultats : déformée, pente, T, Mf, contraintes, valeur en un point, extrêmes marqués sur le graphe, rapport L/flèche, notice imprimable.
 - Exemples prêts à ouvrir et, en option, deux études côte à côte.
+- **Lecture facilitée** (menu Affichage, ou `index.html?mode=facile`) : gros caractères, contraste fort, description en texte, lecture à voix haute, loupe, clavier.
 - Page **Thermique** à part (`dist/thermique.html`) : paroi multicouche, humidité, confort d'été, carbone et, en option, deux parois comparées côte à côte.
 - Page **Pont thermique** à part (`dist/pont_thermique.html`) : coupe 2D, isothermes, flux et ψ.
 - Fichiers de RDM 7 (.fle) : ouverture et enregistrement, vérifiés dans les deux sens.
