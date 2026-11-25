@@ -50,6 +50,8 @@ test('flambement : barre de treillis comprimée (Euler), traction seule, charge 
   // bi-pied symétrique : chaque barre bi-articulée flambe pour N = π²EI/L²
   const s = S({ type: 'rond', D: 20 }), m = { noeuds: N([[0, 0], [1, 1], [2, 0]]), poutres: P([[1, 2], [2, 3]], { E: 2.1e11, ...s, ...art }), liaisons: [rot(1), rot(3)], charges: [{ type: 'force', n: 1, Fy: -1000 }] };
   const Ncr = Math.PI ** 2 * 2.1e11 * s.I / 2, f = flamb(m); pres(f.modes[0].lambda * 1000 / Math.SQRT2, Ncr, 'Ncr'); pres(f.poutres[0].rapport, 1, 'Lk = L');
+  // une barre peu comprimée à côté : elle ne participe pas au flambement de la première
+  const v = flamb({ ...m, noeuds: N([[0, 0], [1, 1], [2, 0], [1, 0], [3, 0]]), poutres: P([[1, 2], [2, 3], [4, 5]], { E: 2.1e11, ...s, ...art }), liaisons: [rot(1), rot(3), rot(4), { n: 4, v: {} }], charges: [...m.charges, { type: 'force', n: 4, Fx: -10 }] }); assert.ok(v.poutres[0].Lk && v.poutres[2].N < 0 && v.poutres[2].Lk === null);
   const t = { ...m, g: 10, charges: [{ type: 'force', n: 1, Fy: 1000 }] }; assert.match(calculerFlambement(t, calculerOssature(t)).message, /Aucune poutre/);
 });
 
@@ -98,5 +100,5 @@ test('formes : normées à 1, orthogonales au nœud bloqué ; grande ossature en
   const n = 40, pts = [], b = []; for (let i = 0; i <= n; i++) pts.push([2 * i, 0]); for (let i = 0; i <= n; i++) pts.push([2 * i, 4]); for (let i = 0; i < n; i++) b.push([i + 1, i + 2], [n + 2 + i, n + 3 + i], i < n / 2 ? [n + 2 + i, i + 2] : [i + 1, n + 3 + i]); for (let i = 0; i <= n; i++) b.push([i + 1, n + 2 + i]);
   const g = { noeuds: N(pts), poutres: P(b, { E: 2.1e11, rho: 7850, ...S({ type: 'carre_creux', c: 100, t: 5 }), ...art }), liaisons: [rot(1), { n: n, v: {} }], charges: [{ type: 'force', n: 20, Fy: -10000 }] }, t0 = Date.now(), q = flamb(g); assert.ok(q.modes[0].lambda > 0); const w = modes(g); assert.ok(w.modes[0].f > 0.1); assert.ok(Date.now() - t0 < 8000, (Date.now() - t0) + ' ms');
   // treillis : le flambement local d'une barre bi-articulée donne Lk ≤ L, l'ensemble peut l'allonger
-  const pire = Math.min(...q.poutres.filter(Boolean).map(z => z.rapport)); assert.ok(pire > 0.9, 'rapport ' + pire);
+  const pire = Math.min(...q.poutres.filter(z => z && z.Lk).map(z => z.rapport)); assert.ok(pire > 0.9, 'rapport ' + pire);
 });

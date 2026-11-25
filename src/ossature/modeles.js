@@ -2,7 +2,7 @@
    Ossatures planes – ossatures toutes prêtes (bibliothèque paramétrée,
    comme RDM 7) et exemples. Module sans DOM. Unités SI.
    ===================================================================== */
-import { ossatureVide, ajouterNoeudOss, ajouterPoutre, toutArticuler, poserRotule, poserLiaisonOss, poserSectionOss, poserMateriauOss, materiauOssature, poserForceOss, poserTravee, poserRepartieOss, poserPoids, ajouterCas, poserCombinaison } from './etude.js';
+import { ossatureVide, ajouterNoeudOss, ajouterPoutre, toutArticuler, poserRotule, poserLiaisonOss, poserSectionOss, poserMateriauOss, materiauOssature, poserForceOss, poserTravee, poserRepartieOss, poserPoids, ajouterCas, poserCombinaison, poserMasse } from './etude.js';
 
 function batir(points, barres, o) {
   var e = ossatureVide(), n = points.map(function (p) { return ajouterNoeudOss(e, +p[0].toPrecision(12), +p[1].toPrecision(12)).id; });
@@ -108,6 +108,12 @@ export const EXEMPLES_OSSATURE = [
       e.unites.force = 'kN'; e.titre = 'Ferme de toiture';
       return e;
     } },
+  { nom: 'Flambement d\'un poteau (Euler, manuel RDM 7, F8)', attendu: 'Attendu, bouton λ : 22,85 (encastré en bas, libre en haut ; Lk = 2 L). Bloque ensuite le haut : 187 avec u = 0, 365,5 avec la rotation en plus.',
+    creer: function () { var e = batir([[0, 0], [0, 1.2]], [[0, 1]], { liaisons: { 0: 'encastrement' }, section: { type: 'rect', b: 100, h: 20 } }); poserMateriauOss(e, { code: '', nom: 'Acier (énoncé)', E: 2e11, rho: 7800, sigmaE: 235e6, alpha: null }); poserForceOss(e, e.noeuds[1].id, { Fy: -1000 }); e.titre = 'Poteau (F8)'; return e; } },
+  { nom: 'Vibrations d\'un portique (manuel RDM 7, D4)', attendu: 'Attendu, bouton Modes : 8,78 ; 29,44 ; 43,85 ; 56,30 ; 96,18 Hz.',
+    creer: function () { var e = batir([[-0.3, 0], [0.3, 0], [-0.3, 0.36], [0.3, 0.36], [-0.3, 0.81], [0.3, 0.81]], [[0, 2], [1, 3], [2, 3], [2, 4], [3, 5], [4, 5]], { liaisons: { 0: 'encastrement', 1: 'encastrement' }, section: { type: 'rect', b: 29, h: 4.8 } }); poserMateriauOss(e, { code: '', nom: 'Acier (énoncé)', E: 2.1e11, rho: 7800, sigmaE: 235e6, alpha: null }); poserPoids(e); e.titre = 'Portique vibrant (D4)'; return e; } },
+  { nom: 'Console avec masses (manuel RDM 7, D8)', attendu: 'Attendu, bouton Modes : 7,62 Hz (2 kg au bout et 4 kg/m).',
+    creer: function () { var e = batir([[0, 0], [0.8, 0]], [[0, 1]], { liaisons: { 0: 'encastrement' }, section: { type: 'rect', b: 100, h: 10 } }); poserMateriauOss(e, { code: '', nom: 'Acier (énoncé)', E: 2e11, rho: 7800, sigmaE: 235e6, alpha: null }); poserMasse(e, { noeud: e.noeuds[1].id, valeur: 2 }); poserMasse(e, { poutre: e.poutres[0].id, valeur: 4 }); poserPoids(e); e.titre = 'Console avec masses (D8)'; return e; } },
   { nom: 'Potence chargée au bout', attendu: 'Mf à l\'encastrement : P × L = 5 kN × 1,5 m = 7,5 kN·m.',
     creer: function () { var e = modeleOssature('potence').creer({ L: 1.5, H: 3 }); poserTravee(e, e.poutres[1].id, { d: 1.5, Fy: -5000 }); e.unites.force = 'kN'; e.titre = 'Potence'; return e; } }
 ];

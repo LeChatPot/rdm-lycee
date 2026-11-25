@@ -145,6 +145,8 @@ export function boiteModifierCharge(app, c) {
 export function boiteTemperature(app, suite, c) { ouvrirBoite({ id: 'temperature', titre: 'Variation de température', corps: [champ('dT', 'Variation ΔT', c ? D.pourChamp(c.dT) : '', '°C', { autofocus: true })], valider: bo => suite(lire(bo, 'dT', 'ΔT', { nonNul: true })) }); }
 export function boitePesanteurOss(app) { ouvrirBoite({ id: 'pesanteur', titre: 'Poids propre', corps: [champ('g', 'Pesanteur g', D.pourChamp(app.etude.g), 'm/s²', { autofocus: true }), html('p', { class: 'aide' }, 'RDM 7 prend g = 10 m/s² par défaut.')], valider: bo => { const g = lire(bo, 'g', 'g', { positif: true }); app.modifier(e => { e.g = g; }); } }); }
 
+export function boiteMasse(app, surNoeud, suite, v0) { ouvrirBoite({ id: 'masse', titre: surNoeud ? 'Masse sur un nœud' : 'Masse répartie sur une poutre', corps: [champ('m', surNoeud ? 'Masse' : 'Masse par mètre', v0 ? D.pourChamp(v0) : '', surNoeud ? 'kg' : 'kg/m', { autofocus: true }), html('p', { class: 'aide' }, 'Les masses ne servent qu\'aux modes propres. La masse des poutres est toujours comptée.')], valider: bo => suite(lire(bo, 'm', 'masse', { positif: true })) }); }
+
 /* ---------------- cas de charges et combinaisons ---------------- */
 export function boiteCas(app) {
   const b = ouvrirBoite({ id: 'cas', titre: 'Cas de charges et combinaisons', large: true, sansOK: true, corps: [html('div', { id: 'listeCas' })] });

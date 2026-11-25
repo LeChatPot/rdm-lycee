@@ -246,7 +246,14 @@ function flambementUn(m, res, n, nb) {
   var F = factoriserProfil(K);
   if (!F) return null;
   var v = sousEspace(F, K, G, nb, function (mu, ref) { return mu > 1e-9 * Math.abs(ref); });
-  return { r: r, pr: pr, modes: v.map(function (q) { return { lambda: 1 / q.mu, x: q.x }; }) };
+  return { r: r, pr: pr, modes: v.map(function (q) { return { lambda: 1 / q.mu, x: q.x }; }), parts: m.poutres.map(function (p, i) { return v.length ? Math.max.apply(null, v.filter(function (q) { return v[0].mu / q.mu < 1.02; }).map(function (q) { return (q.part = q.part || parts(q.x))[i]; })) : 0; }) };
+  // part de chaque poutre dans le travail des efforts normaux ; des poutres identiques flambent ensemble :
+  // on regarde tous les modes à moins de 2 % du premier
+  function parts(x) {
+    var t = m.poutres.map(function () { return 0; }), s = 0;
+    G.els.forEach(function (e, k) { var w = 0; for (var i = 0; i < 6; i++) if (e.rg[i] >= 0) for (var j = 0; j < 6; j++) if (e.rg[j] >= 0) w += x[e.rg[i]] * e.k[i][j] * x[e.rg[j]]; t[r.els[k].p] += w; s += w; });
+    return t.map(function (w) { return w / s; });
+  }
 }
 /** Flambement sous le chargement de res. Retourne { ok, message?, modes: [{ lambda, forme }], ecart, poutres: [longueurs de flambement] }. */
 export function calculerFlambement(m, res, o) {
@@ -262,7 +269,9 @@ export function calculerFlambement(m, res, o) {
     poutres: m.poutres.map(function (p, i) {
       if (!(N[i] < -1e-6 * nmax)) return null;
       var Ncr = -N[i] * l1, Lk = Math.PI * Math.sqrt(p.E * p.I / Ncr), L = res.poutres[i].L;
-      return { N: N[i], Ncr: Ncr, Lk: Lk, rapport: Lk / L, elancement: Lk / Math.sqrt(p.I / p.A) };
+      // la longueur de flambement n'a de sens que pour une poutre qui participe au mode
+      if (a.parts[i] < 0.02) return { N: N[i], Ncr: null, Lk: null, rapport: null, elancement: null, part: a.parts[i] };
+      return { N: N[i], Ncr: Ncr, Lk: Lk, rapport: Lk / L, elancement: Lk / Math.sqrt(p.I / p.A), part: a.parts[i] };
     })
   };
 }

@@ -5,7 +5,7 @@
    Fichier Windows-1252, unités SI. Module sans DOM.
    ===================================================================== */
 import { PROFILES, section } from '../moteur/sections.js';
-import { ossatureVide, numNoeud, numPoutre, noeudOss, poutreOss, longueurPoutre, poserLiaisonOss, poserCombinaison, ajouterCas } from './etude.js';
+import { ossatureVide, numNoeud, numPoutre, noeudOss, poutreOss, longueurPoutre, poserLiaisonOss, poserCombinaison, ajouterCas, poserMasse } from './etude.js';
 
 /** Ce texte est-il un fichier de RDM 7 – Ossatures ? */
 export function estPor(t) { return /RDM - Ossatures/.test(t) && /\$debut du fichier/.test(t); }
@@ -104,6 +104,7 @@ export function ecrirePor(e, nomFichier, date, heure) {
     L.push('$combinaisons', String(e.combinaisons.length));
     e.combinaisons.forEach(function (c) { var l = Object.keys(c.coefs); L.push(l.length + l.map(function (q) { return '  ' + (e.cas.findIndex(function (z) { return z.id === q; }) + 1) + ' ' + c.coefs[q].toFixed(4); }).join('')); });
   }
+  if (e.masses.length) { L.push('$masses ( ' + e.masses.length + ' )'); e.masses.forEach(function (q) { L.push(q.noeud ? 'nodale ' + kn(q.noeud) + ' ' + nombre(q.valeur) : 'uniforme ' + kp(q.poutre) + ' ' + nombre(q.valeur)); }); L.push('///'); }
   L.push('$modes propres', 'nombre 1', 'methode sous_espace', 'precision 1.00000E-002', 'decalage_spectral 0.00000E+000', '////', '$maillage', '20', '$fin du fichier', '');
   return { texte: L.join('\r\n'), avertissements: av };
 }
@@ -217,6 +218,7 @@ export function lirePor(texte) {
     else if (t === 'THPO') poser(c, { type: 'temperature', poutre: pt(m[2]), dT: lu(m[1]) }, ['type', 'poutre']);
     else av.push('une charge « ' + m[0] + ' » n\'est pas reprise');
   }
+  (bloc('masses') ? bloc('masses').lignes : []).forEach(function (l) { var m = mots(l), t = m[0].slice(0, 3).toLowerCase(); if (t === 'nod') poserMasse(e, { noeud: nd(m[1]), valeur: lu(m[2]) }); else if (t === 'uni') poserMasse(e, { poutre: pt(m[1]), valeur: lu(m[2]) }); });
   if (bloc('combinaisons')) bloc('combinaisons').lignes.slice(1).forEach(function (l) {
     var m = mots(l), n = lu(m[0]), v = {};
     for (var i = 0; i < n; i++) { var id = idCas[lu(m[1 + 2 * i]) - 1]; if (!id) throw new Error('Le fichier RDM 7 est abîmé (combinaison).'); v[id] = lu(m[2 + 2 * i]); }

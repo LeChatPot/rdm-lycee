@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/ossature/etude.js';
-import { resoudreOssature, versMoteurOss, tableauPoutres, masseOssature, manqueOssature } from '../src/ossature/resolution.js';
+import { resoudreFlambement, resoudreModes, resoudreOssature, versMoteurOss, tableauPoutres, masseOssature, manqueOssature } from '../src/ossature/resolution.js';
 import { MODELES_OSSATURE, EXEMPLES_OSSATURE, modeleOssature } from '../src/ossature/modeles.js';
 import * as T from '../src/ossature/description.js';
 import { valeurPoutre, reactionNoeud } from '../src/ossature/calcul.js';
@@ -70,7 +70,7 @@ test('modèles tout prêts : corrects et calculables', () => {
 
 test('exemples : résultats du manuel RDM 7', () => {
   const r = EXEMPLES_OSSATURE.map(x => { const e = x.creer(), q = resoudreOssature(e); assert.equal(q.etat, 'ok', x.nom + ' ' + q.message); return [e, q]; });
-  pres(r[0][1].res.noeuds[1].u, 2.2144e-3, 'ex. 1'); pres(reactionNoeud(r[1][1].res, 0).Ry, 54000, 'E1'); pres(r[2][1].max.M.val < 0 ? -r[2][1].max.M.val : r[2][1].max.M.val, 387500, 'E3'); pres(Math.abs(valeurPoutre(r[5][1].res, 0, 0).M), 7500, 'potence');
+  pres(r[0][1].res.noeuds[1].u, 2.2144e-3, 'ex. 1'); pres(reactionNoeud(r[1][1].res, 0).Ry, 54000, 'E1'); pres(r[2][1].max.M.val < 0 ? -r[2][1].max.M.val : r[2][1].max.M.val, 387500, 'E3'); pres(Math.abs(valeurPoutre(r[r.length - 1][1].res, 0, 0).M), 7500, 'potence'); pres(resoudreFlambement(...r[5]).modes[0].lambda, 22.846, 'F8'); pres(resoudreModes(r[6][0]).modes[0].f, 8.78, 'D4'); pres(resoudreModes(r[7][0]).modes[0].f, 7.62, 'D8');
   const [e, q] = r[3]; assert.equal(e.cas.length, 3); assert.equal(E.nomChargement(e), '1,35 G + 1,5 N'); assert.ok(q.max.taux.val < 1, 'portique correct');
 });
 
@@ -83,6 +83,13 @@ test('rotules, treillis, groupes, masse', () => {
   const { e, n, p } = portique(); E.poserSectionOss(e, IPE); E.articulerNoeud(e, n[1]); assert.equal(e.poutres[1].rotA, true); assert.equal(e.poutres[0].rotB, false); assert.throws(() => E.articulerNoeud(e, n[0]), /deux poutres/); E.toutArticuler(e, true); assert.ok(e.poutres.every(q => q.rotA && q.rotB)); E.toutArticuler(e, false);
   E.poserSectionOss(e, { type: 'profil', nom: 'HEA 200' }, [p[1]]); const g = E.groupes(e, 'section'); assert.deepEqual(g.map(q => q.poutres), [[1, 3], [2]]); pres(masseOssature(e), 7850 * (28.48e-4 * 6 + 53.83e-4 * 4), 'masse');
   const t = tableauPoutres; assert.equal(typeof t, 'function'); assert.equal(versMoteurOss(Object.assign(e)).poutres.length, 3);
+});
+
+test('masses : pose, coupure, suppression, fichier ; flambement et modes décrits', () => {
+  const e = EXEMPLES_OSSATURE[7].creer(), f0 = resoudreModes(e).modes[0].f; assert.equal(E.poserMasse(e, { noeud: e.noeuds[1].id, valeur: 2 }), true); assert.equal(e.masses.length, 2); assert.throws(() => E.poserMasse(e, { noeud: e.noeuds[1].id, valeur: 0 }), /plus grande que 0/);
+  E.ajouterNoeudOss(e, 0.3, 0); assert.equal(e.masses.length, 3); pres(resoudreModes(e).modes[0].f, f0, 'fréquence inchangée par la coupure', 1e-4); const g = E.depuisFichierOss(E.versFichierOss(e)); pres(resoudreModes(g).modes[0].f, f0, 'fichier', 1e-4); assert.ok(T.decrireOssature(e).includes('Masse de 2 kg au nœud 2.')); E.supprimerNoeudOss(e, e.noeuds[1].id); assert.equal(e.masses.length, 1); E.supprimerMasse(e, e.masses[0].id); assert.equal(e.masses.length, 0);
+  const p = EXEMPLES_OSSATURE[5].creer(), r = resoudreOssature(p); r.propre = { flambement: resoudreFlambement(p, r), modes: resoudreModes(p) }; assert.match(T.decrireResultatOss(p, r, 'flambement')[0], /multipliées par 22,85/); assert.match(T.decrireResultatOss(p, r, 'flambement').join(' '), /longueur de flambement 2,4 m \(2 fois/); assert.match(T.decrireResultatOss(p, r, 'modes')[0], /Hz/); assert.equal(T.tableauxOssature(p, r, 'flambement').length, 2); E.poserForceOss(p, p.noeuds[1].id, { Fy: -50000 }); const q = resoudreOssature(p); assert.match(T.phraseFlambement(resoudreFlambement(p, q)), /flambe sous ces charges/); assert.match(T.phraseFlambement({ modes: [{ lambda: 5 }] }), /second ordre/);
+  E.poserForceOss(p, p.noeuds[1].id, { Fy: 1000 }); const z = resoudreOssature(p); assert.match(resoudreFlambement(p, z).message, /Aucune poutre/); const l = E.ossatureVide(); assert.match(resoudreModes(l).message, /Nouvelle étude/); const li = modeleOssature('potence').creer({ L: 1, H: 2 }); li.liaisons = []; assert.equal(resoudreModes(li).modes.filter(m => m.rigide).length, 3);
 });
 
 test('description et annonces', () => {

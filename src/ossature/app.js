@@ -11,19 +11,19 @@ import { phrasesDescription, remplirPanneau, placePanneau } from '../interface/p
 import { annoncerTexte, montrerBulle, cacherBulle, clavierMenu } from '../interface/aide_clavier.js';
 import {
   ossatureVide, versFichierOss, depuisFichierOss, LIAISONS_OSSATURE, DIRECTIONS, noeudOss, poutreOss, numNoeud, numPoutre, longueurPoutre, groupes, casOss, chargeOss, nomChargement, afficherChargement, garderReferenceOss,
-  ajouterNoeudOss, supprimerNoeudOss, ajouterPoutre, supprimerPoutre, poserRotule, articulerNoeud, toutArticuler, poserLiaisonOss, supprimerLiaisonOss, poserForceOss, poserTravee, poserRepartieOss, poserPoids, poserTemperature, supprimerChargeOss
+  ajouterNoeudOss, supprimerNoeudOss, ajouterPoutre, supprimerPoutre, poserRotule, articulerNoeud, toutArticuler, poserLiaisonOss, supprimerLiaisonOss, poserForceOss, poserTravee, poserRepartieOss, poserPoids, poserTemperature, supprimerChargeOss, poserMasse, supprimerMasse, masseOss
 } from './etude.js';
-import { resoudreOssature } from './resolution.js';
-import { annoncerOssature, etapeOssature, ETAPES_OSSATURE, phraseNoeud, phraseChargeOss, bulleNoeudOss, bullePoutre, texteLiaisonOss, nomCharge } from './description.js';
+import { resoudreOssature, resoudreFlambement, resoudreModes } from './resolution.js';
+import { annoncerOssature, etapeOssature, ETAPES_OSSATURE, phraseNoeud, phraseChargeOss, bulleNoeudOss, bullePoutre, texteLiaisonOss, nomCharge, phraseMasse } from './description.js';
 import { noticeOssature } from './notice.js';
 import { ecrirePor, octetsPor, lirePor } from './fichier_por.js';
-import { VUES_OSS, geo, X, Y, surGrille, dessinerOssature } from './dessin.js';
-import { boiteNouvelleOss, boiteExemplesOss, boiteNoeudOss, boiteNoeudSurPoutre, boiteSectionOss, boiteMateriauOss, boiteValeurLiaisonOss, boiteModifierLiaison, boiteForceOss, boiteTravee, boiteRepartieOss, boiteTemperature, boiteModifierCharge, boiteCas, boiteResultatPoutre, boiteComparaisonOss } from './boites.js';
+import { VUES_OSS, geo, X, Y, surGrille, dessinerOssature, animerForme, valeurMode } from './dessin.js';
+import { boiteNouvelleOss, boiteExemplesOss, boiteNoeudOss, boiteNoeudSurPoutre, boiteSectionOss, boiteMateriauOss, boiteValeurLiaisonOss, boiteModifierLiaison, boiteForceOss, boiteTravee, boiteRepartieOss, boiteTemperature, boiteModifierCharge, boiteCas, boiteResultatPoutre, boiteComparaisonOss, boiteMasse } from './boites.js';
 
 const CLE_OSSATURE = 'rdm-lycee-ossature';
 const historique = D.creerHistorique(ossatureVide());
 const app = {
-  etude: historique.courant(), res: null, aff: null, vue: 'modele', outil: null, palette: null, message: null, enregistre: true, selection: null, auClavier: false, panneau: null,
+  etude: historique.courant(), res: null, aff: null, vue: 'modele', outil: null, palette: null, message: null, enregistre: true, selection: null, auClavier: false, panneau: null, mode: 0, barres: true, anime: 0,
   /** Seule porte de modification de l'étude : historique, calcul et dessin suivent. */
   modifier(op) {
     const avant = app.etude, r = historique.modifier(op);
@@ -40,6 +40,7 @@ const app = {
     app.etude = historique.courant();
     app.aff = D.afficheurs(app.etude.unites);
     app.res = resoudreOssature(app.etude);
+    if (['flambement', 'modes'].includes(app.vue) && !calculPropre(app.vue).ok) app.vue = 'modele';
     afficher();
   },
   remplacer(e) {
@@ -48,7 +49,11 @@ const app = {
     app.choisirOutil(null);
   },
   montrerVue(v) {
-    if (v !== 'modele' && app.res.etat !== 'ok') { app.vue = 'modele'; afficher(); app.signaler(app.res.message); return; }
+    if (v === 'flambement' || v === 'modes') {
+      const p = calculPropre(v);
+      if (!p.ok) { app.vue = 'modele'; afficher(); app.signaler(p.message); return; }
+      if (app.vue !== v) app.mode = 0;
+    } else if (v !== 'modele' && app.res.etat !== 'ok') { app.vue = 'modele'; afficher(); app.signaler(app.res.message); return; }
     app.vue = v; app.message = null;
     afficher();
   },
@@ -67,6 +72,12 @@ const app = {
   },
   fermerPalette() { app.palette = null; afficher(); }
 };
+/** Flambement ou modes propres : calculés à la demande, gardés jusqu'à la prochaine modification. */
+function calculPropre(v) {
+  const p = app.res.propre = app.res.propre || {};
+  if (!p[v]) p[v] = v === 'flambement' ? resoudreFlambement(app.etude, app.res) : resoudreModes(app.etude, { barres: app.barres });
+  return p[v];
+}
 function stockage() { try { return window.localStorage; } catch (err) { return null; } }
 function garder() {
   if (!app.etude.noeuds.length) return;
@@ -119,6 +130,8 @@ const OUTILS = {
   travee: { id: 'travee', nom: 'force sur une poutre', attente: 'clique sur la poutre', cible: 'poutre', valeurDabord: suite => boiteTravee(app, v => suite(Object.assign(v, { texte: texteForce(v) + (v.d === null ? ' au milieu' : ' à ' + app.aff.x.txt(v.d)) }))), agir: (id, o) => dire(app.essayer(e => poserTravee(e, id, Object.assign({}, o.valeur, { d: o.valeur.d === null ? longueurPoutre(e, poutreOss(e, id)) / 2 : o.valeur.d }))), 'La force de la poutre ' + numP(id)) },
   repartie: { id: 'repartie', nom: 'charge répartie', attente: 'clique sur la poutre', cible: 'poutre', valeurDabord: suite => boiteRepartieOss(app, v => suite(Object.assign(v, { texte: app.aff.repartie.donnee(v.q1) + (v.q2 !== v.q1 ? ' à ' + app.aff.repartie.donnee(v.q2) : '') + ', ' + DIRECTIONS[v.dir].court }))), agir: (id, o) => dire(app.essayer(e => poserRepartieOss(e, id, o.valeur)), 'La charge de la poutre ' + numP(id)) },
   temperature: { id: 'temperature', nom: 'variation de température', attente: 'clique sur la poutre', cible: 'poutre', valeurDabord: suite => boiteTemperature(app, v => suite({ v, texte: D.fr(v) + ' °C' })), agir: (id, o) => dire(app.essayer(e => poserTemperature(e, id, o.valeur.v)), 'La température de la poutre ' + numP(id)) },
+  masse_noeud: { id: 'masse_noeud', nom: 'masse sur un nœud', attente: 'clique sur le nœud', cible: 'noeud', valeurDabord: suite => boiteMasse(app, true, v => suite({ v, texte: D.frCourt(v, 5) + ' kg' })), agir: (id, o) => dire(app.essayer(e => poserMasse(e, { noeud: id, valeur: o.valeur.v })), 'La masse du nœud ' + numN(id)) },
+  masse_poutre: { id: 'masse_poutre', nom: 'masse répartie', attente: 'clique sur la poutre', cible: 'poutre', valeurDabord: suite => boiteMasse(app, false, v => suite({ v, texte: D.frCourt(v, 5) + ' kg/m' })), agir: (id, o) => dire(app.essayer(e => poserMasse(e, { poutre: id, valeur: o.valeur.v })), 'La masse de la poutre ' + numP(id)) },
   supprimer_charge: { id: 'supprimer_charge', nom: 'supprimer une charge', attente: 'clique sur la charge à supprimer', cible: 'charge', agir: id => app.essayer(e => supprimerChargeOss(e, id)) }
 };
 Object.keys(LIAISONS_OSSATURE).forEach(t => { OUTILS[t] = outilLiaisonOss(t); });
@@ -143,7 +156,7 @@ const PALETTES = {
   rotules: { titre: 'Rotules (relaxations)', articles: [['rotule', 'Au bout d\'une poutre', 'rotule_bout'], ['barre', 'Barre articulée aux deux bouts', 'rotule_barre'], ['rotule', 'Sur un nœud', 'rotule_noeud'], ['rotule', 'Tout articuler (treillis)', () => { if (pretPoutres()) app.essayer(e => toutArticuler(e, true)); }], ['section', 'Tout encastrer', () => { if (pretPoutres()) app.essayer(e => toutArticuler(e, false)); }], ['supprimer', 'Retirer une rotule', 'supprimer_rotule']] },
   sections: { titre: 'Sections et matériaux', articles: [['section', 'Section droite', () => { if (pretPoutres()) boiteSectionOss(app); }], ['section', 'Section d\'une seule poutre', 'section_poutre'], ['materiau', 'Matériau', () => { if (pretPoutres()) boiteMateriauOss(app); }]] },
   liaisons: { titre: 'Liaisons', articles: [['encastrement', 'encastrement'], ['appui', 'articulation'], ['appui', 'appui'], ['appui', 'appui_u'], ['appui', 'appui_incline'], ['pente_nulle', 'pente_nulle'], ['ressort_v', 'ressort_u'], ['ressort_v', 'ressort_v'], ['ressort_r', 'ressort_r'], ['deplacement', 'dep_u'], ['deplacement', 'dep_v'], ['rotation', 'rotation']].map(([i, t]) => [i, LIAISONS_OSSATURE[t].nom, t]).concat([['supprimer', 'Supprimer une liaison', 'supprimer_liaison']]) },
-  charges: { titre: 'Charges', articles: [['force', 'Force sur un nœud', 'force'], ['force', 'Force sur une poutre', 'travee'], ['uniforme', 'Charge répartie', 'repartie'], ['poids_propre', 'Poids propre', poidsPropre], ['temperature', 'Température d\'une poutre', 'temperature'], ['temperature', 'Température de tout', temperatureTout], ['charges', 'Cas et combinaisons', () => boiteCas(app)], ['supprimer', 'Supprimer une charge', 'supprimer_charge']] }
+  charges: { titre: 'Charges', articles: [['force', 'Force sur un nœud', 'force'], ['force', 'Force sur une poutre', 'travee'], ['uniforme', 'Charge répartie', 'repartie'], ['poids_propre', 'Poids propre', poidsPropre], ['temperature', 'Température d\'une poutre', 'temperature'], ['temperature', 'Température de tout', temperatureTout], ['masse', 'Masse sur un nœud', 'masse_noeud'], ['masse', 'Masse répartie', 'masse_poutre'], ['charges', 'Cas et combinaisons', () => boiteCas(app)], ['supprimer', 'Supprimer une charge', 'supprimer_charge']] }
 };
 const DEMARCHE = [
   ['noeuds', 'Nœuds', () => app.ouvrirPalette('noeuds'), e => e.noeuds.length >= 2, 'place les nœuds'],
@@ -161,8 +174,8 @@ const vue = v => () => app.montrerVue(v);
 const BARRE = [
   ['nouvelle', 'Nouvelle étude', () => boiteNouvelleOss(app)], ['ouvrir', 'Ouvrir', ouvrir], ['enregistrer', 'Enregistrer', enregistrer], ['imprimer', 'Imprimer', imprimerDessin], ['editer', 'Éditer', editerNotice], null,
   ['annuler', 'Annuler', annuler, 'Ctrl+Z'], ['retablir', 'Rétablir', retablir, 'Ctrl+Y'], null,
-  ['vue-modele', 'Modèle', vue('modele')], ['vue-deformee', 'Calculer / Déformée', vue('deformee')], ['vue-reactions', 'Réactions', vue('reactions'), 'Actions de liaison'], ['vue-N', 'N', vue('N'), 'Effort normal'], ['vue-T', 'T', vue('T'), 'Effort tranchant'], ['vue-M', 'Mf', vue('M'), 'Moment fléchissant'], ['vue-sigma', 'σ', vue('sigma'), 'Contrainte normale'], null,
-  ['comparer', 'Garder comme A', comparerAB], ['tout', 'Tout voir', toutVoir, 'Recadrer le dessin (molette : zoom, glisser : déplacer)'],
+  ['vue-modele', 'Modèle', vue('modele')], ['vue-deformee', 'Calculer / Déformée', vue('deformee')], ['vue-reactions', 'Réactions', vue('reactions'), 'Actions de liaison'], ['vue-N', 'N', vue('N'), 'Effort normal'], ['vue-T', 'T', vue('T'), 'Effort tranchant'], ['vue-M', 'Mf', vue('M'), 'Moment fléchissant'], ['vue-sigma', 'σ', vue('sigma'), 'Contrainte normale'], ['vue-flambement', 'λ', vue('flambement'), 'Flambement'], ['vue-modes', 'Modes', vue('modes'), 'Modes propres (fréquences de vibration)'], null,
+  ['comparer', 'Garder A', comparerAB, 'Garder ces résultats comme solution A, puis comparer'], ['tout', 'Cadrer', toutVoir, 'Recadrer le dessin (molette : zoom, glisser : déplacer)'],
   ['voir', 'Voir', ev => { ev.stopPropagation(); ouvrirMenu(2, $('#b-voir')); }, 'Choisir le résultat à afficher'], ['description', 'Description', basculerPanneau, 'Décrire le dessin et les résultats en texte'], ['lire', 'Lire', lireTout, 'Lire à voix haute (touche V)'], ['loupe', 'Loupe', loupe, 'Loupe (touche L)']
 ];
 const MENUS = [
@@ -181,11 +194,19 @@ function poutreResultats() {
 function comparerAB() {
   if (app.res.etat !== 'ok') { app.signaler(app.res.message); return; }
   const m = app.res.max, b = { titre: (app.etude.titre || 'étude sans nom') + (app.etude.cas.length > 1 || app.etude.combinaisons.length ? ', ' + nomChargement(app.etude) : ''), d: m.d.val, N: Math.abs(m.N.val), M: Math.abs(m.M.val), sigma: m.sigma.val, taux: m.taux.val, masse: m.masse }, a = app.etude.reference;
-  if (!a) { app.essayer(e => garderReferenceOss(e, b)); app.signaler('Cette étude est la solution A. Modifie-la ou ouvre-en une autre, puis clique sur « Comparer avec A ».', 'info'); return; }
+  if (!a) { app.essayer(e => garderReferenceOss(e, b)); app.signaler('Cette étude est la solution A. Modifie-la ou ouvre-en une autre, puis clique sur « Comparer A / B ».', 'info'); return; }
   const l = (nom, k, texte, mieux) => ({ nom, a: a[k], b: b[k], sens: 'min', texte, mieux });
   boiteComparaisonOss(app, D.comparerCriteres([l('Déplacement maximal', 'd', v => D.frCourt(v * 1000, 4) + ' mm', 'plus rigide'), l('Contrainte maximale', 'sigma', v => app.aff.contrainte.txt(v), 'moins sollicitée'), l('Part de la limite', 'taux', v => D.fr(100 * v, 0) + ' %', 'plus de réserve'), l('Masse', 'masse', v => D.frCourt(v, 4) + ' kg', 'plus légère'),
     Object.assign(l('Mf maximal', 'M', v => app.aff.moment.txt(v), ''), { sens: null }), Object.assign(l('N maximal', 'N', v => app.aff.force.txt(v), ''), { sens: null })]), ['A : ' + a.titre, 'B : ' + b.titre]);
 }
+/** Animation de la forme, seulement à la demande. */
+function animer() {
+  if (app.anime) { arreterAnimation(); return; }
+  const t0 = performance.now(), pas = t => { if (!app.anime) return; animerForme(Math.cos((t - t0) / 1000 * Math.PI)); app.anime = requestAnimationFrame(pas); };
+  app.anime = requestAnimationFrame(pas);
+  $('#b-animer').textContent = 'Arrêter';
+}
+function arreterAnimation() { if (app.anime) { cancelAnimationFrame(app.anime); app.anime = 0; animerForme(1); } $('#b-animer').textContent = 'Animer'; }
 function toutVoir() { geo.zoom = { z: 1, dx: 0, dy: 0 }; redessiner(); }
 /** Zoom autour d'un point du dessin (le centre par défaut). */
 function zoomer(f, px, py) {
@@ -204,6 +225,7 @@ function majBoutonLire() { const b = $('#b-lire'); if (b) b.textContent = lectur
 function construireBarres() {
   MENUS.forEach(([nom], i) => $('#menus').append(html('button', { type: 'button', 'data-menu': nom, 'aria-haspopup': 'true', onclick: ev => { ev.stopPropagation(); if (menuOuvert === i) fermerMenus(); else ouvrirMenu(i); }, onmouseenter: () => { if (menuOuvert !== null) ouvrirMenu(i); } }, nom)));
   BARRE.forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: 'b-' + b[0], title: b[3] || false, onclick: b[2] }, b[1]) : html('span', { class: 'sep' })));
+  $('#titre').before(html('span', { id: 'zoneMode', hidden: true }, html('label', {}, 'Mode ', html('select', { id: 'choixMode', onchange: ev => { app.mode = +ev.target.value; afficher(); } })), html('button', { type: 'button', id: 'b-animer', onclick: animer }, 'Animer'), html('label', { id: 'zoneBarres', title: 'Sinon, chaque barre articulée vibre aussi toute seule' }, html('input', { type: 'checkbox', id: 'barres', checked: true, onchange: ev => { app.barres = ev.target.checked; if (app.res.propre) delete app.res.propre.modes; app.mode = 0; app.montrerVue('modes'); } }), ' barres droites')));
   $('#titre').before(html('label', { id: 'zoneChargement' }, 'Chargement ', html('select', { id: 'chargement', onchange: ev => app.essayer(e => afficherChargement(e, ev.target.value)) })));
   DEMARCHE.forEach(([nom, lib, f], i) => $('#gauche').append(html('button', { type: 'button', id: 'g-' + nom, onclick: f }, nom === 'resultats' ? null : icone(ICONES_DEMARCHE[nom]), html('span', {}, html('span', { class: 'rang' }, (i + 1) + ' '), lib))));
 }
@@ -232,14 +254,15 @@ function etapeOutilOss(o) { return o ? Object.keys(PALETTES).find(p => PALETTES[
 function etapeActuelle() { return etapeOssature(app.etude, app.palette || etapeOutilOss(app.outil), app.vue); }
 function afficher() {
   const e = app.etude;
-  if (app.vue !== 'modele' && app.res.etat !== 'ok') app.vue = 'modele';
+  if (app.vue !== 'modele' && app.vue !== 'modes' && app.res.etat !== 'ok') app.vue = 'modele';
+  arreterAnimation();
   const fo = document.activeElement, cleFocus = fo && (fo.id === 'arreter' ? 'arreter' : fo.dataset && fo.dataset.outil);
   document.title = (e.titre ? e.titre + ' – ' : '') + 'RDM Lycée – Ossatures';
   $('#titre').textContent = e.titre;
   const etape = etapeActuelle();
   $('#b-annuler').disabled = !historique.peutAnnuler(); $('#b-retablir').disabled = !historique.peutRetablir();
   ['modele'].concat(Object.keys(VUES_OSS)).forEach(v => $('#b-vue-' + v).classList.toggle('actif', app.vue === v));
-  $('#b-comparer').textContent = e.reference ? 'Comparer avec A' : 'Garder comme A'; $('#b-comparer').classList.toggle('actif', !!e.reference);
+  $('#b-comparer').textContent = e.reference ? 'Comparer A / B' : 'Garder A'; $('#b-comparer').classList.toggle('actif', !!e.reference);
   DEMARCHE.forEach(([nom, , , fait]) => {
     const b = $('#g-' + nom);
     b.classList.toggle('fait', fait(e)); b.classList.toggle('actif', app.palette === nom); b.classList.toggle('enCours', nom === etape);
@@ -251,6 +274,11 @@ function afficher() {
   const zc = $('#zoneChargement'), sc = $('#chargement');
   zc.hidden = e.cas.length < 2 && !e.combinaisons.length;
   sc.replaceChildren(...e.cas.concat(e.combinaisons).map(c => html('option', { value: c.id, selected: c.id === e.affiche }, c.nom)));
+  // mode affiché
+  const pm = ['flambement', 'modes'].includes(app.vue) ? calculPropre(app.vue) : null;
+  $('#zoneMode').hidden = !pm;
+  if (pm) { app.mode = Math.min(app.mode, pm.modes.length - 1); $('#choixMode').replaceChildren(...pm.modes.map((q, i) => html('option', { value: i, selected: i === app.mode }, (i + 1) + ' : ' + valeurMode(app.vue, q)))); }
+  $('#zoneBarres').hidden = app.vue !== 'modes' || !e.poutres.some(q => q.rotA && q.rotB);
   // palette
   const p = $('#palette');
   p.hidden = !app.palette; p.innerHTML = '';
@@ -281,14 +309,18 @@ function afficher() {
   if (cleFocus && !document.contains(fo)) { const q = cleFocus === 'arreter' ? $('#arreter') : $('[data-outil="' + cleFocus + '"]'); (q || $('#dessin')).focus({ preventScroll: true }); }
 }
 function redessiner() {
-  dessinerOssature({ etude: app.etude, res: app.res, vue: app.vue, outil: app.outil, aff: app.aff, etape: etapeActuelle(), selection: app.auClavier && document.activeElement === $('#dessin') ? app.selection : null });
+  dessinerOssature({ etude: app.etude, res: app.res, vue: app.vue, outil: app.outil, aff: app.aff, mode: app.mode, etape: etapeActuelle(), selection: app.auClavier && document.activeElement === $('#dessin') ? app.selection : null });
   copierDessin();
 }
 function afficherMessage() {
   const m = $('#message'), r = app.res, e = app.etude;
   let texte = '', genre = '';
   if (app.message) { texte = app.message.texte; genre = app.message.genre; }
-  else if (r.etat === 'ok') {
+  else if (['flambement', 'modes'].includes(app.vue)) {
+    const p = calculPropre(app.vue);
+    texte = D.decrireResultat(e, r, app.vue)[0] + (p.ecart > 0.01 ? ' Attention : le résultat dépend encore du découpage (écart ' + D.fr(100 * p.ecart, 1) + ' %).' : '');
+    genre = p.ecart > 0.01 || (app.vue === 'flambement' && p.modes[0].lambda < 1) ? 'attention' : 'ok';
+  } else if (r.etat === 'ok') {
     const x = r.max, a = app.aff;
     if (affichage.reg.facile) texte = 'Calcul à jour. ' + D.decrireResultat(e, r, app.vue === 'modele' ? 'deformee' : app.vue)[0];
     else texte = 'Calcul à jour' + (e.cas.length > 1 || e.combinaisons.length ? ' (' + nomChargement(e) + ')' : '') + '.  Déplacement maximal : ' + D.frCourt(x.d.val * 1000, 4) + ' mm (poutre ' + x.d.p + ')   |   Mf : ' + a.moment.txt(x.M.val) + ' (poutre ' + x.M.p + ')   |   N : ' + a.force.txt(x.N.val) + ' (poutre ' + x.N.p + ')   |   Contrainte maximale : ' + a.contrainte.txt(x.sigma.val) + ', ' + D.fr(100 * x.taux.val, 0) + ' % de la limite';
@@ -321,22 +353,22 @@ function poutreProche(px, py) {
   });
   return b;
 }
-function cibleDe(ev) { const t = ev.target.closest && ev.target.closest('[data-noeud],[data-poutre],[data-liaison],[data-charge]'); return t ? t.dataset : {}; }
+function cibleDe(ev) { const t = ev.target.closest && ev.target.closest('[data-noeud],[data-poutre],[data-liaison],[data-charge],[data-masse]'); return t ? t.dataset : {}; }
 let glisse = null;
 function clicDessin(ev) {
   if (glisse && glisse.bouge) { glisse = null; return; }
   const [px, py] = position(ev), c = cibleDe(ev), o = app.outil;
   if (!o) {
-    if (app.vue !== 'modele' && app.res.etat === 'ok' && c.poutre) { boiteResultatPoutre(app, c.poutre); return; }
+    if (app.vue !== 'modele' && app.vue !== 'modes' && app.res.etat === 'ok' && c.poutre) { boiteResultatPoutre(app, c.poutre); return; }
     if (app.vue !== 'modele' && app.res.etat === 'ok' && c.noeud) { app.signaler(bulleNoeudOss(app.etude, noeudOss(app.etude, c.noeud), app.res) + '.', 'info'); return; }
-    if (c.noeud || c.poutre || c.liaison || c.charge) menuObjet(c, ev);
+    if (c.noeud || c.poutre || c.liaison || c.charge || c.masse) menuObjet(c, ev);
     return;
   }
   if (o.cible === 'grille') { const [x, y] = surGrille(px, py); o.agir(x, y); return; }
   if (o.cible === 'noeud') { const n = noeudProche(px, py); if (n) o.agir(n.id, o); else app.signaler('Clique plus près d\'un nœud (point numéroté).', 'info'); return; }
   if (o.cible === 'poutre' || o.cible === 'bout') { const p = poutreProche(px, py); if (p) o.agir(p.id, o, p.t < 0.5 ? 'a' : 'b'); else app.signaler('Clique sur une poutre.', 'info'); return; }
   if (o.cible === 'liaison') { const n = noeudProche(px, py), l = c.liaison ? { id: c.liaison } : (n && app.etude.liaisons.find(q => q.noeud === n.id)); if (l) o.agir(l.id); else app.signaler('Clique sur le dessin d\'une liaison.', 'info'); return; }
-  if (c.charge) o.agir(c.charge); else app.signaler('Clique sur le dessin d\'une charge.', 'info');
+  if (c.masse) app.essayer(e => supprimerMasse(e, c.masse)); else if (c.charge) o.agir(c.charge); else app.signaler('Clique sur le dessin d\'une charge.', 'info');
 }
 /** Petit menu d'un objet du dessin. */
 function menuObjet(c, ev) {
@@ -354,7 +386,7 @@ function menuObjet(c, ev) {
     a.push(['Section de la poutre ' + k, () => boiteSectionOss(app, [p.id])], ['Matériau de la poutre ' + k, () => boiteMateriauOss(app, [p.id])]);
     [['a', 'rotA'], ['b', 'rotB']].forEach(([b, r]) => a.push([(p[r] ? 'Retirer la rotule au nœud ' : 'Rotule au nœud ') + numN(p[b]), () => app.essayer(q => poserRotule(q, p.id, b, !p[r]))]));
     a.push(['Ajouter un nœud sur la poutre ' + k, () => boiteNoeudSurPoutre(app, p.id)], ['Supprimer la poutre ' + k, () => app.essayer(q => supprimerPoutre(q, p.id))]);
-  } else if (c.liaison) a = articlesLiaison(e.liaisons.find(l => l.id === c.liaison));
+  } else if (c.masse) { const q = masseOss(e, c.masse); a = [['Modifier : masse', () => boiteMasse(app, !!q.noeud, v => app.modifier(z => poserMasse(z, q.noeud ? { noeud: q.noeud, valeur: v } : { poutre: q.poutre, valeur: v })), q.valeur)], ['Supprimer : masse', () => app.essayer(z => supprimerMasse(z, q.id))]]; } else if (c.liaison) a = articlesLiaison(e.liaisons.find(l => l.id === c.liaison));
   else { const q = chargeOss(e, c.charge), nom = nomCharge(q).toLowerCase(); a = [['Modifier : ' + nom, () => boiteModifierCharge(app, q)], ['Supprimer : ' + nom, () => app.essayer(z => supprimerChargeOss(z, q.id))]]; }
   remplirMenu(a, ev.clientX + 4, ev.clientY + 4);
 }
@@ -373,8 +405,9 @@ function fantome(px, py) {
 /* ---------------- clavier ---------------- */
 function objetsOss() {
   const e = app.etude, l = [], ch = e.cas.flatMap(c => c.charges);
-  e.noeuds.forEach(n => { l.push({ genre: 'noeud', id: n.id }); e.liaisons.filter(q => q.noeud === n.id).forEach(q => l.push({ genre: 'liaison', id: q.id, noeud: n.id })); ch.filter(q => q.noeud === n.id).forEach(q => l.push({ genre: 'charge', id: q.id, noeud: n.id })); });
-  e.poutres.forEach(p => { l.push({ genre: 'poutre', id: p.id }); ch.filter(q => q.poutre === p.id).forEach(q => l.push({ genre: 'charge', id: q.id, poutre: p.id })); });
+  const mn = (o, cle) => e.masses.filter(q => q[cle] === o.id).map(q => ({ genre: 'masse', id: q.id, [cle]: o.id }));
+  e.noeuds.forEach(n => { l.push({ genre: 'noeud', id: n.id }); l.push(...mn(n, 'noeud')); e.liaisons.filter(q => q.noeud === n.id).forEach(q => l.push({ genre: 'liaison', id: q.id, noeud: n.id })); ch.filter(q => q.noeud === n.id).forEach(q => l.push({ genre: 'charge', id: q.id, noeud: n.id })); });
+  e.poutres.forEach(p => { l.push({ genre: 'poutre', id: p.id }); l.push(...mn(p, 'poutre')); ch.filter(q => q.poutre === p.id).forEach(q => l.push({ genre: 'charge', id: q.id, poutre: p.id })); });
   ch.filter(q => q.type === 'poids' || (q.type === 'temperature' && !q.poutre)).forEach(q => l.push({ genre: 'charge', id: q.id }));
   return l;
 }
@@ -396,7 +429,7 @@ function decrireSelection(o) {
   if (o.genre === 'noeud') return bulleNoeudOss(e, noeudOss(e, o.id), app.vue === 'modele' ? null : app.res);
   if (o.genre === 'poutre') return bullePoutre(e, poutreOss(e, o.id), app.vue === 'modele' ? null : app.res);
   if (o.genre === 'liaison') { const l = e.liaisons.find(q => q.id === o.id); return phraseNoeud(e, noeudOss(e, l.noeud)); }
-  return phraseChargeOss(e, chargeOss(e, o.id));
+  return o.genre === 'masse' ? phraseMasse(e, masseOss(e, o.id)) : phraseChargeOss(e, chargeOss(e, o.id));
 }
 function pointSelection(o) {
   const e = app.etude, id = o.genre === 'noeud' ? o.id : o.noeud, idp = o.genre === 'poutre' ? o.id : o.poutre;
@@ -430,7 +463,7 @@ function clavierDessin(ev) {
   const s = app.selection, n = s.genre === 'noeud' ? s.id : s.noeud, p = s.genre === 'poutre' ? s.id : s.poutre;
   if (ev.key === 'Delete') {
     if (s.genre === 'noeud') retirerNoeud(s.id);
-    else app.essayer(e => ({ poutre: supprimerPoutre, liaison: supprimerLiaisonOss, charge: supprimerChargeOss })[s.genre](e, s.id));
+    else app.essayer(e => ({ poutre: supprimerPoutre, liaison: supprimerLiaisonOss, charge: supprimerChargeOss, masse: supprimerMasse })[s.genre](e, s.id));
     return true;
   }
   if (!o) { if (s.genre === 'poutre' && app.vue !== 'modele' && app.res.etat === 'ok') boiteResultatPoutre(app, s.id); else ouvrirMenuSelection(); return true; }
@@ -527,7 +560,7 @@ function contenuNotice() {
   return z;
 }
 function imprimer(...contenu) { const z = $('#impression'); z.innerHTML = ''; z.append(...contenu); window.print(); }
-function editerNotice() { if (pret()) ouvrirBoite({ id: 'notice', titre: 'Notice de calcul', large: true, sansOK: true, corps: [contenuNotice()], boutons: [html('button', { type: 'button', 'data-action': 'imprimer', onclick: () => imprimer(copieDessin(), contenuNotice()) }, 'Imprimer la notice')] }); }
+function editerNotice() { if (pret() && app.res.etat === 'ok') calculPropre('flambement'); if (pret()) ouvrirBoite({ id: 'notice', titre: 'Notice de calcul', large: true, sansOK: true, corps: [contenuNotice()], boutons: [html('button', { type: 'button', 'data-action': 'imprimer', onclick: () => imprimer(copieDessin(), contenuNotice()) }, 'Imprimer la notice')] }); }
 function imprimerDessin() { if (pret()) imprimer(html('h1', {}, app.etude.titre || 'Étude d\'ossature'), copieDessin(), html('p', {}, app.res.etat === 'ok' ? $('#message').textContent : app.res.message)); }
 
 /* ---------------- démarrage ---------------- */
@@ -562,7 +595,7 @@ zoneSvg.addEventListener('contextmenu', ev => {
   ev.preventDefault();
   if (app.outil) { app.choisirOutil(null); return; }
   const c = cibleDe(ev);
-  if (c.noeud || c.poutre || c.liaison || c.charge) menuObjet(c, ev);
+  if (c.noeud || c.poutre || c.liaison || c.charge || c.masse) menuObjet(c, ev);
 });
 document.addEventListener('click', ev => { if (!ev.target.closest('#menu')) fermerMenus(); });
 document.addEventListener('keydown', clavier);

@@ -48,7 +48,7 @@ export function materiauOssature(code) {
 export function ossatureVide() {
   return {
     format: FORMAT_OSSATURE, version: 1, titre: '', noeuds: [], poutres: [], liaisons: [],
-    cas: [{ id: 'k1', nom: 'Cas 1', charges: [] }], casActif: 'k1', combinaisons: [], affiche: 'k1',
+    masses: [], cas: [{ id: 'k1', nom: 'Cas 1', charges: [] }], casActif: 'k1', combinaisons: [], affiche: 'k1',
     defaut: { section: null, materiau: materiauOssature('S235') }, g: 10, unites: Object.assign({}, UNITES_DEFAUT), reference: null, compteur: 0
   };
 }
@@ -104,6 +104,7 @@ function couperPoutre(e, p, n) {
   var L = longueurPoutre(e, p), a = noeudOss(e, p.a), t = Math.hypot(n.x - a.x, n.y - a.y), fin = p.b;
   var q = Object.assign({}, p, { id: nouvelIdOss(e, 'p'), a: n.id, b: fin, rotA: false, rotB: p.rotB });
   p.b = n.id; p.rotB = false;
+  e.masses.slice().forEach(function (h) { if (h.poutre === p.id) e.masses.push(Object.assign({}, h, { id: nouvelIdOss(e, 'w'), poutre: q.id })); });
   e.poutres.splice(e.poutres.indexOf(p) + 1, 0, q);
   e.cas.forEach(function (c) {
     c.charges.slice().forEach(function (h) {
@@ -138,6 +139,7 @@ export function supprimerNoeudOss(e, id) {
   e.poutres.filter(function (p) { return p.a === id || p.b === id; }).forEach(function (p) { supprimerPoutre(e, p.id); });
   e.liaisons = e.liaisons.filter(function (l) { return l.noeud !== id; });
   e.cas.forEach(function (c) { c.charges = c.charges.filter(function (q) { return q.noeud !== id; }); });
+  e.masses = e.masses.filter(function (q) { return q.noeud !== id; });
   e.noeuds = e.noeuds.filter(function (n) { return n.id !== id; });
   return n0 - e.poutres.length - e.liaisons.length - toutesCharges(e).length;
 }
@@ -162,6 +164,7 @@ export function supprimerPoutre(e, id) {
   poutreOss(e, id);
   e.poutres = e.poutres.filter(function (p) { return p.id !== id; });
   e.cas.forEach(function (c) { c.charges = c.charges.filter(function (q) { return q.poutre !== id; }); });
+  e.masses = e.masses.filter(function (q) { return q.poutre !== id; });
 }
 /** bout : 'a', 'b' ou 'ab' ; met ou retire la rotule. */
 export function poserRotule(e, id, bout, oui) {
@@ -257,6 +260,20 @@ export function poserTemperature(e, idPoutre, dT) {
 export function supprimerChargeOss(e, id) { e.cas.forEach(function (c) { c.charges = c.charges.filter(function (q) { return q.id !== id; }); }); }
 export function chargeOss(e, id) { return toutesCharges(e).find(function (c) { return c.id === id; }) || null; }
 
+/* ---------------- masses (modes propres) ---------------- */
+/** Masse ponctuelle (kg) sur un nœud, ou répartie (kg/m) sur une poutre ; remplace celle qui y est. */
+export function poserMasse(e, o) {
+  var surNoeud = !!o.noeud;
+  if (surNoeud) noeudOss(e, o.noeud); else poutreOss(e, o.poutre);
+  if (!(o.valeur > 0)) throw new Error('Masse : la valeur doit être plus grande que 0.');
+  var v = surNoeud ? { noeud: o.noeud, valeur: o.valeur } : { poutre: o.poutre, valeur: o.valeur }, d = e.masses.find(function (q) { return surNoeud ? q.noeud === o.noeud : q.poutre === o.poutre; });
+  if (d) { d.valeur = o.valeur; return true; }
+  v.id = nouvelIdOss(e, 'w'); e.masses.push(v);
+  return false;
+}
+export function supprimerMasse(e, id) { e.masses = e.masses.filter(function (q) { return q.id !== id; }); }
+export function masseOss(e, id) { return e.masses.find(function (q) { return q.id === id; }) || null; }
+
 /* ---------------- cas de charges et combinaisons ---------------- */
 export function ajouterCas(e, nom) {
   var c = { id: nouvelIdOss(e, 'k'), nom: String(nom || '').trim() || 'Cas ' + (e.cas.length + 1), charges: [] };
@@ -322,6 +339,7 @@ export function depuisFichierOss(texte) {
     if (o.defaut && o.defaut.section) { section(o.defaut.section); e.defaut.section = o.defaut.section; }
     if (o.defaut && o.defaut.materiau) e.defaut.materiau = materiauLu(o.defaut.materiau);
     (o.liaisons || []).forEach(function (l) { poserLiaisonOss(e, idn[l.noeud], l.type, l.valeur); });
+    (o.masses || []).forEach(function (q) { poserMasse(e, q.noeud ? { noeud: idn[q.noeud], valeur: q.valeur } : { poutre: idp[q.poutre], valeur: q.valeur }); });
     e.cas = [];
     o.cas.forEach(function (c) {
       var k = ajouterCas(e, c.nom); idk[c.id] = k.id;

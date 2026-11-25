@@ -59,7 +59,7 @@ export function construireThermique() {
 }
 /** Produit la page Ossatures autonome (dist/ossatures.html). */
 export function construireOssatures() {
-  MODULES.ossature = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/materiaux.js', '../moteur/sections.js', 'calcul.js', 'etude.js', 'resolution.js', 'modeles.js', 'description.js', 'notice.js', 'fichier_por.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/croquis.js', '../interface/choix_section.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/panneau.js', '../interface/aide_clavier.js', 'dessin.js', 'boites.js', 'app.js'];
+  MODULES.ossature = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/materiaux.js', '../moteur/sections.js', 'calcul.js', 'propre.js', 'etude.js', 'resolution.js', 'modeles.js', 'description.js', 'notice.js', 'fichier_por.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/croquis.js', '../interface/choix_section.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/panneau.js', '../interface/aide_clavier.js', 'dessin.js', 'boites.js', 'app.js'];
   const code = `(function () {\n'use strict';\n${assembler('ossature')}\n})();\n`;
   if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code ossature');
   return lire('src', 'ossature', 'index.html')

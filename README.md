@@ -16,7 +16,7 @@ C'est **une seule page web autonome** : elle fonctionne hors ligne, sans install
 - Exemples prêts à ouvrir et, en option, deux études côte à côte.
 - **Lecture facilitée** (menu Affichage, ou `index.html?mode=facile`) : gros caractères, contraste fort, description en texte, lecture à voix haute, loupe, clavier.
 - Page **Thermique** à part (`dist/thermique.html`) : paroi multicouche, humidité, confort d'été, carbone et, en option, deux parois comparées côte à côte.
-- Page **Ossatures** à part (`dist/ossatures.html`) : portiques, treillis, fermes, cas de charges et combinaisons, N, T, Mf, σ.
+- Page **Ossatures** à part (`dist/ossatures.html`) : portiques, treillis, fermes, cas de charges et combinaisons, N, T, Mf, σ, flambement, modes propres, fichiers `.por` de RDM 7.
 - Page **Pont thermique** à part (`dist/pont_thermique.html`) : liaison type à choisir, épaisseurs dans la liste, solutions A / B côte à côte, isothermes, flux, condensation, calcul de ψ pas à pas. Dessin libre possible.
 - Fichiers de RDM 7 (.fle) : ouverture et enregistrement, vérifiés dans les deux sens.
 - Corrigé par rapport à RDM 7 : charge visible dès le clic et jamais doublée, outil actif toujours affiché, calcul et dessin à jour en permanence, Annuler / Rétablir, pas de limite de nœuds, virgule acceptée, messages clairs.

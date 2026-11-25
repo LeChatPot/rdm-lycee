@@ -6,15 +6,16 @@ import { $, svg, texteSvg } from '../interface/base.js';
 import { affichage } from '../interface/affichage.js';
 import { valeurPoutre } from './calcul.js';
 import { LIAISONS_OSSATURE, numNoeud, numPoutre, noeudOss, poutreOss, longueurPoutre, chargesAffichees, nomChargement } from './etude.js';
-import { codeLiaisonOss, texteLiaisonOss, phraseChargeOss, bulleNoeudOss, bullePoutre, nomSectionOss } from './description.js';
+import { codeLiaisonOss, texteLiaisonOss, phraseChargeOss, bulleNoeudOss, bullePoutre, nomSectionOss, phraseMasse } from './description.js';
 
 export const VUES_OSS = {
   deformee: { nom: 'Déformée' }, reactions: { nom: 'Actions de liaison' },
   N: { nom: 'Effort normal', grandeur: 'N', aff: 'force' }, T: { nom: 'Effort tranchant', grandeur: 'Ty', aff: 'force' },
-  M: { nom: 'Moment fléchissant', grandeur: 'Mfz', aff: 'moment' }, sigma: { nom: 'Contrainte normale', grandeur: 'σ', aff: 'contrainte' }
+  M: { nom: 'Moment fléchissant', grandeur: 'Mfz', aff: 'moment' }, sigma: { nom: 'Contrainte normale', grandeur: 'σ', aff: 'contrainte' },
+  flambement: { nom: 'Flambement' }, modes: { nom: 'Modes propres' }
 };
 /** Repère de la dernière mise en page. zoom : agrandissement et décalage choisis par l'élève. */
-export const geo = { W: 1, H: 1, k: 1, ox: 0, oy: 0, pas: 1, zoom: { z: 1, dx: 0, dy: 0 } };
+export const geo = { formes: [], W: 1, H: 1, k: 1, ox: 0, oy: 0, pas: 1, zoom: { z: 1, dx: 0, dy: 0 } };
 export function X(x) { return geo.ox + geo.k * x; }
 export function Y(y) { return geo.oy - geo.k * y; }
 export function reelX(px) { return (px - geo.ox) / geo.k; }
@@ -90,7 +91,8 @@ export function dessinerOssature(ctx) {
   geo.W = cw * kz; geo.H = ch * kz;
   s.setAttribute('viewBox', `0 0 ${geo.W} ${geo.H}`);
   s.classList.toggle('outil', !!ctx.outil);
-  const resultat = ctx.vue !== 'modele' && ctx.res.etat === 'ok', une = affichage.reg.info === 'une';
+  const propre = ['flambement', 'modes'].includes(ctx.vue) ? ctx.res.propre && ctx.res.propre[ctx.vue] : null, resultat = ctx.vue !== 'modele' && (propre ? propre.ok : ctx.res.etat === 'ok'), une = affichage.reg.info === 'une';
+  geo.formes = [];
   fleches(s);
   cadrer(e);
   couche = svg('g', { id: 'gTextes' }); attente = [];
@@ -106,8 +108,10 @@ export function dessinerOssature(ctx) {
   const avecCharges = resultat ? ctx.vue === 'reactions' : (!une || ['charges', 'resultats'].includes(ctx.etape)), avecLiaisons = !une || resultat || ['liaisons', 'charges', 'resultats'].includes(ctx.etape);
   if (avecCharges) charges(g, ctx);
   poutres(g, ctx, resultat);
+  if (ctx.vue === 'modes' || (!resultat && (!une || ctx.etape === 'charges'))) masses(g, ctx);
   if (avecLiaisons) e.liaisons.forEach(l => liaison(g, ctx, l, !une || ctx.etape === 'liaisons'));
-  if (resultat) ({ deformee, reactions }[ctx.vue] || diagrammes)(g, ctx);
+  if (resultat && propre) forme(g, ctx, propre);
+  else if (resultat) ({ deformee, reactions }[ctx.vue] || diagrammes)(g, ctx);
   else if (ctx.res.mecanisme) mecanisme(g, ctx);
   noeuds(g, ctx, resultat);
   poserEtiquettes();
@@ -117,8 +121,10 @@ export function dessinerOssature(ctx) {
 }
 function entete(s, ctx, resultat) {
   const e = ctx.etude, plusieurs = e.cas.length > 1 || e.combinaisons.length;
-  const t = [resultat ? VUES_OSS[ctx.vue].nom : '', plusieurs ? nomChargement(e) : ''].filter(Boolean).join(' – ');
+  const p = ['flambement', 'modes'].includes(ctx.vue) && ctx.res.propre ? ctx.res.propre[ctx.vue] : null, q = p && p.ok ? p.modes[Math.min(ctx.mode, p.modes.length - 1)] : null;
+  const t = [resultat ? VUES_OSS[ctx.vue].nom : '', plusieurs && ctx.vue !== 'modes' ? nomChargement(e) : '', q ? 'mode ' + (p.modes.indexOf(q) + 1) + ', ' + valeurMode(ctx.vue, q) : ''].filter(Boolean).join(' – ');
   if (t) texteSvg(s, 12, 20, t, { class: 'titreDiagramme', style: 'font-size:' + st.txt + 'px' });
+  if (q) texteSvg(s, 12, 38, ctx.vue === 'modes' && !q.rigide ? 'période ' + D.frCourt(1 / q.f, 3) + ' s ; forme agrandie, seule l\'allure compte' : 'forme agrandie, seule l\'allure compte', { class: 'discret' });
   if (resultat && ctx.vue === 'deformee' && geo.ampli) texteSvg(s, 12, 38, 'déplacements agrandis ' + D.fr(geo.ampli) + ' fois', { class: 'discret' });
 }
 function grille(g) {
@@ -287,6 +293,34 @@ function deformee(g, ctx) {
   });
   const p = e.poutres[d.p - 1], a = noeudOss(e, p.a), q = r.poutres[d.p - 1], v = valeurPoutre(r, d.p - 1, d.x);
   if (d.val > 0) extreme(g, X(a.x + q.c * d.x + v.ug * ampli), Y(a.y + q.s * d.x + v.vg * ampli), D.frCourt(d.val * 1000, 4) + ' mm');
+}
+/** Valeur d'un mode, en texte. */
+export function valeurMode(vue, q) { return vue === 'flambement' ? 'λ = ' + D.frCourt(q.lambda, 4) : (q.rigide ? 'mouvement libre' : 'f = ' + D.frCourt(q.f, 4) + ' Hz'); }
+/** Forme de flambement ou de vibration. */
+function forme(g, ctx, p) {
+  const e = ctx.etude, q = p.modes[Math.min(ctx.mode, p.modes.length - 1)], A = Math.min(70, 0.11 * Math.min(geo.W, geo.H));
+  q.forme.forEach((l, i) => {
+    const a = noeudOss(e, e.poutres[i].a), b = noeudOss(e, e.poutres[i].b), L = Math.hypot(b.x - a.x, b.y - a.y), c = (b.x - a.x) / L, s = (b.y - a.y) / L;
+    const pts = k => l.map(t => [X(a.x + c * t[0]) + k * A * t[1], Y(a.y + s * t[0]) - k * A * t[2]]);
+    const trait = svg('path', { d: tracer(pts(1)), class: 'courbe' }, g);
+    geo.formes.push({ trait, pts }); interdire(pts(1));
+  });
+  if (ctx.vue !== 'flambement') return;
+  p.poutres.forEach((z, i) => { if (!z || !z.Lk || ctx.mode !== 0 || e.poutres.length > 14) return; const t = bouts(e, e.poutres[i]), x = (t.xa + t.xb) / 2, y = (t.ya + t.yb) / 2; etiquette(2, { texte: 'Lk = ' + ctx.aff.x.txt(+z.Lk.toPrecision(3)), classe: 'valeurDiag', taille: st.petit, x, y, cotes: Math.abs(t.ux) > 0.7 ? 'bhdg' : 'dghb', ecart: 9, nb: 8, donnees: { 'data-poutre': e.poutres[i].id } }); });
+}
+/** Animation à la demande : k varie de −1 à 1. */
+export function animerForme(k) { geo.formes.forEach(f => f.trait.setAttribute('d', tracer(f.pts(k)))); }
+function masses(g, ctx) {
+  const e = ctx.etude, noms = D.nomsCouleurs(affichage.reg);
+  e.masses.forEach(m => {
+    const bulle = 'carré ' + noms.charge + ' : ' + phraseMasse(e, m), k = svg('g', { class: 'objet', 'data-masse': m.id, 'data-bulle': bulle }, g);
+    let x, y;
+    if (m.noeud) { const n = noeudOss(e, m.noeud); x = X(n.x); y = Y(n.y); svg('rect', { x: x - 11, y: y - 11, width: 22, height: 22, class: 'masse' }, k); plan.rect([x - 11, y - 11, x + 11, y + 11]); } else {
+      const t = bouts(e, poutreOss(e, m.poutre)); x = (t.xa + t.xb) / 2; y = (t.ya + t.yb) / 2;
+      for (let i = 1; i < 10; i++) svg('rect', { x: t.xa + (t.xb - t.xa) * i / 10 - 4, y: t.ya + (t.yb - t.ya) * i / 10 - 4, width: 8, height: 8, class: 'masse' }, k);
+    }
+    etiquette(2, { texte: D.frCourt(m.valeur, 5) + (m.noeud ? ' kg' : ' kg/m'), classe: 'valeurCharge', x, y, ecart: 16, donnees: { 'data-masse': m.id }, bulle });
+  });
 }
 function extreme(g, x, y, texte, valeur) {
   svg('circle', { cx: x, cy: y, r: 4, class: 'extreme' }, g);

@@ -4,6 +4,7 @@
    ===================================================================== */
 import { section } from '../moteur/sections.js';
 import { calculerOssature, valeurPoutre, allongement } from './calcul.js';
+import { calculerFlambement, calculerModes } from './propre.js';
 import { LIAISONS_OSSATURE, numNoeud, numPoutre, longueurPoutre, chargesAffichees, nomChargement } from './etude.js';
 
 /** Ce qui manque avant de calculer, en une phrase ; '' si tout y est. */
@@ -22,6 +23,7 @@ export function versMoteurOss(e, idChargement) {
   var kn = function (id) { return numNoeud(e, id) - 1; }, kp = function (id) { return numPoutre(e, id) - 1; };
   return {
     g: e.g,
+    masses: e.masses.map(function (q) { return q.noeud ? { n: kn(q.noeud), M: q.valeur } : { p: kp(q.poutre), m: q.valeur }; }),
     noeuds: e.noeuds.map(function (n) { return { x: n.x, y: n.y }; }),
     poutres: e.poutres.map(function (p) {
       var s = section(p.section);
@@ -69,6 +71,19 @@ export function resoudreOssature(e, idChargement) {
   try { r = calculerOssature(versMoteurOss(e, idChargement)); } catch (err) { return { etat: 'erreur', message: err.message }; }
   if (!r.ok) return { etat: 'erreur', message: r.message, mecanisme: r.mecanisme };
   return { etat: 'ok', message: '', res: r, max: maxima(e, r) };
+}
+/** Flambement sous le chargement affiché : { ok, message?, modes, poutres, ecart }. r : résultat de resoudreOssature. */
+export function resoudreFlambement(e, r) {
+  if (r.etat !== 'ok') return { ok: false, message: r.message };
+  return calculerFlambement(r.res.modele, r.res, { nb: 4 });
+}
+/** Modes propres : les liaisons et les masses suffisent, les charges ne comptent pas. o.barres : barres articulées non découpées. */
+export function resoudreModes(e, o) {
+  if (!e.poutres.length) return { ok: false, message: e.noeuds.length ? 'Relie les nœuds par des poutres.' : 'Commence par Nouvelle étude.' };
+  if (e.poutres.some(function (p) { return !p.section; })) return { ok: false, message: 'Choisis la section droite des poutres.' };
+  var m = versMoteurOss(e);
+  m.charges = [];
+  return calculerModes(m, { nb: 6, barres: !o || o.barres !== false });
 }
 /** Plus grandes valeurs de l'ossature, avec la poutre (numéro) et l'abscisse. */
 function maxima(e, r) {

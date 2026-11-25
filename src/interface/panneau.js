@@ -13,7 +13,7 @@ function tableau(t) {
 /** Phrases du modèle puis du résultat affiché (pour le panneau et la voix). */
 export function phrasesDescription(app) {
   const r = { modele: D.decrireModele(app.etude), resultat: [] };
-  if (app.etude.noeuds.length > 1) r.resultat = app.res.etat === 'ok' ? D.decrireResultat(app.etude, app.res, app.vue === 'modele' ? 'deformee' : app.vue) : [app.res.message];
+  if (app.etude.noeuds.length > 1) r.resultat = app.res.etat === 'ok' || (app.vue === 'modes' && app.res.propre) ? D.decrireResultat(app.etude, app.res, app.vue === 'modele' ? 'deformee' : app.vue) : [app.res.message];
   return r;
 }
 export function remplirPanneau(app) {

@@ -25,5 +25,5 @@ export const D = {
   materiauBibliotheque: materiauOssature, decrireModele: decrireOssature, legende: legendeOssature,
   // le panneau de description est commun : l'étude d'une ossature est « ouverte » dès son premier nœud
   decrireResultat: function (e, r, vue) { return decrireResultatOss(e, r, vue); },
-  tableauxResultat: function (e, r) { return tableauxOssature(e, r); }
+  tableauxResultat: function (e, r, vue) { return tableauxOssature(e, r, vue); }
 };

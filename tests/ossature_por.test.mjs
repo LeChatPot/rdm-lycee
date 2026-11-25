@@ -11,6 +11,7 @@ import * as E from '../src/ossature/etude.js';
 
 const lire = f => readFileSync(new URL('./donnees/' + f, import.meta.url)).toString('latin1');
 const relire = e => lirePor(Buffer.from(octetsPor(ecrirePor(e, 'essai.por', '25/11/2026').texte)).toString('latin1'));
+const n0 = (e, i) => e.noeuds[i].id;
 const pres = (v, r, n) => assert.ok(Math.abs(v - r) <= 1e-5 * Math.max(1e-9, Math.abs(r)), n + ' : ' + v + ' au lieu de ' + r);
 
 /** Toutes les directions de charge, une section de chaque forme, un appui incliné. */
@@ -57,6 +58,7 @@ test('fichier enregistré par RDM 7 : sections, cas, combinaison, repère inclin
 test('écriture puis relecture : mêmes résultats pour tous les exemples', () => {
   for (const x of EXEMPLES_OSSATURE) { const e = x.creer(), f = relire(e).etude, ch = e.cas.concat(e.combinaisons), cf = f.cas.concat(f.combinaisons); assert.equal(cf.length, ch.length); ch.forEach((c, i) => { const a = resoudreOssature(e, c.id), b = resoudreOssature(f, cf[i].id); pres(b.max.M.val || 1, a.max.M.val || 1, x.nom); pres(b.max.N.val || 1, a.max.N.val || 1, x.nom); pres(b.max.d.val, a.max.d.val, x.nom); }); }
   const m = ossatureComplete();
+  E.poserMasse(m, { noeud: n0(m, 2), valeur: 30 }); E.poserMasse(m, { poutre: m.poutres[1].id, valeur: 12 }); const ma = relire(m).etude.masses.map(q => q.valeur); assert.deepEqual(ma, [30, 12]);
   const a = resoudreOssature(m), f = relire(m).etude, b = resoudreOssature(f); pres(b.max.M.val, a.max.M.val, 'M'); pres(b.max.d.val, a.max.d.val, 'd'); pres(b.res.noeuds[4].u, a.res.noeuds[4].u, 'u5'); assert.deepEqual(f.poutres.map(q => q.section), m.poutres.map(q => q.section));
   const t = MODELES_OSSATURE[0].creer({ L: 4, H: 3, pieds: 'encastrement' }); E.poserSectionOss(t, { type: 'T', h: 100, b: 60, tw: 10, tf: 20 }); assert.match(ecrirePor(t, 'a.por', '').avertissements[0], /quelconque/); pres(section(relire(t).etude.poutres[0].section).Iz, section({ type: 'T', h: 100, b: 60, tw: 10, tf: 20 }).Iz, 'Iz');
 });

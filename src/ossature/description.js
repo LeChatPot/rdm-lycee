@@ -51,12 +51,16 @@ export function decrireOssature(e) {
   }
   if (e.cas.length > 1 || e.combinaisons.length) t.push('Chargement affiché : ' + nomChargement(e) + '.');
   chargesAffichees(e).forEach(function (q) { t.push(phraseChargeOss(e, q.charge) + (q.coef !== 1 ? ', multiplié par ' + fr(q.coef) : '') + '.'); });
+  e.masses.forEach(function (q) { t.push(phraseMasse(e, q) + '.'); });
   return t;
 }
+export function phraseMasse(e, q) { return q.noeud ? 'Masse de ' + frCourt(q.valeur, 5) + ' kg au nœud ' + numNoeud(e, q.noeud) : 'Masse répartie de ' + frCourt(q.valeur, 5) + ' kg/m sur la poutre ' + numPoutre(e, q.poutre); }
 
 /* ---------------- résultats ---------------- */
 function sensEffort(v) { return Math.abs(v) < 1e-9 ? 'nul' : (v > 0 ? 'traction' : 'compression'); }
 export function decrireResultatOss(e, r, vue) {
+  if (vue === 'modes') return decrireModes(r.propre && r.propre.modes);
+  if (vue === 'flambement') return decrireFlambement(e, r.propre && r.propre.flambement);
   var m = r.max, res = r.res, nom = e.cas.length > 1 || e.combinaisons.length ? ' (' + nomChargement(e) + ')' : '', t = [];
   if (vue === 'N') {
     t.push('Effort normal' + nom + ' : le plus grand est ' + kN(m.N.val) + ' kN (' + sensEffort(m.N.val) + ') dans la poutre ' + m.N.p + '.');
@@ -77,12 +81,35 @@ export function decrireResultatOss(e, r, vue) {
   }
   return t;
 }
+/** Ce que veut dire le coefficient critique. */
+export function phraseFlambement(f) {
+  var l = f.modes[0].lambda;
+  return 'Coefficient critique λ = ' + frCourt(l, 4) + ' : ' + (l < 1 ? 'l\'ossature flambe sous ces charges.' : 'l\'ossature flambe si les charges sont multipliées par ' + frCourt(l, 4) + '.') +
+    (l >= 1 && l < 10 ? ' La marge est faible (λ < 10) : pour une ossature en acier dont les nœuds se déplacent, NF EN 1993-1-1 (§ 5.2.1) demande de compter les effets du second ordre.' : '') + ' Flambement dans le plan du dessin seulement.';
+}
+function decrireFlambement(e, f) {
+  if (!f || !f.ok) return [f ? f.message : 'Flambement non calculé.'];
+  var t = [phraseFlambement(f)];
+  f.modes.slice(1).forEach(function (q, i) { t.push('Mode ' + (i + 2) + ' : λ = ' + frCourt(q.lambda, 4) + '.'); });
+  f.poutres.forEach(function (q, i) { if (q && !q.Lk) t.push('Poutre ' + (i + 1) + ' : compression ' + kN(q.N) + ' kN, elle ne participe pas à ce flambement.'); else if (q) t.push('Poutre ' + (i + 1) + ' : compression ' + kN(q.N) + ' kN, effort critique ' + kN(q.Ncr) + ' kN, longueur de flambement ' + enM(+q.Lk.toPrecision(4)) + ' (' + frCourt(q.rapport, 3) + ' fois sa longueur).'); });
+  return t;
+}
+function decrireModes(f) {
+  if (!f || !f.ok) return [f ? f.message : 'Modes propres non calculés.'];
+  var r = f.modes.filter(function (q) { return q.rigide; }).length, k = f.modes.find(function (q) { return !q.rigide; });
+  return [(k ? 'Première fréquence propre : ' + frCourt(k.f, 4) + ' Hz (période ' + frCourt(1 / k.f, 3) + ' s).' : 'Aucune vibration propre trouvée.') + (r ? ' L\'ossature peut bouger librement de ' + r + ' façon' + (r > 1 ? 's' : '') + '.' : '')]
+    .concat(f.modes.map(function (q, i) { return 'Mode ' + (i + 1) + ' : ' + (q.rigide ? 'mouvement libre, sans vibration' : frCourt(q.f, 4) + ' Hz') + '.'; }));
+}
 export function phraseReaction(q) {
   var t = [Math.abs(q.Rx) > 1e-6 ? kN(q.Rx) + ' kN ' + horizontal(q.Rx) : '', Math.abs(q.Ry) > 1e-6 ? kN(q.Ry) + ' kN ' + vertical(q.Ry) : '', Math.abs(q.Mz) > 1e-6 ? 'moment ' + kN(q.Mz) + ' kN·m ' + (q.Mz > 0 ? 'trigonométrique' : 'horaire') : ''].filter(Boolean);
   return 'Nœud ' + (q.n + 1) + ' : ' + (t.join(', ') || 'aucune action');
 }
 /** Tableaux de résultats : [{ titre, entetes, lignes }]. */
-export function tableauxOssature(e, r) {
+export function tableauxOssature(e, r, vue) {
+  var p = r.propre || {}, c = function (v, n) { return frCourt(v, n || 4); };
+  if (vue === 'modes') return p.modes && p.modes.ok ? [{ titre: 'Modes propres', entetes: ['Mode', 'f (Hz)', 'T (s)'], lignes: p.modes.modes.map(function (q, i) { return [String(i + 1), q.rigide ? 'libre' : c(q.f), q.rigide ? '—' : c(1 / q.f)]; }) }] : [];
+  if (vue === 'flambement') return p.flambement && p.flambement.ok ? [{ titre: 'Coefficients critiques', entetes: ['Mode', 'λ'], lignes: p.flambement.modes.map(function (q, i) { return [String(i + 1), c(q.lambda)]; }) },
+    { titre: 'Poutres comprimées', entetes: ['Poutre', 'N (kN)', 'Ncr (kN)', 'Lk (m)', 'Lk / L', 'Élancement'], lignes: p.flambement.poutres.map(function (q, i) { return q && [String(i + 1), c(q.N / 1000)].concat(q.Lk ? [c(q.Ncr / 1000), c(q.Lk), c(q.rapport, 3), c(q.elancement, 3)] : ['—', '—', '—', '—']); }).filter(Boolean) }] : [];
   if (r.etat !== 'ok') return [];
   var f = function (v, k) { return frCourt(Math.abs(v) < 1e-9 ? 0 : v / k, 4); };
   return [
@@ -94,7 +121,8 @@ export function tableauxOssature(e, r) {
 /** Légende : couleurs et formes, en mots. */
 export function legendeOssature(noms, vue) {
   var t = ['Trait épais ' + noms.poutre + ' : une poutre ; petit rond creux au bout : une rotule.', 'Point ' + noms.noeud + ' numéroté : un nœud. Numéro dans un carré : une poutre.', 'Symbole ' + noms.liaison + ' : une liaison (E encastrement, R articulation, A ou B appui simple, I appui incliné).', 'Flèche ' + noms.charge + ' : une charge.'];
-  if (vue === 'deformee') t.push('Trait ' + noms.courbe + ' : la déformée, agrandie ; trait fin : l\'ossature au repos.');
+  if (vue === 'flambement' || vue === 'modes') t.push('Trait ' + noms.courbe + ' : la forme ' + (vue === 'modes' ? 'de la vibration' : 'du flambement') + ', agrandie ; seule l\'allure compte, pas la grandeur.');
+  else if (vue === 'deformee') t.push('Trait ' + noms.courbe + ' : la déformée, agrandie ; trait fin : l\'ossature au repos.');
   else if (vue === 'reactions') t.push('Flèche ' + noms.liaison + ' : une action de liaison.');
   else if (vue === 'N') t.push('Treillis : trait plein, traction (T) ; tirets, compression (C). Sinon, courbe ' + noms.courbe + ' le long de chaque poutre.');
   else if (vue !== 'modele') t.push('Courbe ' + noms.courbe + ' le long de chaque poutre : la valeur ; le signe + ou − est écrit.');
@@ -126,6 +154,7 @@ export function annoncerOssature(a, b) {
   var dl = function (e, l) { return 'Nœud ' + numNoeud(e, l.noeud) + ', ' + texteLiaisonOss(l); };
   diff(a.liaisons, b.liaisons, dl, dl);
   diff(toutesCharges(a), toutesCharges(b), phraseChargeOss, phraseChargeOss);
+  diff(a.masses, b.masses, phraseMasse, phraseMasse);
   return t.length > 4 ? [t.length + ' éléments modifiés'] : t;
 }
 export const ETAPES_OSSATURE = ['noeuds', 'poutres', 'rotules', 'sections', 'liaisons', 'charges', 'resultats'];
