@@ -4,6 +4,7 @@
    chaque volet envoie son étude et ses résultats à la page principale.
    ===================================================================== */
 import { $, html } from './base.js';
+import { affichage } from './affichage.js';
 
 /** Lettre du volet si cette page est affichée dans la comparaison. */
 export const VOLET = (() => { const v = new URLSearchParams(location.search).get('volet'); return v === 'A' || v === 'B' ? v : null; })();
@@ -12,7 +13,7 @@ let volets = null;
 /** Ouvre la comparaison ; depart = étude copiée dans les deux volets ; fin(etudeA) à la fermeture. */
 export function ouvrirComparaison(depart, aff, fin) {
   const url = location.href.split(/[?#]/)[0];
-  const cadre = v => html('iframe', { src: url + '?volet=' + v, title: 'Étude ' + v });
+  const cadre = v => html('iframe', { src: url + '?volet=' + v + D.ecrireAdresse(affichage.reg).replace('?', '&'), title: 'Étude ' + v });
   volets = { A: { cadre: cadre('A') }, B: { cadre: cadre('B') } };
   const bandeau = html('div', { id: 'ecarts', role: 'status' }, 'Modifie l\'étude B : les écarts s\'affichent ici.');
   const z = html('div', { id: 'comparaison' }, html('div', { class: 'tete' }, html('strong', {}, 'Étude A'), bandeau, html('strong', {}, 'Étude B'),

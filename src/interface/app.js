@@ -6,6 +6,11 @@ import { $, html, icone } from './base.js';
 import { VUES, geo, xPix, xReel, dessiner, lireSurvol } from './dessin.js';
 import { ouvrirBoite } from './boite.js';
 import { VOLET, ouvrirComparaison, prevenir, attendreEtude } from './comparaison.js';
+import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from './affichage.js';
+import { lireVoixHaute, arreterLecture, lectureEnCours } from './voix.js';
+import { loupeOuverte, basculerLoupe, copierDessin, viserLoupe } from './loupe.js';
+import { phrasesDescription, remplirPanneau, placePanneau } from './panneau.js';
+import { annoncerTexte, deplacerSelection, decrireObjet, pointObjet, objetsDessin, memeObjet, montrerBulle, cacherBulle, clavierMenu } from './clavier.js';
 import {
   boiteNouvelleEtude, boiteAbscisses, boiteNoeud, boiteMateriau, boiteSection, boiteLiaison,
   boiteForce, boiteRepartie, boitePesanteur, boiteValeur, boiteValeurLiaison, boiteValeurForce, boiteValeurRepartie
@@ -14,12 +19,14 @@ import {
 const historique = D.creerHistorique(D.etudeVide());
 const app = {
   etude: historique.courant(), res: null, aff: null, vue: 'modele', outil: null, palette: null, message: null, enregistre: true,
+  selection: null, auClavier: false, panneau: null,
   /** Seule porte de modification de l'étude : historique, calcul et dessin suivent. */
   modifier(operation) {
-    const r = historique.modifier(operation);
+    const avant = app.etude, r = historique.modifier(operation);
     app.message = null;
     app.actualiser();
     garder();
+    annoncerTexte(D.annoncer(avant, app.etude).join('. '));
     return r;
   },
   /** Même chose hors d'une boîte : l'erreur s'affiche dans la zone de message. */
@@ -27,6 +34,8 @@ const app = {
     try { return app.modifier(operation); } catch (err) { app.signaler(err.message); return undefined; }
   },
   signaler(texte, genre) { app.message = { texte, genre: genre || 'erreur' }; afficherMessage(); },
+  /** Le panneau demandé par l'élève, sinon celui des réglages quand la place le permet. */
+  panneauVisible() { return app.panneau === null ? affichage.reg.description && placePanneau() !== 'seul' : app.panneau; },
   actualiser() {
     app.etude = historique.courant();
     app.aff = D.afficheurs(app.etude.unites);
@@ -41,7 +50,13 @@ const app = {
     app.message = null;
     afficher();
   },
-  choisirOutil(o) { app.outil = o; app.message = null; afficher(); },
+  choisirOutil(o) {
+    app.outil = o; app.message = null;
+    if (o && placePanneau() === 'seul') app.panneau = null; // le dessin doit être visible
+    if (o && !app.selection && app.etude.noeuds.length) app.selection = { genre: 'noeud', id: app.etude.noeuds[0].id };
+    afficher();
+    if (o) $('#dessin').focus({ preventScroll: true });
+  },
   ouvrirPalette(nom) {
     if (!pret()) return;
     if (app.palette === nom) { app.fermerPalette(); return; }
@@ -121,14 +136,16 @@ function outilRepartie(type) {
   };
 }
 Object.keys(D.LIAISONS).forEach(t => { OUTILS[t] = outilLiaison(t); });
+/** Écran étroit ou texte agrandi : la palette se referme pour laisser la place au dessin. */
+function etroit() { return innerWidth <= 760 || D.echelle(affichage.reg) > 1.3; }
 function prendre(nom) {
   const o = OUTILS[nom];
   if (o.valeurDabord) {
     app.choisirOutil(null);
-    o.valeurDabord(v => { if (innerWidth <= 760) app.palette = null; app.choisirOutil(Object.assign({}, o, { valeur: v })); });
+    o.valeurDabord(v => { if (etroit()) app.palette = null; app.choisirOutil(Object.assign({}, o, { valeur: v })); });
     return;
   }
-  if (innerWidth <= 760) app.palette = null; // écran étroit : laisser la place au dessin
+  if (etroit()) app.palette = null; // écran étroit : laisser la place au dessin
   app.choisirOutil(OUTILS[nom]);
 }
 function retirerNoeud(id) {
@@ -162,8 +179,13 @@ const DEMARCHE = [
   ['materiau', 'Matériau', () => { app.fermerPalette(); if (pret()) boiteMateriau(app); }, e => e.noeuds.length >= 2],
   ['section', 'Section', () => { app.fermerPalette(); if (pret()) boiteSection(app); }, e => !!e.section],
   ['liaisons', 'Liaisons', () => app.ouvrirPalette('liaisons'), e => e.liaisons.length > 0],
-  ['charges', 'Charges', () => app.ouvrirPalette('charges'), e => e.charges.length > 0]
+  ['charges', 'Charges', () => app.ouvrirPalette('charges'), e => e.charges.length > 0],
+  ['resultats', 'Résultats', () => { app.fermerPalette(); app.montrerVue('deformee'); }, () => app.res.etat === 'ok' && app.vue !== 'modele']
 ];
+const CONSIGNES = {
+  noeuds: 'ajoute, déplace ou supprime un nœud', materiau: 'choisis le matériau', section: 'choisis la section droite', liaisons: 'choisis une liaison, puis un nœud',
+  charges: 'choisis une charge, sa valeur, puis le nœud', resultats: 'choisis le résultat à voir'
+};
 const demarche = nom => DEMARCHE.find(d => d[0] === nom)[2];
 function valeurEnUnPoint() { if (app.res.etat !== 'ok') { app.signaler(app.res.message); return; } boiteValeur(app); }
 const BARRE = [
@@ -173,12 +195,14 @@ const BARRE = [
   ['vue-modele', 'Modèle', () => app.montrerVue('modele')], ['vue-deformee', 'Calculer / Déformée', () => app.montrerVue('deformee')],
   ['vue-pente', 'Pente', () => app.montrerVue('pente')], ['vue-T', 'T', () => app.montrerVue('T'), 'Effort tranchant'],
   ['vue-Mf', 'Mf', () => app.montrerVue('Mf'), 'Moment fléchissant'], ['vue-sSup', 'σ sup', () => app.montrerVue('sSup'), 'Contrainte, fibre supérieure'],
-  ['vue-sInf', 'σ inf', () => app.montrerVue('sInf'), 'Contrainte, fibre inférieure'], ['valeur', 'Valeur en un point', valeurEnUnPoint]
+  ['vue-sInf', 'σ inf', () => app.montrerVue('sInf'), 'Contrainte, fibre inférieure'], ['valeur', 'Valeur en un point', valeurEnUnPoint],
+  ['voir', 'Voir', ev => { ev.stopPropagation(); ouvrirMenu(2, $('#b-voir')); }, 'Choisir le résultat à afficher'],
+  ['description', 'Description', basculerPanneau, 'Décrire le dessin et les résultats en texte'], ['lire', 'Lire', lireTout, 'Lire à voix haute (touche V)'], ['loupe', 'Loupe', loupe, 'Loupe (touche L)']
 ];
 const MENUS = [
   ['Fichier', () => [['Nouvelle étude', () => boiteNouvelleEtude(app)], ['Ouvrir…', ouvrir], ['Exemples…', exemples], ['Reprendre la dernière étude', reprendre], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Enregistrer pour RDM 7 (.fle)', enregistrerFle], ['Imprimer', imprimerDessin, 'Ctrl+P'], ['Éditer la notice', editerNotice]]],
   ['Modéliser', () => [['Nœuds', demarche('noeuds')], ['Matériau', demarche('materiau')], ['Section droite', demarche('section')], ['Liaisons', demarche('liaisons')], ['Charges', demarche('charges')]]],
-  ['Résultats', () => ['deformee', 'pente', 'T', 'Mf', 'sSup', 'sInf'].map(v => [VUES[v].nom, () => app.montrerVue(v), '', app.vue === v])
+  ['Résultats', () => ['modele', 'deformee', 'pente', 'T', 'Mf', 'sSup', 'sInf'].map(v => [v === 'modele' ? 'Modèle' : VUES[v].nom, () => app.montrerVue(v), '', app.vue === v])
     .concat([['Valeur en un point', valeurEnUnPoint]])],
   ['Unités', () => [].concat(...Object.entries({ longueur: 'Abscisses', force: 'Forces', pente: 'Pentes' }).map(([g, nom]) =>
     Object.entries(D.UNITES[g]).map(([k, u]) => [nom + ' en ' + u.nom, () => app.essayer(e => { e.unites[g] = k; }), '', app.etude.unites[g] === k])))]
@@ -187,7 +211,23 @@ function comparer() {
   if (!pret()) return;
   ouvrirComparaison(app.etude, () => app.aff, etudeA => { if (etudeA && JSON.stringify(etudeA) !== JSON.stringify(app.etude)) remplacerEtude(etudeA); else afficher(); });
 }
-if (!VOLET) MENUS.push(['Affichage', () => [['Comparer deux études', comparer]]]);
+if (!VOLET) MENUS.push(['Affichage', () => [
+  ['Lecture facilitée', () => { if (affichage.reg.facile) reglagesParDefaut(); else changerReglages(D.reglagesFaciles()); }, '', affichage.reg.facile],
+  ['Réglages d\'affichage…', boiteReglages], ['Réglages par défaut', reglagesParDefaut], ['Description', basculerPanneau, '', app.panneauVisible()],
+  ['Lire à voix haute', lireTout, 'V'], ['Loupe', loupe, 'L', loupeOuverte()], ['Comparer deux études', comparer]]]);
+function basculerPanneau() {
+  app.panneau = !app.panneauVisible();
+  afficher();
+  if (app.panneau) $('#panneau').focus({ preventScroll: true });
+}
+function loupe() { basculerLoupe(); afficher(); }
+/** Lit la consigne, la description et les résultats ; un second appui arrête. */
+function lireTout() {
+  if (lectureEnCours()) { arreterLecture(); afficher(); return; }
+  const t = phrasesDescription(app);
+  lireVoixHaute([$('#outil').innerText.replace(/Arrêter$/, '').replace(/\s+/g, ' ')].concat(t.modele, t.resultat), m => app.signaler(m, 'attention'), majBoutonLire);
+}
+function majBoutonLire() { const b = $('#b-lire'); if (b) b.textContent = lectureEnCours() ? 'Arrêter la lecture' : 'Lire'; }
 function construireBarres() {
   MENUS.forEach(([nom], i) => $('#menus').append(html('button', {
     type: 'button', 'data-menu': nom, 'aria-haspopup': 'true',
@@ -195,20 +235,23 @@ function construireBarres() {
     onmouseenter: () => { if (menuOuvert !== null) ouvrirMenu(i); }
   }, nom)));
   BARRE.forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: 'b-' + b[0], title: b[3] || false, onclick: b[2] }, b[1]) : html('span', { class: 'sep' })));
-  DEMARCHE.forEach(([nom, lib, f]) => $('#gauche').append(html('button', { type: 'button', id: 'g-' + nom, onclick: f }, icone(nom), html('span', {}, lib))));
+  DEMARCHE.forEach(([nom, lib, f], i) => $('#gauche').append(html('button', { type: 'button', id: 'g-' + nom, onclick: f }, nom === 'resultats' ? null : icone(nom), html('span', {}, html('span', { class: 'rang' }, (i + 1) + ' '), lib))));
 }
 let menuOuvert = null;
 function remplirMenu(articles, x, y) {
   const m = $('#menu');
   m.innerHTML = '';
-  articles.forEach(([nom, f, raccourci, coche]) => m.append(html('button', { type: 'button', class: coche ? 'coche' : '', onclick: () => { fermerMenus(); f(); } },
+  articles.forEach(([nom, f, raccourci, coche]) => m.append(html('button', { type: 'button', role: coche === undefined ? 'menuitem' : 'menuitemcheckbox', 'aria-checked': coche === undefined ? false : String(!!coche), class: coche ? 'coche' : '', onclick: () => { fermerMenus(); f(); } },
     html('span', {}, nom), raccourci ? html('kbd', {}, raccourci) : null)));
   m.hidden = false;
   m.style.left = Math.max(0, Math.min(x, innerWidth - m.offsetWidth - 4)) + 'px';
   m.style.top = Math.max(0, Math.min(y, innerHeight - m.offsetHeight - 4)) + 'px';
+  if (app.auClavier) m.querySelector('button').focus();
 }
-function ouvrirMenu(i) {
-  const b = $('#menus').children[i], r = b.getBoundingClientRect();
+let origineMenu = null;
+function ouvrirMenu(i, depuis) {
+  const b = depuis || $('#menus').children[i], r = b.getBoundingClientRect();
+  origineMenu = b;
   fermerMenus();
   menuOuvert = i;
   b.classList.add('ouvert');
@@ -217,6 +260,7 @@ function ouvrirMenu(i) {
 function fermerMenus() {
   menuOuvert = null;
   $('#menu').hidden = true;
+  $('#menu').innerHTML = '';
   Array.from($('#menus').children).forEach(b => b.classList.remove('ouvert'));
 }
 
@@ -224,16 +268,22 @@ function fermerMenus() {
 function afficher() {
   const e = app.etude;
   if (app.vue !== 'modele' && app.res.etat !== 'ok') app.vue = 'modele';
+  const fo = document.activeElement, cleFocus = fo && (fo.id === 'arreter' ? 'arreter' : fo.dataset && fo.dataset.outil);
   document.title = (e.titre ? e.titre + ' – ' : '') + 'RDM Lycée – Flexion';
   $('#titre').textContent = e.titre;
   // barres
+  const etape = D.etapeEnCours(e, app.palette || etapeOutil(app.outil), app.vue);
   $('#b-annuler').disabled = !historique.peutAnnuler();
   $('#b-retablir').disabled = !historique.peutRetablir();
   ['modele'].concat(Object.keys(VUES)).forEach(v => $('#b-vue-' + v).classList.toggle('actif', app.vue === v));
   DEMARCHE.forEach(([nom, , , fait]) => {
     $('#g-' + nom).classList.toggle('fait', fait(e));
     $('#g-' + nom).classList.toggle('actif', app.palette === nom);
+    $('#g-' + nom).classList.toggle('enCours', nom === etape);
+    if (nom === etape) $('#g-' + nom).setAttribute('aria-current', 'step'); else $('#g-' + nom).removeAttribute('aria-current');
   });
+  $('#b-voir').textContent = 'Voir : ' + (app.vue === 'modele' ? 'Modèle' : VUES[app.vue].nom.replace('Contrainte, fibre', 'σ fibre')) + ' ▾';
+  document.body.classList.toggle('sansEtude', !e.noeuds.length); document.body.classList.toggle('paletteOuverte', !!app.palette);
   // palette
   const p = $('#palette');
   p.hidden = !app.palette;
@@ -252,7 +302,8 @@ function afficher() {
   if (app.outil) {
     o.append(html('strong', {}, 'Outil : ' + app.outil.nom + (app.outil.valeur ? ' ' + app.outil.valeur.texte : '')), ' – ' + app.outil.attente + '. ', html('span', { class: 'fin' }, 'Échap ou clic droit pour arrêter.'),
       html('button', { type: 'button', id: 'arreter', onclick: () => app.choisirOutil(null) }, 'Arrêter'));
-  } else if (e.noeuds.length) o.append('Aucun outil. Choisis une étape à gauche, ou clique sur un nœud, une liaison ou une charge pour modifier ou supprimer.');
+  } else if (affichage.reg.facile) o.append(html('strong', {}, 'Étape ' + (D.ETAPES.indexOf(etape) + 1) + ' sur 6, ' + DEMARCHE.find(q => q[0] === etape)[1]), ' : ' + (e.noeuds.length ? CONSIGNES[etape] : 'clique sur Nouvelle étude') + '.');
+  else if (e.noeuds.length) o.append('Aucun outil. Choisis une étape à gauche, ou clique sur un nœud, une liaison ou une charge pour modifier ou supprimer.');
   else o.append('Aucune étude ouverte.');
   // barre d'état
   const et = $('#etat');
@@ -261,9 +312,27 @@ function afficher() {
   [['Nœuds', String(e.noeuds.length)], ['Matériau', e.materiau.nom], ['Section', s], ['Unités', app.aff.x.nom + ', ' + app.aff.force.nom + ', ' + app.aff.pente.nom + ', mm, MPa'], ['g', D.fr(e.g) + ' m/s²']]
     .forEach(([a, b]) => et.append(html('span', {}, html('em', {}, a + ' : '), b)));
   afficherMessage();
-  dessiner(contexte());
+  // panneau Description
+  const vis = app.panneauVisible(), z = $('#zone');
+  $('#panneau').hidden = !vis;
+  z.className = vis ? placePanneau() : '';
+  $('#b-description').classList.toggle('actif', vis); $('#b-description').setAttribute('aria-pressed', vis);
+  $('#b-loupe').classList.toggle('actif', loupeOuverte()); $('#b-loupe').setAttribute('aria-pressed', loupeOuverte());
+  majBoutonLire();
+  if (vis) remplirPanneau(app);
+  // l'élément choisi au clavier existe encore ?
+  if (app.selection && !objetsDessin(e).some(q => memeObjet(q, app.selection))) app.selection = null;
+  redessiner();
+  // la palette et la consigne sont refaites : rendre le focus au même bouton
+  if (cleFocus && !document.contains(fo)) { const q = cleFocus === 'arreter' ? $('#arreter') : $('[data-outil="' + cleFocus + '"]'); (q || $('#dessin')).focus({ preventScroll: true }); }
 }
-function contexte() { return { etude: app.etude, res: app.res, vue: app.vue, outil: app.outil, aff: app.aff }; }
+function redessiner() {
+  dessiner(contexte());
+  copierDessin();
+}
+function contexte() { return { etude: app.etude, res: app.res, vue: app.vue, outil: app.outil, aff: app.aff, etape: D.etapeEnCours(app.etude, app.palette || etapeOutil(app.outil), app.vue), selection: app.auClavier && document.activeElement === $('#dessin') ? app.selection : null }; }
+/** Étape à laquelle appartient un outil. */
+function etapeOutil(o) { return o ? Object.keys(PALETTES).find(p => PALETTES[p].articles.some(a => a[0] === o.id || (a[0] === 'supprimer' && o.id === 'supprimer_' + p.replace(/s$/, '')))) : null; }
 function afficherMessage() {
   const m = $('#message'), r = app.res, e = app.etude;
   let texte = '', genre = '';
@@ -271,11 +340,12 @@ function afficherMessage() {
   else if (!e.noeuds.length) texte = '';
   else if (r.etat === 'ok') {
     const x = r.extrema, a = app.aff;
-    texte = 'Calcul à jour.  Flèche maximale : ' + a.fleche.txt(x.v.abs.val) + ' à x = ' + a.x.txt(x.v.abs.x) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
+    if (affichage.reg.facile) texte = 'Calcul à jour. ' + D.decrireResultat(e, r, app.vue === 'modele' ? 'deformee' : app.vue)[0];
+    else texte = 'Calcul à jour.  Flèche maximale : ' + a.fleche.txt(x.v.abs.val) + ' à x = ' + a.x.txt(x.v.abs.x) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
       '   |   Mf maximal : ' + a.moment.txt(x.Mf.abs.val) + ' à x = ' + a.x.txt(x.Mf.abs.x) +
       '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)';
     genre = 'ok';
-    if (r.sigmaMax > e.materiau.sigmaE) { texte += '. La limite élastique est dépassée.'; genre = 'attention'; }
+    if (r.sigmaMax > e.materiau.sigmaE) { texte += (affichage.reg.facile ? ' ' : '. ') + 'La limite élastique est dépassée.'; genre = 'attention'; }
   } else if (r.etat === 'incomplet') { texte = r.message; genre = 'info'; }
   else { texte = r.message; genre = 'erreur'; }
   m.textContent = texte;
@@ -355,20 +425,77 @@ function articlesLiaison(l) {
     : [['Remplacer : ' + nom, () => { app.palette = 'liaisons'; app.choisirOutil(null); app.signaler('Choisis la nouvelle liaison puis clique sur le nœud ' + D.numero(app.etude, l.noeud) + ' : elle remplacera l\'ancienne.', 'info'); }]];
   return m.concat([['Supprimer : ' + nom, () => app.essayer(e => D.supprimerLiaison(e, l.id))]]);
 }
-function annuler() { if (historique.peutAnnuler()) { historique.annuler(); app.message = null; app.actualiser(); garder(); } }
-function retablir() { if (historique.peutRetablir()) { historique.retablir(); app.message = null; app.actualiser(); garder(); } }
+function annuler() { if (historique.peutAnnuler()) remonter(historique.annuler, 'Annulé'); }
+function retablir() { if (historique.peutRetablir()) remonter(historique.retablir, 'Rétabli'); }
+function remonter(f, mot) {
+  const avant = app.etude;
+  f();
+  app.message = null;
+  app.actualiser();
+  garder();
+  annoncerTexte(mot + '. ' + D.annoncer(avant, app.etude).join('. '));
+}
 function clavier(ev) {
   if ($('#boite').open) return;
+  if (clavierMenu(ev, fermerMenus, menuOuvert === null || origineMenu === $('#b-voir') ? null : pas => ouvrirMenu((menuOuvert + pas + MENUS.length) % MENUS.length))) return;
   if (ev.key === 'Escape') {
-    if (!$('#menu').hidden) fermerMenus();
+    cacherBulle();
+    if (!$('#menu').hidden) { const o = origineMenu; fermerMenus(); (o && document.contains(o) ? o : $('#dessin')).focus(); }
     else if (app.outil) app.choisirOutil(null);
     else if (app.palette) app.fermerPalette();
     return;
+  }
+  if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName)) {
+    if (ev.key.toLowerCase() === 'l') { loupe(); ev.preventDefault(); return; }
+    if (ev.key.toLowerCase() === 'v') { lireTout(); ev.preventDefault(); return; }
+    if (ev.target === $('#dessin') && clavierDessin(ev)) { ev.preventDefault(); return; }
+    if (ev.target.parentElement === $('#menus') && ev.key === 'ArrowDown') { ev.preventDefault(); ouvrirMenu(Array.from($('#menus').children).indexOf(ev.target)); return; }
   }
   if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
   const k = ev.key.toLowerCase();
   const f = k === 'z' && !ev.shiftKey ? annuler : (k === 'y' || (k === 'z' && ev.shiftKey) ? retablir : { s: enregistrer, o: ouvrir, p: imprimerDessin }[k]);
   if (f) { ev.preventDefault(); f(); }
+}
+
+/** Dessin au clavier : flèches, Entrée, Suppr. */
+function clavierDessin(ev) {
+  if (!app.etude.noeuds.length) return false;
+  if (/^(Arrow|Home$|End$)/.test(ev.key)) { choisirObjet(deplacerSelection(app.etude, app.selection, ev.key)); return true; }
+  if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'Delete') return false;
+  if (!app.selection) { choisirObjet(deplacerSelection(app.etude, null, 'Home')); return true; }
+  const s = app.selection, o = app.outil, n = s.genre === 'noeud' ? s.id : objetsDessin(app.etude).find(q => memeObjet(q, s)).noeud;
+  if (ev.key === 'Delete') {
+    if (s.genre === 'noeud') retirerNoeud(s.id);
+    else app.essayer(e => (s.genre === 'liaison' ? D.supprimerLiaison : D.supprimerCharge)(e, s.id));
+    return true;
+  }
+  if (!o) { ouvrirMenuSelection(); return true; }
+  if (o.cible === 'noeud') o.agir(n, o);
+  else if (o.cible === 'poutre') {
+    // milieu du tronçon qui suit le nœud choisi ; l'abscisse se corrige dans la boîte
+    const l = app.etude.noeuds, i = Math.min(l.findIndex(q => q.id === n), l.length - 2);
+    o.agir(+((l[i].x + l[i + 1].x) / 2).toPrecision(6));
+  } else {
+    const q = o.cible === 'liaison' ? app.etude.liaisons.find(x => x.id === s.id || (s.genre === 'noeud' && x.noeud === n))
+      : app.etude.charges.find(x => x.id === s.id || (s.genre === 'noeud' && x.noeud === n));
+    if (q) o.agir(q.id); else app.signaler('Choisis ' + (o.cible === 'liaison' ? 'une liaison' : 'une charge') + ' avec les flèches haut et bas.', 'info');
+  }
+  return true;
+}
+function choisirObjet(o) {
+  app.selection = o;
+  redessiner();
+  if (!o) return;
+  const t = decrireObjet(app, o), [x, y] = pointObjet(app, o), r = $('#dessin').getBoundingClientRect();
+  annoncerTexte(t);
+  montrerBulle(t, r.left + x * r.width / geo.W, r.top + y * r.height / geo.H + 20);
+  viserLoupe(x, y);
+}
+function ouvrirMenuSelection() {
+  const s = app.selection, [x, y] = pointObjet(app, s), r = $('#dessin').getBoundingClientRect();
+  cacherBulle();
+  origineMenu = $('#dessin');
+  menuObjet({ [s.genre]: s.id }, { stopPropagation() {}, clientX: r.left + x * r.width / geo.W, clientY: r.top + y * r.height / geo.H });
 }
 
 /* ---------------- fichier ---------------- */
@@ -453,10 +580,23 @@ function imprimerDessin() {
 
 /* ---------------- démarrage ---------------- */
 construireBarres();
+affichage.surChangement = () => { if (app.aff) { app.panneau = null; afficher(); } };
+chargerReglages();
 if (VOLET) document.body.classList.add('volet');
 $('#dessin').addEventListener('click', clicDessin);
-$('#dessin').addEventListener('mousemove', ev => { const [x, y] = position(ev); lireSurvol(contexte(), x, y); });
-$('#dessin').addEventListener('mouseleave', () => lireSurvol(contexte(), -1, -1));
+$('#dessin').addEventListener('mousemove', ev => {
+  const [x, y] = position(ev), q = ev.target.closest && ev.target.closest('[data-bulle]');
+  lireSurvol(contexte(), x, y);
+  viserLoupe(x, y);
+  montrerBulle(q ? q.dataset.bulle : '', ev.clientX, ev.clientY);
+});
+$('#dessin').addEventListener('mouseleave', () => { lireSurvol(contexte(), -1, -1); cacherBulle(); });
+$('#dessin').addEventListener('focus', () => { if (app.auClavier && app.etude.noeuds.length) choisirObjet(app.selection || deplacerSelection(app.etude, null, 'Home')); });
+$('#dessin').addEventListener('blur', () => { cacherBulle(); if ($('#dessin .selection')) redessiner(); });
+// l'élève se sert-il du clavier ou de la souris ? (contour de l'élément choisi)
+document.addEventListener('keydown', ev => { if (/^(Tab|Enter| |Home|End|Arrow.*)$/.test(ev.key)) app.auClavier = true; }, true);
+document.addEventListener('pointerdown', () => { app.auClavier = false; }, true);
+['fermee', 'close'].forEach(q => $('#boite').addEventListener(q, () => { if (!$('#boite').open && (app.outil || document.activeElement === document.body)) $('#dessin').focus({ preventScroll: true }); }));
 $('#dessin').addEventListener('contextmenu', ev => {
   ev.preventDefault();
   if (app.outil) { app.choisirOutil(null); return; }
@@ -466,7 +606,7 @@ $('#dessin').addEventListener('contextmenu', ev => {
 document.addEventListener('click', ev => { if (!ev.target.closest('#menu')) fermerMenus(); });
 document.addEventListener('keydown', clavier);
 $('#fichier').addEventListener('change', fichierChoisi);
-window.addEventListener('resize', () => dessiner(contexte()));
+window.addEventListener('resize', () => afficher());
 window.addEventListener('afterprint', () => { $('#impression').innerHTML = ''; });
 window.addEventListener('beforeunload', ev => { if (!app.enregistre) ev.preventDefault(); });
 app.actualiser();

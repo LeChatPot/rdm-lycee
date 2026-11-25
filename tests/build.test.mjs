@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { construire, construireThermique, construirePont, regrouperMoteur } from '../scripts/build.mjs';
+import { construire, construireThermique, construirePont, construireOuverture, regrouperMoteur } from '../scripts/build.mjs';
 import M from '../src/moteur/index.js';
 
 test('le moteur regroupé donne les mêmes résultats que les modules ES', () => {
@@ -42,6 +42,13 @@ test('la page dist/pont_thermique.html est autonome (aucune ressource externe)',
   assert.doesNotMatch(html, /<script[^>]+src=/i);
   assert.doesNotMatch(html, /<link[^>]+rel="stylesheet"/i);
   assert.doesNotMatch(html, /(src|href)="https?:\/\//i);
+});
+
+test('lecture facilitée : la page qui ouvre le logiciel mène au bon réglage, sans ressource externe', () => {
+  const html = construireOuverture('index.html');
+  assert.ok(html.includes('url=index.html?mode=facile"'));
+  assert.ok(html.includes('<a href="index.html?mode=facile">'));
+  assert.ok(!html.includes('http:') && !html.includes('https:'));
 });
 
 test('la page dist/thermique.html est autonome (aucune ressource externe)', () => {

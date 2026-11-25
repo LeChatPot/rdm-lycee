@@ -16,8 +16,8 @@ const lire = (...p) => readFileSync(join(racine, ...p), 'utf8');
 // Ordre des modules : chaque module ne dépend que des précédents.
 const MODULES = {
   moteur: ['outils.js', 'materiaux.js', 'sections.js', 'calcul.js', 'index.js'],
-  modele: ['nombres.js', 'etude.js', 'historique.js', 'resolution.js', 'notice.js', 'sauvegarde.js', 'fichier_rdm7.js', 'exemples.js', 'index.js'],
-  interface: ['base.js', 'boite.js', 'dessin.js', 'boites.js', 'comparaison.js', 'app.js']
+  modele: ['nombres.js', 'etude.js', 'historique.js', 'resolution.js', 'notice.js', 'sauvegarde.js', 'fichier_rdm7.js', 'exemples.js', 'reglages.js', 'placement.js', 'description.js', 'index.js'],
+  interface: ['base.js', 'boite.js', 'affichage.js', 'dessin.js', 'boites.js', 'comparaison.js', 'voix.js', 'loupe.js', 'panneau.js', 'clavier.js', 'app.js']
 };
 
 /** Assemble les modules ES d'un dossier de src/ (imports et exports retirés). */
@@ -67,6 +67,22 @@ export function construirePont() {
     .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${css}</style>`)
     .replace('<script id="pont" src="pont.bundle.js"></script>', () => `<script id="pont">\n${code}</script>`);
 }
+/** Page qui ouvre directement la lecture facilitée (dist/lecture_facilitee.html). */
+export function construireOuverture(cible) {
+  const a = cible + '?mode=facile';
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>RDM Lycée – lecture facilitée</title>
+<meta http-equiv="refresh" content="0; url=${a}">
+</head>
+<body style="font: 24px/1.5 Arial, sans-serif">
+<p><a href="${a}">Ouvrir RDM Lycée en lecture facilitée</a></p>
+</body>
+</html>
+`;
+}
 /** Produit le HTML autonome complet. */
 export function construire() {
   let html = lire('src', 'interface', 'index.html');
@@ -96,5 +112,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   writeFileSync(join(racine, 'dist', '.nojekyll'), '');
   writeFileSync(join(racine, 'dist', 'thermique.html'), construireThermique());
   writeFileSync(join(racine, 'dist', 'pont_thermique.html'), construirePont());
+  writeFileSync(join(racine, 'dist', 'lecture_facilitee.html'), construireOuverture('index.html'));
   console.log(`dist/index.html généré (${(html.length / 1024).toFixed(0)} Ko, autonome, hors ligne) dist/thermique.html et dist/pont_thermique.html`);
 }

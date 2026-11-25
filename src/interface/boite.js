@@ -20,9 +20,10 @@ export function ouvrirBoite({ titre, corps, valider, large, boutons, sansOK, id 
       return;
     }
     b.close();
+    b.dispatchEvent(new Event('fermee'));
   };
   b.append(
-    html('h2', {}, titre), html('div', { class: 'corps' }, corps), erreur,
+    html('h2', { id: 'titreBoite' }, titre), html('div', { class: 'corps' }, corps), erreur,
     html('div', { class: 'actions' }, boutons || [],
       sansOK ? html('button', { type: 'button', class: 'principal', 'data-action': 'fermer', onclick: () => b.close() }, 'Fermer')
         : [html('button', { type: 'button', class: 'principal', 'data-action': 'ok', onclick: ok }, 'OK'),

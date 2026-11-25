@@ -94,7 +94,7 @@ export function boiteMateriau(app) {
   const m0 = app.etude.materiau;
   let code = m0.code || '';
   const source = html('p', { class: 'source' });
-  const listeM = html('div', { class: 'bibliotheque', role: 'listbox', 'aria-label': 'Bibliothèque de matériaux' });
+  const listeM = html('div', { class: 'bibliotheque', role: 'group', 'aria-label': 'Bibliothèque de matériaux' });
   const corps = [html('div', { class: 'deux' }, listeM, html('div', {},
     champ('nom', 'Nom', m0.nom), champ('E', 'Module de Young E', D.pourChamp(m0.E / 1e6), 'MPa'),
     champ('rho', 'Masse volumique ρ', D.pourChamp(m0.rho), 'kg/m³'),
@@ -145,6 +145,7 @@ export function boiteSection(app) {
   const formes = html('div', { class: 'formes' }), zone = html('div', { class: 'parametres' });
   const croquis = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   croquis.setAttribute('class', 'croquis');
+  croquis.setAttribute('role', 'img'); croquis.setAttribute('aria-label', 'Croquis de la section droite');
   const car = html('table', { class: 'caracteristiques' });
   function definition(strict) {
     if (type === 'profil') {
@@ -172,7 +173,7 @@ export function boiteSection(app) {
     formes.querySelectorAll('button').forEach(q => q.classList.toggle('choisi', q.dataset.forme === type));
     zone.innerHTML = '';
     if (type === 'profil') {
-      const l = html('div', { class: 'bibliotheque profils', role: 'listbox', 'aria-label': 'Profilés' });
+      const l = html('div', { class: 'bibliotheque profils', role: 'group', 'aria-label': 'Profilés' });
       zone.append(html('div', { class: 'choix' }, ['IPE', 'HEA', 'HEB'].map(f => html('label', {},
         html('input', { type: 'radio', name: 'famille', value: f, checked: f === famille, onchange: () => { famille = f; afficher(); } }), f))), l);
       Object.keys(M.PROFILES).filter(n => n.startsWith(famille + ' ')).forEach(n => l.append(html('button', {
