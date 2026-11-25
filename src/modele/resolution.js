@@ -118,6 +118,9 @@ export function resoudre(e) {
   };
 }
 
+/** Masse de la poutre (kg). */
+export function massePoutre(e) { return M.section(e.section).A * e.materiau.rho * longueur(e); }
+
 /** Longueur de référence de la flèche en x : travée entre deux appuis, ou console. */
 export function longueurReference(e, x) {
   var ap = e.noeuds.filter(function (n) { return e.liaisons.some(function (l) { return l.noeud === n.id && /v/.test(LIAISONS[l.type].groupe); }); }).map(function (n) { return n.x; });

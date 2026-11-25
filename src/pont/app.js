@@ -9,7 +9,9 @@ import { fr, pourChamp } from '../modele/nombres.js';
 import { CONDUCTIVITES, SOURCE_LAMBDA } from '../thermique/materiaux.js';
 import { TYPES_PAROI, SOURCE_RS } from '../thermique/paroi.js';
 import { calculerPont, temperatureEn, isotherme } from './calcul.js';
-import { etudePontVide, ajouterBloc, modifierBloc, supprimerBloc, ordonnerBloc, lireEtudePont } from './etude.js';
+import { comparerCriteres, texteEcart, bilanCriteres } from '../modele/criteres.js';
+import { tableauAB } from '../interface/tableau_ab.js';
+import { etudePontVide, garderReference, ajouterBloc, modifierBloc, supprimerBloc, ordonnerBloc, lireEtudePont } from './etude.js';
 import { EXEMPLES_PONT, zoneAir } from './exemples.js';
 
 const CLE = 'rdm-lycee-pont', TEINTES = ['#8fa3b8', '#c9b48a', '#d98f7a', '#7fb3a0', '#b59ac9', '#d6c36a'];
@@ -27,6 +29,27 @@ function garder() {
 function relire() { try { const o = JSON.parse(stockage().getItem(CLE)); return o && { date: o.date, etude: lireEtudePont(o.etude) }; } catch (err) { return null; } }
 function signaler(texte, genre) { message = { texte, genre }; afficherMessage(); }
 function actualiser() { et = historique.courant(); res = calculerPont(et.blocs); afficher(); }
+/** Nouvelle coupe : la référence A est gardée. */
+function changerCoupe(e) { e.reference = et.reference; remplacer(e); }
+function comparerCoupe() {
+  if (et.reference) { modifier(q => garderReference(q, null)); return; }
+  if (!res.ok) { signaler(res.message, 'info'); return; }
+  modifier(q => garderReference(q, { titre: et.titre, phi: res.phi, psi: res.psi, Tmin: res.Tmin, fRsi: res.fRsi }));
+  signaler('Cette coupe est la référence A. Modifie-la, ou ouvre une autre coupe : elle sera B.', 'info');
+}
+function criteresCoupes() {
+  const a = et.reference, l = (nom, k, sens, texte, mieux, signe) => ({ nom, a: a[k], b: res[k], sens, texte, mieux, signe });
+  return comparerCriteres([l('Pertes Φ', 'phi', 'min', v => fr(v, 2) + ' W/m', 'moins de pertes'), l('Pont thermique ψ', 'psi', 'min', v => fr(v, 3) + ' W/(m·K)', 'pont plus faible', true), l('Face intérieure la plus froide', 'Tmin', 'max', v => fr(v, 1) + ' °C', 'moins froide', true), l('Facteur f', 'fRsi', 'max', v => fr(v, 2), 'moins de risque d\'humidité', true)]);
+}
+function afficherComparaison() {
+  const z = $('#tableauAB'), vu = vue === 'comparaison';
+  z.hidden = !vu; $('#dessin').style.display = vu ? 'none' : '';
+  z.replaceChildren();
+  if (!vu) return;
+  if (!res.ok) { z.textContent = res.message; return; }
+  const l = criteresCoupes(), n = ['A : ' + et.reference.titre, 'B : ' + (et.titre || 'coupe actuelle')];
+  z.replaceChildren(tableauAB(l, n[0], n[1], texteEcart, false), html('p', { class: 'bilanAB' }, bilanCriteres(l, 'A', 'B')));
+}
 function remplacer(e) { modifier(q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, e); }); }
 
 /* ---------------- boîtes ---------------- */
@@ -87,11 +110,11 @@ function boiteBloc(c, copie) {
 }
 function boiteNouvelle() {
   ouvrirBoite({ id: 'nouvelle', titre: 'Nouvelle coupe', corps: [champ('titre', 'Nom de l\'étude (facultatif)', '', undefined, { autofocus: true })],
-    valider: bo => { const t = bo.querySelector('[name=titre]').value.trim(), v = etudePontVide(); v.titre = t; remplacer(v); vue = 'coupe'; afficher(); } });
+    valider: bo => { const t = bo.querySelector('[name=titre]').value.trim(), v = etudePontVide(); v.titre = t; changerCoupe(v); vue = 'coupe'; afficher(); } });
 }
 function boiteExemples() {
   const b = ouvrirBoite({ id: 'exemples', titre: 'Exemples', sansOK: true, corps: [html('div', { class: 'bibliotheque' }, EXEMPLES_PONT.map((x, i) => html('button', {
-    type: 'button', 'data-exemple': i, onclick: () => { b.close(); remplacer(x.etude()); }
+    type: 'button', 'data-exemple': i, onclick: () => { b.close(); changerCoupe(x.etude()); }
   }, x.nom))), html('p', { class: 'aide' }, 'L\'exemple remplace l\'étude en cours (Ctrl+Z pour revenir). Repère : pour un plancher intermédiaire et un mur en béton, les Règles Th-Bat (§ 5.3.1.4) donnent par défaut ψ = 1,14 isolé par l\'intérieur et 0,11 par l\'extérieur, avec des hypothèses défavorables.')] });
 }
 
@@ -179,6 +202,9 @@ function isothermes(s, X, Y) {
 
 /* ---------------- affichage ---------------- */
 function afficher() {
+  if (vue === 'comparaison' && !et.reference) vue = 'coupe';
+  $('#onglet-comparaison').hidden = !et.reference;
+  $('#b-comparer').classList.toggle('actif', !!et.reference); $('#b-comparer').textContent = et.reference ? 'Oublier la référence A' : 'Garder comme référence A';
   document.title = (et.titre ? et.titre + ' – ' : '') + 'RDM Lycée – Pont thermique';
   $('#titre').textContent = et.titre;
   $('#b-annuler').disabled = !historique.peutAnnuler(); $('#b-retablir').disabled = !historique.peutRetablir();
@@ -194,7 +220,8 @@ function afficher() {
     .concat(res.L2D !== undefined ? [['L2D', fr(res.L2D, 3) + ' W/(m·K)']] : []).concat(res.ok ? [['Maillage', fr(res.noeuds) + ' nœuds, écart ' + fr(res.ecartMaillage * 100, 2) + ' %'], ['Dimensions', 'mm']] : [['Dimensions', 'mm']])
     .forEach(([a, b]) => e.append(html('span', {}, html('em', {}, a + ' : '), b)));
   afficherMessage();
-  dessiner();
+  afficherComparaison();
+  if (vue !== 'comparaison') dessiner();
 }
 function phrase() {
   if (res.psi === undefined) return 'Flux entrant Φ = ' + fr(res.phi, 2) + ' W par mètre.' + (res.L2D === undefined ? ' ψ demande une zone intérieure et une zone extérieure, chacune à une seule température.' : ' Aucune paroi courante trouvée aux bords : ψ n\'est pas calculé.');
@@ -211,6 +238,7 @@ function afficherMessage() {
   else if (!res.ok) { texte = res.message; genre = 'info'; }
   else if (res.ecartMaillage > 0.01) { texte = phrase() + '\nAttention : le résultat dépend encore du maillage (écart ' + fr(res.ecartMaillage * 100, 1) + ' %).'; genre = 'attention'; }
   else if (res.psi !== undefined && Math.abs(res.psi) > 1e-6 && res.parois.some(p => p.l < 1 - 1e-9)) { texte = phrase() + '\nAttention : un bord de la coupe est à moins de 1 m de la liaison ; éloigne-le pour que ψ soit juste.'; genre = 'attention'; }
+  else if (vue === 'comparaison') { texte = 'Pour chaque critère, la meilleure valeur est encadrée. Écart de moins de 2 % : presque égal.'; genre = 'ok'; }
   else { texte = phrase() + (vue === 'isothermes' ? '\nClique sur la coupe pour lire une température.' : ''); genre = 'ok'; }
   m.textContent = texte;
   m.className = genre;
@@ -289,9 +317,9 @@ function retablir() { if (historique.peutRetablir()) { historique.retablir(); me
 
 /* ---------------- démarrage ---------------- */
 [['nouvelle', 'Nouvelle coupe', boiteNouvelle], ['exemples', 'Exemples', boiteExemples], ['ouvrir', 'Ouvrir', ouvrir], ['enregistrer', 'Enregistrer', enregistrer], ['editer', 'Éditer', editer], null,
-  ['annuler', 'Annuler', annuler], ['retablir', 'Rétablir', retablir]]
+  ['annuler', 'Annuler', annuler], ['retablir', 'Rétablir', retablir], null, ['comparer', 'Garder comme référence A', comparerCoupe]]
   .forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: 'b-' + b[0], onclick: b[2] }, b[1]) : html('span', { class: 'sep' })));
-[['coupe', 'Coupe'], ['isothermes', 'Isothermes']].forEach(([v, t]) => $('#onglets').append(html('button', { type: 'button', role: 'tab', id: 'onglet-' + v, 'data-vue': v, onclick: () => { vue = v; message = null; point = null; afficher(); } }, t)));
+[['coupe', 'Coupe'], ['isothermes', 'Isothermes'], ['comparaison', 'Comparaison A / B']].forEach(([v, t]) => $('#onglets').append(html('button', { type: 'button', role: 'tab', id: 'onglet-' + v, 'data-vue': v, onclick: () => { vue = v; message = null; point = null; afficher(); } }, t)));
 $('#dessin').addEventListener('click', clicDessin);
 $('#listes').addEventListener('click', menuBloc);
 $('#listes').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('tr')) menuBloc(ev); });
@@ -307,7 +335,7 @@ $('#fichier').addEventListener('change', () => {
   const f = $('#fichier').files[0];
   if (f) f.text().then(t => remplacer(lireEtudePont(t))).catch(err => signaler(err.message, 'erreur'));
 });
-window.addEventListener('resize', dessiner);
+window.addEventListener('resize', () => { if (vue !== 'comparaison') dessiner(); });
 window.addEventListener('afterprint', () => { $('#impression').innerHTML = ''; });
 window.addEventListener('beforeunload', ev => { if (!garde) ev.preventDefault(); });
 actualiser();

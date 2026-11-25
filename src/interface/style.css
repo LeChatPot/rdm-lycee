@@ -71,6 +71,10 @@ main { position: relative; flex: 1; display: flex; min-height: 0; }
 #comparaison iframe { width: 100%; height: 100%; border: 1px solid var(--bord); }
 @media (max-width: 760px) { #comparaison .volets { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } #comparaison .tete { flex-wrap: wrap; } }
 
+/* tableau de comparaison */
+.tableauAB { border-collapse: collapse; background: var(--surface); margin: 0 auto; } .tableauAB th, .tableauAB td { border: 1px solid var(--bord); padding: .2rem .6rem; text-align: right; white-space: nowrap; } .tableauAB th { text-align: left; font-weight: 600; } .tableauAB thead th { background: var(--neutre); }
+.tableauAB .meilleur { border: 3px solid var(--focus); background: var(--accentClair); font-weight: 600; } .bilanAB { margin: .4rem 0 0; text-align: center; }
+#ecarts { overflow: auto; max-height: 42vh; }
 /* boîtes de dialogue */
 dialog { background: var(--surface); border: 1px solid var(--accent); border-radius: 0.214rem; padding: 0; min-width: 24.286rem; max-width: min(92vw, 30rem); max-height: 92vh; color: var(--texte); }
 dialog.large { max-width: min(94vw, 54.286rem); width: 54.286rem; }

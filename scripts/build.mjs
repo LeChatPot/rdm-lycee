@@ -16,8 +16,8 @@ const lire = (...p) => readFileSync(join(racine, ...p), 'utf8');
 // Ordre des modules : chaque module ne dépend que des précédents.
 const MODULES = {
   moteur: ['outils.js', 'materiaux.js', 'sections.js', 'calcul.js', 'index.js'],
-  modele: ['nombres.js', 'etude.js', 'historique.js', 'resolution.js', 'notice.js', 'sauvegarde.js', 'fichier_rdm7.js', 'exemples.js', 'reglages.js', 'placement.js', 'description.js', 'index.js'],
-  interface: ['base.js', 'boite.js', 'affichage.js', 'dessin.js', 'boites.js', 'comparaison.js', 'voix.js', 'loupe.js', 'panneau.js', 'clavier.js', 'app.js']
+  modele: ['nombres.js', 'etude.js', 'historique.js', 'resolution.js', 'notice.js', 'sauvegarde.js', 'fichier_rdm7.js', 'exemples.js', 'reglages.js', 'placement.js', 'description.js', 'criteres.js', 'index.js'],
+  interface: ['base.js', 'boite.js', 'affichage.js', 'dessin.js', 'boites.js', 'tableau_ab.js', 'comparaison.js', 'voix.js', 'loupe.js', 'panneau.js', 'clavier.js', 'app.js']
 };
 
 /** Assemble les modules ES d'un dossier de src/ (imports et exports retirés). */
@@ -46,7 +46,7 @@ function regrouperInterface() {
 }
 /** Page Thermique : tout dans une seule fonction (sans le moteur des poutres). */
 function regrouperThermique() {
-  MODULES.thermique = ['../modele/nombres.js', '../modele/historique.js', 'materiaux.js', 'paroi.js', 'humidite.js', 'confort.js', 'carbone.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', 'app.js'];
+  MODULES.thermique = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', 'materiaux.js', 'paroi.js', 'humidite.js', 'confort.js', 'carbone.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', '../interface/tableau_ab.js', 'app.js'];
   return `(function () {\n'use strict';\n${assembler('thermique')}\n})();\n`.replace("'use strict';", "'use strict';\nvar D = { nombreObligatoire: function (a, b, c) { return nombreObligatoire(a, b, c); } };");
 }
 /** Produit la page Thermique autonome (dist/thermique.html). */
@@ -59,7 +59,7 @@ export function construireThermique() {
 }
 /** Produit la page Pont thermique autonome (dist/pont_thermique.html). */
 export function construirePont() {
-  MODULES.pont = ['../modele/nombres.js', '../modele/historique.js', '../thermique/materiaux.js', '../thermique/paroi.js', 'calcul.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', 'app.js'];
+  MODULES.pont = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../thermique/materiaux.js', '../thermique/paroi.js', 'calcul.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', '../interface/tableau_ab.js', 'app.js'];
   const code = `(function () {\n'use strict';\n${assembler('pont')}\n})();\n`.replace("'use strict';", "'use strict';\nvar D = { nombreObligatoire: function (a, b, c) { return nombreObligatoire(a, b, c); } };");
   const css = lire('src', 'interface', 'style.css') + lire('src', 'thermique', 'style.css') + lire('src', 'pont', 'style.css');
   if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code pont');

@@ -5,6 +5,7 @@
    ===================================================================== */
 import { $, html } from './base.js';
 import { affichage } from './affichage.js';
+import { tableauAB } from './tableau_ab.js';
 
 /** Lettre du volet si cette page est affichée dans la comparaison. */
 export const VOLET = (() => { const v = new URLSearchParams(location.search).get('volet'); return v === 'A' || v === 'B' ? v : null; })();
@@ -16,14 +17,14 @@ export function ouvrirComparaison(depart, aff, fin) {
   const cadre = v => html('iframe', { src: url + '?volet=' + v + D.ecrireAdresse(affichage.reg).replace('?', '&'), title: 'Étude ' + v });
   volets = { A: { cadre: cadre('A') }, B: { cadre: cadre('B') } };
   const bandeau = html('div', { id: 'ecarts', role: 'status' }, 'Modifie l\'étude B : les écarts s\'affichent ici.');
-  const z = html('div', { id: 'comparaison' }, html('div', { class: 'tete' }, html('strong', {}, 'Étude A'), bandeau, html('strong', {}, 'Étude B'),
+  const z = html('div', { id: 'comparaison' }, html('div', { class: 'tete' }, bandeau,
     html('button', { type: 'button', id: 'quitter-comparaison', class: 'principal', onclick: () => fermer() }, 'Quitter la comparaison')),
   html('div', { class: 'volets' }, volets.A.cadre, volets.B.cadre));
   const recevoir = ev => {
     const v = ['A', 'B'].find(k => volets && volets[k].cadre.contentWindow === ev.source);
     if (!v || !ev.data) return;
     if (ev.data.type === 'pret') ev.source.postMessage({ type: 'charger', etude: JSON.stringify(depart) }, '*');
-    if (ev.data.type === 'etat') { volets[v].etat = ev.data; bandeau.textContent = ecarts(volets.A.etat, volets.B.etat, aff); }
+    if (ev.data.type === 'etat') { volets[v].etat = ev.data; remplirEcarts(bandeau, volets.A.etat, volets.B.etat, aff); }
   };
   const fermer = () => {
     window.removeEventListener('message', recevoir);
@@ -35,13 +36,21 @@ export function ouvrirComparaison(depart, aff, fin) {
   window.addEventListener('message', recevoir);
   document.body.append(z);
 }
-/** Texte des écarts de A vers B. */
-export function ecarts(a, b, aff) {
-  if (!a || !b) return 'Chargement…';
-  if (!a.resume || !b.resume) return 'L\'étude ' + (!a.resume ? 'A' : 'B') + ' n\'est pas encore calculable.';
-  const p = (x, y) => { if (!x) return y ? 'nouveau' : '0 %'; const v = Math.round((Math.abs(y) / Math.abs(x) - 1) * 100); return (v > 0 ? '+' : (v < 0 ? '−' : '')) + Math.abs(v) + ' %'; };
-  const u = aff(), l = (nom, k, f) => nom + ' : ' + f.txt(a.resume[k]) + ' → ' + f.txt(b.resume[k]) + ' (' + p(a.resume[k], b.resume[k]) + ')';
-  return [l('flèche', 'v', u.fleche), l('Mf', 'Mf', u.moment), l('contrainte', 'sigma', u.contrainte)].join('   |   ');
+/** Critères de comparaison de deux poutres. */
+export function criteresPoutres(a, b, u) {
+  const l = (nom, k, sens, texte, mieux) => ({ nom, a: a[k], b: b[k], sens, texte, mieux });
+  return D.comparerCriteres([
+    l('Flèche', 'v', 'min', u.fleche.txt, 'plus rigide'), l('L/flèche', 'rapport', 'max', v => 'L/' + v, 'plus rigide'),
+    l('Contrainte', 'sigma', 'min', u.contrainte.txt, 'moins sollicitée'), l('Part de la limite élastique', 'taux', 'min', v => D.fr(v * 100, 0) + ' %', 'plus de réserve'),
+    l('Masse', 'masse', 'min', v => D.frCourt(v, 3) + ' kg', 'plus légère'), l('Mf maximal', 'Mf', null, u.moment.txt)
+  ]);
+}
+/** Remplit le bandeau : tableau A / B et bilan en une phrase. */
+function remplirEcarts(z, a, b, aff) {
+  if (!a || !b) { z.textContent = 'Chargement…'; return; }
+  if (!a.resume || !b.resume) { z.textContent = 'L\'étude ' + (!a.resume ? 'A' : 'B') + ' n\'est pas encore calculable.'; return; }
+  const l = criteresPoutres(a.resume, b.resume, aff()), large = innerWidth / D.tailleTexte(affichage.reg) > 85;
+  z.replaceChildren(tableauAB(l, 'Étude A', 'Étude B', D.texteEcart, large), html('p', { class: 'bilanAB' }, D.bilanCriteres(l, 'A', 'B')));
 }
 /** Côté volet : prévenir la page principale. */
 export function prevenir(donnees) { if (VOLET && window.parent !== window) window.parent.postMessage(donnees, '*'); }

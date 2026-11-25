@@ -38,6 +38,8 @@ for (const [i, n] of [[0, 'ITI'], [1, 'ITE'], [2, 'angle']]) {
   const t = await texte('#message'); psi.push(+t.match(/ψ = (−?[\d,]+)/)[1].replace('−', '-').replace(',', '.')); ok(/face intérieure la plus froide : [\d,]+ °C/.test(t), n + ' : ' + t.replace(/\n/g, ' '));
 }
 ok(psi[0] > 5 * psi[1] && psi[1] > 0, 'ψ plancher : ' + psi[0] + ' (intérieur) contre ' + psi[1] + ' (extérieur)');
+await page.click('#b-exemples'); await page.click('[data-exemple="0"]'); await page.click('#b-comparer'); ok((await texte('#message')).includes('référence A'), 'référence A : ' + await texte('#message'));
+await page.click('#b-exemples'); await page.click('[data-exemple="1"]'); await page.click('#onglet-comparaison'); ok(await page.locator('#tableauAB .meilleur').count() === 4 && (await texte('#tableauAB')).includes('B : meilleur choix'), 'comparaison : ' + await texte('#tableauAB .bilanAB')); await photo('P13_comparaison'); await page.click('#b-comparer'); ok(await page.locator('#onglet-comparaison').isHidden(), 'référence oubliée');
 await page.click('#b-exemples'); await page.click('[data-exemple="0"]'); await page.click('#onglet-isothermes');
 const r = await page.locator('#dessin').boundingBox(); await page.mouse.click(r.x + r.width / 2, r.y + (r.height - 30) / 2); ok((await texte('#message')).startsWith('Température au point'), 'lecture : ' + await texte('#message')); await photo('P09_lecture');
 // fichier, reprise, notice

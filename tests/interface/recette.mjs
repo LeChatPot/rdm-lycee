@@ -283,10 +283,10 @@ await page.click('[data-menu="Affichage"]'); await page.click('#menu button:has-
 const volet = async v => { const h = await page.waitForSelector('iframe[title="Étude ' + v + '"]'); return h.contentFrame(); };
 const vb = await volet('B'), va = await volet('A');
 await vb.waitForSelector('.noeud'); await va.waitForSelector('.noeud'); await page.waitForTimeout(200);
-ok((await texte('#ecarts')).includes('flèche : −4,902 mm → −4,902 mm (0 %)'), 'comparaison : départ identique');
+ok((await texte('#ecarts')).includes('Mêmes résultats') && await page.locator('#ecarts .meilleur').count() === 0, 'comparaison : départ identique');
 await vb.click('#g-section'); await vb.click('[data-profil="IPE 240"]'); await vb.click('[data-action=ok]'); await page.waitForTimeout(200);
 await va.click('#b-vue-deformee'); await vb.click('#b-vue-deformee'); await page.waitForTimeout(150);
-ok(/flèche : −4,902 mm → −2,447 mm \(−50 %\)/.test(await texte('#ecarts')), 'comparaison : ' + await texte('#ecarts')); await photo('48_deux_etudes');
+ok(/−4,902 mm[\s\S]*−2,447 mm ✓ meilleur[\s\S]*−50 %/.test(await texte('#ecarts')) && (await texte('#ecarts')).includes('A : mieux pour masse (plus légère). B : mieux pour flèche (plus rigide)'), 'comparaison : ' + (await texte('#ecarts')).replace(/\s+/g, ' ')); await photo('48_deux_etudes');
 await va.click('#g-section'); await va.click('[data-profil="IPE 220"]'); await va.click('[data-action=ok]'); await page.waitForTimeout(150);
 await page.click('#quitter-comparaison'); ok((await texte('#etat')).includes('IPE 220') && await page.locator('#comparaison').count() === 0, 'en quittant, on garde l\'étude A');
 await page.click('[data-menu="Fichier"]'); await page.click('#menu button:has-text("Exemples")'); await page.click('[data-exemple^="Poutre continue"]'); await page.click('[data-menu="Unités"]'); await page.click('#menu button:has-text("Forces en kN")');

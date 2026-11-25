@@ -51,6 +51,14 @@ test('lecture facilitée : la page qui ouvre le logiciel mène au bon réglage, 
   assert.ok(!html.includes('http:') && !html.includes('https:'));
 });
 
+test('le code assemblé des trois pages est valide', () => {
+  for (const html of [construire(), construireThermique(), construirePont()]) {
+    const scripts = [...html.matchAll(/<script id="[^"]+">\n([\s\S]*?)<\/script>/g)].map(m => m[1]);
+    assert.ok(scripts.length >= 1);
+    scripts.forEach(s => new vm.Script(s)); // lève une erreur si la syntaxe est fausse
+  }
+});
+
 test('la page dist/thermique.html est autonome (aucune ressource externe)', () => {
   const html = construireThermique();
   assert.match(html, /<script id="thermique">\n\(function/);

@@ -5,7 +5,14 @@
    Module sans accès au DOM.
    ===================================================================== */
 export const FORMAT_PONT = 'rdm-lycee-pont';
-export function etudePontVide() { return { format: FORMAT_PONT, version: 1, titre: '', blocs: [], compteur: 0 }; }
+export function etudePontVide() { return { format: FORMAT_PONT, version: 1, titre: '', blocs: [], compteur: 0, reference: null }; }
+/** Garde les résultats d'une coupe comme référence A ; null pour l'oublier. */
+export function garderReference(et, r) {
+  if (!r) { et.reference = null; return; }
+  var v = { titre: String(r.titre || 'coupe de référence') };
+  ['phi', 'psi', 'Tmin', 'fRsi'].forEach(function (k) { v[k] = typeof r[k] === 'number' && isFinite(r[k]) ? r[k] : null; });
+  et.reference = v;
+}
 
 function verifierBloc(b) {
   var v = { nom: String(b.nom || '').trim() };
@@ -50,6 +57,7 @@ export function lireEtudePont(texte) {
   if (!o || o.format !== FORMAT_PONT || !Array.isArray(o.blocs)) throw new Error('Ce fichier n\'est pas une étude Pont thermique de RDM Lycée.');
   var e = etudePontVide();
   e.titre = String(o.titre || '');
+  if (o.reference) garderReference(e, o.reference);
   try { o.blocs.forEach(function (b) { ajouterBloc(e, b); }); } catch (err) { throw new Error('Le fichier est abîmé : ' + err.message); }
   return e;
 }

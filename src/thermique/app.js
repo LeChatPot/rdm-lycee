@@ -9,6 +9,8 @@ import { fr, pourChamp } from '../modele/nombres.js';
 import { CONDUCTIVITES, SOURCE_LAMBDA } from './materiaux.js';
 import { TYPES_PAROI, SOURCE_RS, SOURCE_OSSATURE, SOURCE_LAME, resistanceLame, calculerParoi, fractionMontant, ecart } from './paroi.js';
 import { SOURCE_HUMIDITE, calculerHumidite, sdCouche } from './humidite.js';
+import { comparerCriteres, texteEcart, bilanCriteres } from '../modele/criteres.js';
+import { tableauAB } from '../interface/tableau_ab.js';
 import { SOURCE_CONFORT, calculerConfort } from './confort.js';
 import { SOURCE_CARBONE, calculerCarbone } from './carbone.js';
 import { EXEMPLES_THERMIQUE } from './exemples.js';
@@ -328,7 +330,33 @@ function colonnes(c, r, i) {
   if (vue === 'humidite') return [sdCouche(c) > 0 ? 'Sd ' + fr(sdCouche(c), 2) : 'Sd ?', c.membrane ? '' : 'R ' + fr(r.R[i], 3)];
   return c.membrane ? ['', 'Sd ' + fr(c.sd)] : [c.R ? 'R donnée' : 'λ ' + fr(c.lambda), 'R ' + fr(r.R[i], 3)];
 }
+/** Critères de comparaison des deux parois ; null si l'une n'est pas prête. */
+function criteresParois() {
+  const [a, b] = res, ok = juste(a) && juste(b), si = (cond, x, y) => (cond ? [x, y] : [null, null]);
+  if (!a.ok || !b.ok) return null;
+  const l = (nom, [x, y], sens, texte, mieux, signe) => ({ nom, a: x, b: y, sens, texte, mieux, signe });
+  return comparerCriteres([
+    l('Résistance R', si(ok, a.RT, b.RT), 'max', v => fr(v, 2) + ' m²·K/W', 'plus isolante'), l('Pertes φ', si(ok, a.phi, b.phi), 'min', v => fr(v, 2) + ' W/m²', 'moins de pertes'),
+    l('Face intérieure', [a.Tsi, b.Tsi], et.Ti === et.Te ? null : (et.Ti > et.Te ? 'max' : 'min'), v => fr(v, 1) + ' °C', et.Ti > et.Te ? 'moins froide' : 'moins chaude', true),
+    l('Condensation', si(hum[0].ok && hum[1].ok, hum[0].debit, hum[1].debit), 'min', v => (Math.abs(v) > 0.05 ? fr(v, 1) + ' g/m² par jour' : 'aucune'), 'moins d\'eau'),
+    l('Déphasage', si(conf[0].ok && conf[1].ok, conf[0].dephasage, conf[1].dephasage), 'max', v => fr(v, 1) + ' h', 'chaleur plus tardive'),
+    l('Amortissement f', si(conf[0].ok && conf[1].ok, conf[0].f, conf[1].f), 'min', v => fr(v, 3), 'chaleur mieux amortie'),
+    l('Inertie intérieure', si(conf[0].ok && conf[1].ok, conf[0].chi, conf[1].chi), 'max', v => fr(v / 1000, 0) + ' kJ/(m²·K)', 'plus d\'inertie'),
+    l('Carbone', si(carb[0].ok && carb[1].ok, carb[0].total, carb[1].total), 'min', v => fr(v, 1) + ' kg CO₂/m²', 'moins d\'impact', true),
+    l('Épaisseur', [a.epaisseur, b.epaisseur], 'min', v => fr(v * 1000) + ' mm', 'plus mince')
+  ]);
+}
+function afficherComparaison() {
+  const z = $('#tableauAB'), vu = vue === 'comparaison', l = vu ? criteresParois() : null;
+  z.hidden = !vu; $('#dessin').style.display = vu ? 'none' : '';
+  z.replaceChildren();
+  if (!vu) return;
+  if (!l) { z.textContent = 'Ajoute les couches des deux parois pour comparer.'; return; }
+  z.replaceChildren(tableauAB(l, 'Paroi A', 'Paroi B', texteEcart, false), html('p', { class: 'bilanAB' }, bilanCriteres(l, 'Paroi A', 'Paroi B')), html('p', { class: 'aide' }, '« — » : donnée manquante (ρ et Cp, μ ou carbone). Les critères d\'humidité et de confort sont calculés en section courante.'));
+}
 function afficher() {
+  if (vue === 'comparaison' && !et.comparer) vue = 'temperature';
+  $('#onglet-comparaison').hidden = !et.comparer;
   document.title = (et.titre ? et.titre + ' – ' : '') + 'RDM Lycée – Thermique';
   $('#titre').textContent = et.titre;
   $('#b-annuler').disabled = !historique.peutAnnuler(); $('#b-retablir').disabled = !historique.peutRetablir();
@@ -346,7 +374,8 @@ function afficher() {
   [['Type', et.type === 'perso' ? 'autre' : TYPES_PAROI[et.type].nom], ['Ti', fr(et.Ti) + ' °C'], ['Te', fr(et.Te) + ' °C'], ['Rsi', fr(et.Rsi) + ' m²·K/W'], ['Rse', fr(et.Rse) + ' m²·K/W'], ['HR int.', fr(et.HRi * 100) + ' %'], ['HR ext.', fr(et.HRe * 100) + ' %']]
     .forEach(([a, b]) => e.append(html('span', {}, html('em', {}, a + ' : '), b)));
   afficherMessage();
-  dessiner();
+  afficherComparaison();
+  if (vue !== 'comparaison') dessiner();
 }
 function pourcent(a, b) { const v = ecart(a, b) * 100; return (v > 0 ? '+' : '') + fr(v, 0) + ' %'; }
 function afficherMessage() {
@@ -359,7 +388,7 @@ function afficherMessage() {
     const l = (et.comparer ? [0, 1] : [0]).map(k => (et.comparer ? 'Paroi ' + 'AB'[k] + ' : ' : '') + phraseHumidite(k));
     texte = l.join('   |   ') + '  Indicatif.';
     genre = hum.slice(0, nombreParois()).some(h => !h.ok) ? 'info' : (hum.slice(0, nombreParois()).some(h => h.condense || h.surface) ? 'attention' : 'ok');
-  } else if (vue === 'confort' && a.ok && (!et.comparer || b.ok)) {
+  } else if (vue === 'comparaison' && a.ok && b.ok) { texte = 'Pour chaque critère, la meilleure valeur est encadrée. Écart de moins de 2 % : presque égal.'; genre = 'ok'; } else if (vue === 'confort' && a.ok && (!et.comparer || b.ok)) {
     const l = conf.slice(0, nombreParois()), faux = l.findIndex(q => !q.ok);
     genre = faux >= 0 ? 'info' : 'ok';
     texte = faux >= 0 ? (et.comparer ? 'Paroi ' + 'AB'[faux] + ' : ' : '') + l[faux].message + ' Clique sur la couche pour la modifier.'
@@ -453,6 +482,7 @@ function contenuNotice() {
     conf[k].ok ? html('p', {}, 'Confort d\'été : déphasage ' + fr(conf[k].dephasage, 1) + ' h ; facteur d\'amortissement f = ' + fr(conf[k].f, 3) + ' ; capacité thermique intérieure χ = ' + fr(conf[k].chi / 1000, 0) + ' kJ/(m²·K)') : null, conf[k].ok ? html('p', { class: 'aide' }, SOURCE_CONFORT) : null,
     carb[k].ok ? html('p', {}, 'Carbone : ' + carb[k].valeurs.map(v => fr(v, 1)).join(' + ') + ' = ' + fr(carb[k].total, 1) + ' kg CO₂ éq./m²') : null, carb[k].ok ? html('p', { class: 'aide' }, SOURCE_CARBONE) : null));
   }
+  if (et.comparer && criteresParois()) z.append(html('section', {}, html('h2', {}, 'Comparaison'), tableauAB(criteresParois(), 'Paroi A', 'Paroi B', texteEcart, false), html('p', {}, bilanCriteres(criteresParois(), 'Paroi A', 'Paroi B'))));
   z.append(html('p', { class: 'aide' }, 'Les conductivités choisies dans la bibliothèque viennent de : ' + SOURCE_LAMBDA + '. Les autres ont été saisies.'));
   return z;
 }
@@ -470,7 +500,7 @@ function retablir() { if (historique.peutRetablir()) { historique.retablir(); me
 const BARRE = [['nouvelle', 'Nouvelle paroi', boiteNouvelle], ['exemples', 'Exemples', boiteExemples], ['ouvrir', 'Ouvrir', ouvrir], ['enregistrer', 'Enregistrer', enregistrer], ['editer', 'Éditer', editer], null,
   ['annuler', 'Annuler', annuler], ['retablir', 'Rétablir', retablir], null,
   ['ambiances', 'Ambiances', boiteAmbiances], ['comparer', 'Comparer deux parois', () => essayer(q => comparer(q, !q.comparer))]];
-[['temperature', 'Température'], ['humidite', 'Humidité'], ['confort', 'Confort d\'été'], ['carbone', 'Carbone']].forEach(([v, t]) => $('#onglets').append(html('button', { type: 'button', role: 'tab', id: 'onglet-' + v, 'data-vue': v, onclick: () => { vue = v; message = null; afficher(); } }, t)));
+[['temperature', 'Température'], ['humidite', 'Humidité'], ['confort', 'Confort d\'été'], ['carbone', 'Carbone'], ['comparaison', 'Comparaison A / B']].forEach(([v, t]) => $('#onglets').append(html('button', { type: 'button', role: 'tab', id: 'onglet-' + v, 'data-vue': v, onclick: () => { vue = v; message = null; afficher(); } }, t)));
 BARRE.forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: 'b-' + b[0], onclick: b[2] }, b[1]) : html('span', { class: 'sep' })));
 $('#dessin').addEventListener('click', menuCouche);
 $('#listes').addEventListener('click', menuCouche);
@@ -487,7 +517,7 @@ $('#fichier').addEventListener('change', () => {
   const f = $('#fichier').files[0];
   if (f) f.text().then(t => remplacer(lireEtudeThermique(t))).catch(err => signaler(err.message, 'erreur'));
 });
-window.addEventListener('resize', dessiner);
+window.addEventListener('resize', () => { if (vue !== 'comparaison') dessiner(); });
 window.addEventListener('afterprint', () => { $('#impression').innerHTML = ''; });
 window.addEventListener('beforeunload', ev => { if (!garde) ev.preventDefault(); });
 actualiser();

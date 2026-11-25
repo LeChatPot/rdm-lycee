@@ -42,7 +42,7 @@ const app = {
     app.res = D.resoudre(app.etude);
     afficher();
     const x = app.res.extrema;
-    prevenir({ type: 'etat', etude: JSON.stringify(app.etude), resume: app.res.etat === 'ok' ? { v: x.v.abs.val, Mf: x.Mf.abs.val, sigma: app.res.sigmaMax } : null });
+    prevenir({ type: 'etat', etude: JSON.stringify(app.etude), resume: app.res.etat === 'ok' ? { v: x.v.abs.val, Mf: x.Mf.abs.val, sigma: app.res.sigmaMax, taux: app.res.sigmaMax / app.etude.materiau.sigmaE, rapport: app.res.rapport ? app.res.rapport.n : null, masse: D.massePoutre(app.etude) } : null });
   },
   montrerVue(v) {
     if (v !== 'modele' && app.res.etat !== 'ok') { app.vue = 'modele'; afficher(); app.signaler(app.res.message); return; }

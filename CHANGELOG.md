@@ -5,6 +5,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 ## [Non publié]
 
 ### Ajouté
+- Comparaison A / B sur les trois pages : tableau par critère, meilleure valeur encadrée et écrite, bilan en une phrase (Pont thermique : coupe de référence A).
 - Flexion : menu Affichage, préréglage « Lecture facilitée » (texte d'au moins 21 px, traits épais, contraste 7:1, motifs et noms en toutes lettres, étapes numérotées) et réglages détaillés (taille, contraste, fond, traits de repère, une seule information à la fois), mémorisés ou donnés dans l'adresse (`?mode=facile`).
 - Flexion : panneau Description (modèle, résultats et tableaux en texte), lecture à voix haute avec les voix installées, loupe ×3, infobulles, tout au clavier et annonces pour le lecteur d'écran.
 - Page `lecture_facilitee.html`, qui ouvre le logiciel déjà réglé.
