@@ -5,7 +5,7 @@
 import { lireNombre, nombreObligatoire, fr, frCourt, pourChamp, afficheurs, UNITES } from './nombres.js';
 import {
   LIAISONS, CHARGES, etudeVide, materiauBibliotheque, longueur, numero, noeud, creerNoeuds, ajouterNoeud, deplacerNoeud, modifierAbscisses,
-  sectionElement, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
+  sectionElement, sectionAuPoint, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier
 } from './etude.js';
 import { creerHistorique } from './historique.js';
@@ -31,7 +31,7 @@ import { sauvegarder, relireSauvegarde, effacerSauvegarde } from './sauvegarde.j
 const ModeleRDM = {
   lireNombre, nombreObligatoire, fr, frCourt, pourChamp, afficheurs, UNITES,
   LIAISONS, CHARGES, etudeVide, materiauBibliotheque, longueur, numero, noeud, creerNoeuds, ajouterNoeud, deplacerNoeud, modifierAbscisses,
-  sectionElement, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
+  sectionElement, sectionAuPoint, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier,
   creerHistorique, manques, versMoteur, estMecanisme, resoudre, massePoutre, valeursEnUnPoint, construireNotice,
   estFle, lireFle, ecrireFle, octetsFle, sauvegarder, relireSauvegarde, effacerSauvegarde, longueurReference, EXEMPLES,

@@ -15,15 +15,15 @@ import { comparerCriteres, texteEcart, bilanCriteres } from '../modele/criteres.
 import { verifierSection, caracteristiques, enveloppe, aretes } from './geometrie.js';
 import { calculerSection, contraintes } from './torsion.js';
 import {
-  sectionVide, CLE_SECTIONS, FORMES_SECTION, EFFORTS, choisirForme, choisirProfil, tracerLibre, ajouterPoint, modifierPoint, supprimerPoint, ajouterTrou, supprimerTrou, transformer, definirEffort, garderReferenceSection,
+  sectionVide, CLE_SECTIONS, FORMES_SECTION, EFFORTS, choisirForme, choisirProfil, reprendreEfforts, cotesSection, tracerLibre, ajouterPoint, modifierPoint, supprimerPoint, ajouterTrou, supprimerTrou, transformer, definirEffort, garderReferenceSection,
   rectanglesDe, versDefinition, versFichierSection, depuisFichierSection, decrireSection, lignesResultats, phraseContraintes, annoncerSection, ouInserer, pointsDe
 } from './etude.js';
 
-const CLE_SECTION = 'rdm-lycee-section', historique = creerHistorique(sectionVide());
+const CLE_SECTION = 'rdm-lycee-section', CLE_EFFORTS = 'rdm-lycee-efforts', historique = creerHistorique(sectionVide());
 const VUES = [['dessin', 'Dessin'], ['contraintes', 'Contraintes'], ['calcul', 'Calcul de Iz'], ['comparaison', 'Comparaison A / B']];
 const CARTES = { s: ['Contrainte normale σ', 's'], tau: ['Cisaillement τ', 'tau'], vm: ['Von Mises', 'vm'] };
 const geo = { k: 1, ox: 0, oy: 0, W: 1, H: 1, pas: 10 };
-let et = historique.courant(), car = null, tor = null, defaut = '', vueS = 'dessin', carte = 's', outil = null, message = null, choisi = null, glisse = null, auClavier = false, traceEnCours = false, garde = true, attente = 0, menuOuvert = null, origineMenu = null;
+let et = historique.courant(), car = null, tor = null, defaut = '', vueS = 'dessin', carte = 's', outil = null, message = null, choisi = null, glisse = null, auClavier = false, traceEnCours = false, cotes = true, garde = true, attente = 0, menuOuvert = null, origineMenu = null;
 
 function stockage() { try { return window.localStorage; } catch (err) { return null; } }
 function modifier(op) {
@@ -86,8 +86,8 @@ function afficherListe() {
   const z = $('#listes'), f = et.forme && FORMES_SECTION[et.forme.cle];
   z.innerHTML = '';
   if (vueS === 'contraintes') {
-    z.append(html('h2', {}, 'Efforts dans la section'), ...Object.keys(EFFORTS).map(k => html('label', { class: 'ligneChamp' }, html('span', {}, EFFORTS[k][0]), saisie('effort-' + k, et.efforts[k], EFFORTS[k][0] + ' en ' + EFFORTS[k][1], (q, v) => definirEffort(q, k, v), 100), html('span', { class: 'unite' }, EFFORTS[k][1]))),
-      html('h2', {}, 'Afficher'), html('div', { class: 'choixCarte' }, Object.keys(CARTES).map(k => html('button', { type: 'button', 'data-carte': k, class: k === carte ? 'actif' : '', 'aria-pressed': k === carte, onclick: () => { carte = k; afficher(); } }, CARTES[k][0]))), html('p', { class: 'aide' }, 'Mfz positif : la fibre basse est tendue. Le cisaillement compte Ty, Tz et Mt (Ty et Tz passent par le centre de torsion).'));
+    z.append(html('h2', {}, 'Efforts dans la section'), ...Object.keys(EFFORTS).map(k => html('label', { class: 'ligneChamp' }, html('span', {}, EFFORTS[k][0]), saisie('effort-' + k, et.efforts[k], EFFORTS[k][0] + ' en ' + EFFORTS[k][1], (q, v) => { definirEffort(q, k, v); delete q.origine; }, 100), html('span', { class: 'unite' }, EFFORTS[k][1]))),
+      html('p', { class: 'aide', id: 'origine' }, et.origine ? 'Efforts repris de ' + et.origine + '.' : ''), html('h2', {}, 'Afficher'), html('div', { class: 'choixCarte' }, Object.keys(CARTES).map(k => html('button', { type: 'button', 'data-carte': k, class: k === carte ? 'actif' : '', 'aria-pressed': k === carte, onclick: () => { carte = k; afficher(); } }, CARTES[k][0]))), html('p', { class: 'aide' }, 'Mfz positif : la fibre basse est tendue. Le cisaillement compte Ty, Tz et Mt (Ty et Tz passent par le centre de torsion).'));
     return;
   }
   if (vide()) { z.append(html('p', { class: 'aide' }, 'Choisis une forme, ou trace ta section point par point.')); return; }
@@ -117,7 +117,7 @@ const BARRE = [
 const MENUS = [
   ['Fichier', () => [['Nouvelle section', boiteNouvelle], ['Ouvrir…', ouvrir], ['Reprendre la dernière section', () => { const s = relire(); if (s) remplacer(s.etude); else signaler('Aucune section gardée sur cet ordinateur.', 'info'); }], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Utiliser dans Flexion et Ossatures…', boiteUtiliser], ['Dessin en image (PNG)', exporterPng], ['Éditer la notice', editer]]],
   ['Section', () => [['Ajouter un point', () => prendre('point')], ['Trou rond', () => essayer(q => ajouterTrou(q, 'cercle'))], ['Trou rectangulaire', () => essayer(q => ajouterTrou(q, 'rect'))], ['Tourner d\'un quart de tour', () => essayer(q => transformer(q, 'tourner'))], ['Retourner haut et bas', () => essayer(q => transformer(q, 'retourner'))], ['Symétrie gauche et droite', () => essayer(q => transformer(q, 'miroir'))]]],
-  ['Affichage', () => [['Lecture facilitée', () => { if (affichage.reg.facile) reglagesParDefaut(); else changerReglages(D.reglagesFaciles()); }, '', affichage.reg.facile], ['Réglages d\'affichage…', boiteReglages], ['Réglages par défaut', reglagesParDefaut], ['Lire à voix haute', lireTout, 'V'], ['Loupe', loupe, 'L', loupeOuverte()]]]
+  ['Affichage', () => [['Cotes', () => { cotes = !cotes; afficher(); }, '', cotes], ['Lecture facilitée', () => { if (affichage.reg.facile) reglagesParDefaut(); else changerReglages(D.reglagesFaciles()); }, '', affichage.reg.facile], ['Réglages d\'affichage…', boiteReglages], ['Réglages par défaut', reglagesParDefaut], ['Lire à voix haute', lireTout, 'V'], ['Loupe', loupe, 'L', loupeOuverte()]]]
 ];
 function construire() {
   MENUS.forEach(([nom], i) => $('#menus').append(html('button', { type: 'button', 'data-menu': nom, 'aria-haspopup': 'true', onclick: ev => { ev.stopPropagation(); if (menuOuvert === i) fermerMenus(); else ouvrirMenu(i); }, onmouseenter: () => { if (menuOuvert !== null) ouvrirMenu(i); } }, nom)));
@@ -158,6 +158,7 @@ function afficher() {
 function afficherCentre() {
   document.title = (et.titre ? et.titre + ' – ' : '') + 'RDM Lycée – Sections';
   $('#titre').textContent = et.titre;
+  if ($('#origine')) $('#origine').textContent = et.origine ? 'Efforts repris de ' + et.origine + '.' : '';
   $('#b-annuler').disabled = !historique.peutAnnuler(); $('#b-retablir').disabled = !historique.peutRetablir();
   $('#b-point').classList.toggle('actif', outil === 'point'); $('#b-comparer').textContent = et.reference ? 'Comparer A / B' : 'Garder A';
   $('#b-loupe').classList.toggle('actif', loupeOuverte()); $('#b-loupe').setAttribute('aria-pressed', loupeOuverte());
@@ -237,14 +238,16 @@ function dessiner() {
   if (pts.length > 1 || et.contours.some(c => c.type === 'cercle')) { b = enveloppeBrute(); }
   if (traceEnCours || (outil === 'point' && pts.length < 3)) b = { x0: -120, x1: 120, y0: 0, y1: 160 };
   if (glisse) b = glisse.cadre;
-  const mx = Math.min(80, geo.W * 0.18), my = Math.min(64, geo.H * 0.18);
+  const mx = Math.min(cotes ? 100 : 80, geo.W * 0.2), my = Math.min(64, geo.H * 0.18);
   geo.k = Math.min((geo.W - 2 * mx) / Math.max(b.x1 - b.x0, 1e-6), (geo.H - 2 * my) / Math.max(b.y1 - b.y0, 1e-6));
   geo.ox = geo.W / 2 - geo.k * (b.x0 + b.x1) / 2; geo.oy = geo.H / 2 + geo.k * (b.y0 + b.y1) / 2; geo.pas = rond(16 / geo.k); geo.cadre = b;
   plan = D.creerPlan([2, 2, geo.W - 2, geo.H - 2], 2);
   const g = svg('g', { id: 'gSection' }, s), ct = vueS === 'contraintes' && tor && tor.r.ok;
   if (affichage.reg.quadrillage && !ct) grille(g);
   if (ct) dessinerCarte(g); else svg('path', { d: chemin(et.contours, X, Y), class: 'matiereSection', 'fill-rule': 'evenodd' }, g);
+  if (!ct) pts.forEach(p => plan.rect([X(p.x) - 5, Y(p.y) - 5, X(p.x) + 5, Y(p.y) + 5]));
   if (car) reperes(g, ct);
+  if (car && !ct && cotes && mx >= 52 && my >= 44) dessinerCotes(g);
   if (!ct) points(g, pts);
   copierDessin();
 }
@@ -270,13 +273,25 @@ function reperes(g, ct) {
   etiquette(g, 'G', gx, gy, { classe: 'valeurExtreme', cotes: 'dbhg' });
   if (tor && tor.r.ok) { const cx = gx + geo.k * tor.r.xc, cy = gy - geo.k * tor.r.yc; if (cx > 0 && cx < geo.W && cy > 0 && cy < geo.H) { svg('rect', { x: cx - 5, y: cy - 5, width: 10, height: 10, class: 'pointC' }, g); if (Math.hypot(cx - gx, cy - gy) > 8) etiquette(g, 'C', cx, cy, { classe: 'valeurLiaison', cotes: 'dghb' }); } }
 }
+/** Cotes : hauteur et largeur hors de la section, épaisseurs sur place, rayons et trous en texte. */
+function dessinerCotes(g) {
+  const b = geo.cadre, trait = (x1, y1, x2, y2, c) => svg('line', { x1, y1, x2, y2, class: c || 'cote' }, g), bout = (x, y) => trait(x - 4, y + 4, x + 4, y - 4), taille = affichage.reg.facile ? 14 : 12, E = 34;
+  cotesSection(et).sort((p, q) => (q.cote ? 1 : 0) - (p.cote ? 1 : 0)).forEach(c => {
+    if (c.axe === 'texte') { etiquette(g, c.texte, X(c.x), Y(c.y), { petit: true, classe: 'texteCote', cotes: 'dghb', ecart: 10 }); return; }
+    const hor = c.axe === 'x', p = hor ? X(c.a) : Y(c.a), q = hor ? X(c.b) : Y(c.b), long = Math.abs(q - p), ligne = c.cote === 'bas' ? Y(b.y0) + E : (c.cote === 'haut' ? Y(b.y1) - E : (c.cote === 'gauche' ? X(b.x0) - E : (c.cote === 'droite' ? X(c.sur) + 14 : (hor ? Y(c.sur) : X(c.sur))))), hors = long < 16 ? 12 : 0, sur = hor ? Y(c.sur) : X(c.sur), s = ligne > sur ? 1 : -1;
+    const pt = (u, v) => (hor ? [u, v] : [v, u]), L = (u1, v1, u2, v2, k) => trait(...pt(u1, v1), ...pt(u2, v2), k);
+    L(Math.min(p, q) - hors, ligne, Math.max(p, q) + hors, ligne);
+    [p, q].forEach(u => { bout(...pt(u, ligne)); if (c.cote) L(u, sur + 4 * s, u, ligne + 5 * s, 'cote rappel'); });
+    const m = (p + q) / 2, l = largeurT(c.texte, taille), h = taille * 1.3;
+    if (c.cote === 'gauche' && long > l) { const x = ligne - 6; texteSvg(g, x, m, c.texte, { class: 'texteCote', 'text-anchor': 'middle', transform: `rotate(-90 ${x} ${m})`, style: 'font-size:' + taille + 'px' }); plan.rect([x - h, m - l / 2, x + 4, m + l / 2]); plan.rect([ligne - 2, Math.min(p, q), ligne + 2, Math.max(p, q)]); } else if ((c.cote === 'bas' || c.cote === 'haut') && long > l) { const y = c.cote === 'bas' ? ligne + h : ligne - 6; texteSvg(g, m, y, c.texte, { class: 'texteCote', 'text-anchor': 'middle', style: 'font-size:' + taille + 'px' }); plan.rect([m - l / 2, y - h, m + l / 2, y + 3]); } else { const z = Math.max(p, q) + hors; etiquette(g, c.texte, ...(hor ? (c.cote === 'bas' ? [m, ligne + 4] : (c.cote === 'haut' ? [m, ligne - 4] : [z, ligne])) : [ligne, m]), { petit: true, classe: 'texteCote', cotes: hor && c.cote ? (c.cote === 'bas' ? 'bdg' : 'hdg') : 'dghb', ecart: 6 }); }
+  });
+}
 function points(g, pts) {
   const beaucoup = pts.length > 40;
   pts.forEach(p => {
     const x = X(p.x), y = Y(p.y), on = choisi && choisi.k === p.k && choisi.i === p.i, c = svg('g', { class: 'noeud' + (on ? ' origine' : ''), 'data-k': p.k, 'data-i': p.i, 'data-bulle': (p.cercle ? 'Centre du cercle' : 'Point ' + (p.i + 1)) + ' : x = ' + fr(+p.x.toPrecision(6)) + ' mm, y = ' + fr(+p.y.toPrecision(6)) + ' mm' }, g);
     svg('circle', { cx: x, cy: y, r: affichage.reg.facile ? 6 : 4.5, class: 'point' }, c);
     svg('circle', { cx: x, cy: y, r: 13, class: 'prise' }, c);
-    plan.rect([x - 5, y - 5, x + 5, y + 5]);
   });
   if (!beaucoup) pts.forEach(p => { if (!p.cercle) etiquette(g, String(p.i + 1), X(p.x), Y(p.y), { classe: 'numero', petit: true, ecart: 5 }); });
   if (choisi && auClavier && document.activeElement === $('#dessin')) { const p = pts.find(q => q.k === choisi.k && q.i === choisi.i); if (p) svg('rect', { x: X(p.x) - 14, y: Y(p.y) - 14, width: 28, height: 28, class: 'selection' }, g); }
@@ -378,7 +393,7 @@ function contenuNotice() {
   const q = tor.r.ok ? cartes() : null, r = rectanglesDe(et);
   return html('div', { class: 'notice' }, html('h1', {}, 'Notice – Section droite'), html('p', {}, (et.titre ? 'Section : ' + et.titre + '. ' : '') + 'Date : ' + new Date().toLocaleDateString('fr-FR') + '. Dimensions en mm.'), html('section', {}, html('h2', {}, 'Géométrie'), decrireSection(et).map(t => html('p', {}, t))),
     html('section', {}, html('h2', {}, 'Caractéristiques'), html('table', {}, html('tbody', {}, lignesResultats(car, tor.r).map(l => html('tr', {}, [l[0] + ' (' + l[1] + ')', l[2], l[3]].map(t => html('td', {}, t))))))),
-    q ? html('section', {}, html('h2', {}, 'Contraintes'), html('p', {}, Object.keys(EFFORTS).map(k => EFFORTS[k][0] + ' = ' + fr(et.efforts[k]) + ' ' + EFFORTS[k][1]).join(' ; ') + '.'), html('p', {}, phraseContraintes(q))) : null,
+    q ? html('section', {}, html('h2', {}, 'Contraintes'), et.origine ? html('p', {}, 'Efforts repris de ' + et.origine + '.') : '', html('p', {}, Object.keys(EFFORTS).map(k => EFFORTS[k][0] + ' = ' + fr(et.efforts[k]) + ' ' + EFFORTS[k][1]).join(' ; ') + '.'), html('p', {}, phraseContraintes(q))) : null,
     html('p', { class: 'aide' }, 'Aire et moments quadratiques : intégrales sur le contour (exactes). ' + (r ? 'Vérification par Huygens : ' + r.length + ' rectangles. ' : '') + 'Torsion de Saint Venant, gauchissement et cisaillement : éléments finis' + (tor.r.ok ? ', ' + fr(tor.r.triangles) + ' triangles à 6 nœuds' : '') + ', coefficient de Poisson nul. Indicatif pour les angles rentrants, où la contrainte théorique est infinie.'));
 }
 function editer() {
@@ -486,4 +501,17 @@ $('#fichier').addEventListener('change', () => { const f = $('#fichier').files[0
 window.addEventListener('resize', () => { disposer(); if (!$('#zone').hidden) dessiner(); });
 window.addEventListener('afterprint', () => { $('#impression').innerHTML = ''; });
 window.addEventListener('beforeunload', ev => { if (!garde) ev.preventDefault(); });
+/** Section et efforts envoyés par Flexion ou Ossatures : la section d'avant reste accessible par Annuler. */
+function recevoir() {
+  let o = null;
+  try { o = JSON.parse(stockage().getItem(CLE_EFFORTS)); stockage().removeItem(CLE_EFFORTS); } catch (err) { return; }
+  if (!o) return;
+  try {
+    const avant = relire(), e = reprendreEfforts(o);
+    if (avant) { historique.modifier(q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, avant.etude); }); e.reference = avant.etude.reference; }
+    remplacer(e);
+    montrer('contraintes');
+  } catch (err) { signaler('Section reçue illisible. ' + err.message, 'erreur'); }
+}
 actualiser();
+recevoir();

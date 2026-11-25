@@ -3,6 +3,7 @@
    Chaque boîte appelle app.modifier(...) : le dessin et le calcul suivent.
    ===================================================================== */
 import { $, html } from './base.js';
+import { envoyerVersSections } from './vers_section.js';
 import { ouvrirBoite, champ, lire } from './boite.js';
 import { liste, boiteChoixMateriau, boiteChoixSection } from './choix_section.js';
 
@@ -244,6 +245,10 @@ export function boiteValeur(app) {
       sortie.append(html('table', { class: 'caracteristiques' },
         v.length > 1 ? html('tr', {}, html('th', {}), v.map(q => html('th', {}, q.cote))) : null,
         lignes.map(([nom, c, f]) => html('tr', {}, html('th', {}, nom), v.map(q => html('td', {}, f.txt(q.v[c])))))));
+      sortie.append(html('p', {}, v.map((q, i) => html('button', { type: 'button', 'data-action': 'versSections', onclick: () => {
+        b.close();
+        envoyerVersSections({ section: D.sectionAuPoint(e, x, i), efforts: { N: 0, Ty: q.v.T, Mz: q.v.Mf }, origine: 'Flexion' + (e.titre ? ', ' + e.titre : '') + ', x = ' + a.x.txt(x) + (v.length > 1 ? ' (' + q.cote + ')' : '') }, app.signaler);
+      } }, 'Contraintes dans la section' + (v.length > 1 ? ' (' + q.cote + ')' : '')))));
     } catch (err) { sortie.append(html('p', { class: 'erreur' }, err.message)); }
   };
   b.querySelector('[name=x]').addEventListener('input', maj);

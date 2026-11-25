@@ -96,11 +96,62 @@ export function rectanglesDe(s) {
   }
   return r;
 }
-/** Section utilisable par Flexion et Ossatures (flexion verticale). */
-/** trace : contours en lignes brisées autour de G (mm), pour le croquis des autres pages. */
+/** Section utilisable par Flexion et Ossatures (flexion verticale). contours : le tracé exact, pour y revenir.
+    trace : contours en lignes brisées autour de G (mm), pour le croquis des autres pages. */
 export function versDefinition(e, c) {
   var trace = e.contours.map(function (q) { return ligneBrisee(q, 6).map(function (p) { return [+(p.x - c.x).toFixed(2), +(p.y - c.y).toFixed(2)]; }); });
-  return { type: 'quelconque', nom: e.titre || 'Section dessinée', A: arrondi10(c.A / 100), Iz: arrondi10(c.Iz / 1e4), vsup: arrondi10(c.haut), vinf: arrondi10(c.bas), trace: trace };
+  return { type: 'quelconque', nom: e.titre || 'Section dessinée', A: arrondi10(c.A / 100), Iz: arrondi10(c.Iz / 1e4), vsup: arrondi10(c.haut), vinf: arrondi10(c.bas), trace: trace, contours: JSON.parse(JSON.stringify(e.contours)) };
+}
+
+/** Étude de section tirée d'une définition de Flexion ou d'Ossatures. */
+export function depuisDefinition(d) {
+  var e = sectionVide(), t = d && d.type;
+  if (t === 'profil') choisirProfil(e, d.nom);
+  else if (t === 'rect') choisirForme(e, 'rect', { b: d.b, h: d.h, r: 0 });
+  else if (t === 'carre') choisirForme(e, 'rect', { b: d.c, h: d.c, r: 0 });
+  else if (t === 'rond') choisirForme(e, 'rond', { D: d.D });
+  else if (t === 'rond_creux') choisirForme(e, 'tube_rond', { D: d.D, t: d.t });
+  else if (t === 'rect_creux') choisirForme(e, 'tube', { b: d.b, h: d.h, t: d.t, r: 0 });
+  else if (t === 'carre_creux') choisirForme(e, 'tube', { b: d.c, h: d.c, t: d.t, r: 0 });
+  else if (t === 'I') choisirForme(e, 'I', { h: d.h, b: d.b, tw: d.tw, tf: d.tf, r: 0 });
+  else if (t === 'I_inegales') choisirForme(e, 'I2', { h: d.h, bs: d.bs, tfs: d.tfs, bi: d.bi, tfi: d.tfi, tw: d.tw, r: 0 });
+  else if (t === 'T') { choisirForme(e, 'T', { h: d.h, b: d.b, tw: d.tw, tf: d.tf, r: 0 }); if (d.aile === 'bas') transformer(e, 'retourner'); }
+  else if (t === 'U') choisirForme(e, 'U', { h: d.h, b: d.b, tw: d.tw, tf: d.tf, r: 0 });
+  else if (t === 'quelconque' && Array.isArray(d.contours)) { e = depuisFichierSection(JSON.stringify({ format: FORMAT_SECTION, titre: d.nom || '', contours: d.contours })); var m = verifierSection(e); if (m) throw new Error(m); }
+  else if (t === 'quelconque') throw new Error('Cette section n\'est connue que par A et Iz : sa forme n\'est pas dessinée.');
+  else throw new Error('Section inconnue.');
+  return e;
+}
+/** Efforts d'une poutre (Flexion, Ossatures) repris dans une étude : section, N et Ty en N, Mz en N·m, origine en clair. */
+export function reprendreEfforts(o) {
+  var e = depuisDefinition(o.section);
+  ['N', 'Ty', 'Mz'].forEach(function (k) { var v = o.efforts[k]; definirEffort(e, k, typeof v === 'number' ? +v.toPrecision(7) : v); });
+  if (typeof o.origine === 'string') e.origine = o.origine.slice(0, 120);
+  return e;
+}
+
+/* ---------------- cotes ---------------- */
+/** Cotes du dessin : { axe : 'x' ou 'y', a, b, sur, cote, texte } ; cote vide : sur place ; axe 'texte' : { x, y, texte }. */
+export function cotesSection(e) {
+  var l = [], v = enveloppe(e), f = e.forme && e.forme.cle, p = f ? e.forme.params : {};
+  var c = function (axe, a, b, sur, cote, nom) { l.push({ axe: axe, a: a, b: b, sur: sur, cote: cote, texte: (nom ? nom + ' = ' : '') + mm(b - a) }); };
+  var large = function (nom, cote) { c('x', v.x0, v.x1, cote === 'haut' ? v.y1 : v.y0, cote || 'bas', nom); }, haut = function (nom) { c('y', v.y0, v.y1, v.x0, 'gauche', nom); };
+  if (f === 'rond') large('D');
+  else if (f === 'tube_rond') { large('D'); c('x', p.D / 2 - p.t, p.D / 2, p.D / 2, '', 't'); }
+  else if (f === 'tube') { large('b'); haut('h'); c('x', p.b / 2 - p.t, p.b / 2, 0.25 * p.h, '', 't'); }
+  else if (f === 'I') { large('b'); haut('h'); c('x', -p.tw / 2, p.tw / 2, 0.3 * p.h, '', 'tw'); c('y', p.h - p.tf, p.h, p.b / 2, 'droite', 'tf'); }
+  else if (f === 'I2') { haut('h'); c('x', -p.bs / 2, p.bs / 2, p.h, 'haut', 'bs'); c('x', -p.bi / 2, p.bi / 2, 0, 'bas', 'bi'); c('x', -p.tw / 2, p.tw / 2, 0.3 * p.h, '', 'tw'); c('y', p.h - p.tfs, p.h, p.bs / 2, 'droite', 'tfs'); c('y', 0, p.tfi, p.bi / 2, 'droite', 'tfi'); }
+  else if (f === 'T') { haut('h'); large('b', 'haut'); c('x', -p.tw / 2, p.tw / 2, 0, 'bas', 'tw'); c('y', p.h - p.tf, p.h, p.b / 2, 'droite', 'tf'); }
+  else if (f === 'U') { large('b'); haut('h'); c('x', p.b / 2 - p.tw, p.b / 2, p.h, 'haut', 'tw'); c('y', 0, p.tf, -p.b / 4, '', 'tf'); }
+  else if (f === 'L') { large('b'); haut('a'); c('y', 0, p.t, p.b, 'droite', 't'); }
+  else if (f === 'Z') { c('x', 0, p.b, 0, 'bas', 'b'); haut('h'); c('y', p.h - p.t, p.h, 2 * p.b - p.t, 'droite', 't'); }
+  else { large(f ? 'b' : ''); haut(f ? 'h' : ''); }
+  var vus = [];
+  e.contours.forEach(function (q) {
+    if (q.type === 'cercle') { if (q.trou && !f) l.push({ axe: 'texte', x: q.x, y: q.y + q.r, texte: 'Ø ' + mm(2 * q.r) }); return; }
+    q.pts.forEach(function (z) { if (!(z.r > 0) || vus.indexOf(z.r) >= 0 || vus.length >= 4) return; vus.push(z.r); l.push({ axe: 'texte', x: z.x, y: z.y, texte: 'r = ' + mm(z.r) }); });
+  });
+  return l;
 }
 
 /* ---------------- fichier ---------------- */
@@ -120,6 +171,7 @@ export function depuisFichierSection(t) {
     });
     if (o.forme && FORMES_SECTION[o.forme.cle]) { var f = sectionVide(); choisirForme(f, o.forme.cle, o.forme.params); if (JSON.stringify(f.contours) === JSON.stringify(e.contours)) e.forme = f.forme; }
     if (o.efforts) Object.keys(EFFORTS).forEach(function (k) { if (o.efforts[k] !== undefined) definirEffort(e, k, o.efforts[k]); });
+    if (typeof o.origine === 'string') e.origine = o.origine.slice(0, 120);
     if (o.reference) garderReferenceSection(e, o.reference);
   } catch (err) { throw new Error('Le fichier est abîmé : ' + err.message); }
   return e;

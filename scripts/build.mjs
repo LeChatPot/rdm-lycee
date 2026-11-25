@@ -17,7 +17,7 @@ const lire = (...p) => readFileSync(join(racine, ...p), 'utf8');
 const MODULES = {
   moteur: ['outils.js', 'materiaux.js', 'sections.js', 'calcul.js', 'index.js'],
   modele: ['nombres.js', 'etude.js', 'historique.js', 'resolution.js', 'optimiser.js', '../section/geometrie.js', '../section/etude.js', 'notice.js', 'sauvegarde.js', 'fichier_rdm7.js', 'exemples.js', 'reglages.js', 'placement.js', 'description.js', 'texte_voix.js', 'criteres.js', 'index.js'],
-  interface: ['base.js', 'boite.js', 'affichage.js', 'dessin.js', 'croquis.js', 'choix_section.js', 'boites.js', 'tableau_ab.js', 'comparaison.js', 'voix.js', 'loupe.js', 'panneau.js', 'aide_clavier.js', 'clavier.js', 'app.js']
+  interface: ['base.js', 'boite.js', 'affichage.js', 'dessin.js', 'croquis.js', 'choix_section.js', 'vers_section.js', 'boites.js', 'tableau_ab.js', 'comparaison.js', 'voix.js', 'loupe.js', 'panneau.js', 'aide_clavier.js', 'clavier.js', 'app.js']
 };
 
 /** Assemble les modules ES d'un dossier de src/ (imports et exports retirés). */
@@ -59,7 +59,7 @@ export function construireThermique() {
 }
 /** Produit la page Ossatures autonome (dist/ossatures.html). */
 export function construireOssatures() {
-  MODULES.ossature = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/materiaux.js', '../moteur/sections.js', '../section/geometrie.js', '../section/etude.js', 'calcul.js', 'propre.js', 'etude.js', 'resolution.js', 'modeles.js', 'description.js', 'notice.js', 'fichier_por.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/croquis.js', '../interface/choix_section.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/panneau.js', '../interface/aide_clavier.js', 'dessin.js', 'boites.js', 'app.js'];
+  MODULES.ossature = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/materiaux.js', '../moteur/sections.js', '../section/geometrie.js', '../section/etude.js', 'calcul.js', 'propre.js', 'etude.js', 'resolution.js', 'modeles.js', 'description.js', 'notice.js', 'fichier_por.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/croquis.js', '../interface/choix_section.js', '../interface/vers_section.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/panneau.js', '../interface/aide_clavier.js', 'dessin.js', 'boites.js', 'app.js'];
   const code = `(function () {\n'use strict';\n${assembler('ossature')}\n})();\n`;
   if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code ossature');
   return lire('src', 'ossature', 'index.html')

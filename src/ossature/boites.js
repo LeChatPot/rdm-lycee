@@ -2,6 +2,7 @@
    Page Ossatures – petites boîtes de dialogue (Entrée = OK, Échap = Annuler).
    ===================================================================== */
 import { $, html } from '../interface/base.js';
+import { envoyerVersSections } from '../interface/vers_section.js';
 import { ouvrirBoite, champ, lire } from '../interface/boite.js';
 import { liste, boiteChoixMateriau, boiteChoixSection } from '../interface/choix_section.js';
 import { tableauAB } from '../interface/tableau_ab.js';
@@ -180,7 +181,17 @@ export function boiteResultatPoutre(app, idPoutre) {
   const b = ouvrirBoite({ id: 'resultatPoutre', titre: 'Résultats de la poutre ' + (i + 1) + ' (nœuds ' + numNoeud(e, p.a) + ' à ' + numNoeud(e, p.b) + ')', large: true, sansOK: true,
     corps: [html('div', { class: 'defile' }, html('table', { class: 'resultatsPoutre' }, html('thead', {}, html('tr', {}, ['', 'X', 'N', 'Ty', 'Mfz', 'σ sup', 'σ inf', 'u', 'v'].map(t => html('th', { scope: 'col' }, t)))), zone)),
       champ('x', 'Valeur en un point, à la distance X de l\'origine', '', u.nom, { autofocus: true }), html('p', { class: 'aide' }, 'N positif : traction. Allongement : ' + n(allongement(r, i) * 1000, 4) + ' mm.')] });
+  // section étudiée : au point écrit, sinon là où la contrainte est la plus grande
+  function lieu() {
+    const v = D.lireNombre(b.querySelector('[name=x]').value);
+    if (v !== null && v * u.k >= 0 && v * u.k <= L * (1 + 1e-9)) return Math.min(v * u.k, L);
+    const s = q => { const z = valeurPoutre(r, i, q); return Math.max(Math.abs(z.sSup), Math.abs(z.sInf)); };
+    return [0, L, x.M.xmax, x.M.xmin].reduce((m, q) => (s(q) > s(m) * (1 + 1e-9) ? q : m));
+  }
+  const bouton = html('button', { type: 'button', 'data-action': 'versSections', onclick: () => { const q = lieu(), v = valeurPoutre(r, i, q); b.close(); envoyerVersSections({ section: p.section, efforts: { N: v.N, Ty: v.T, Mz: v.M }, origine: 'Ossatures' + (e.titre ? ', ' + e.titre : '') + ', poutre ' + (i + 1) + ', X = ' + a.x.txt(q) }, app.signaler); } });
+  b.querySelector('.corps').append(html('p', {}, bouton));
   function remplir() {
+    bouton.textContent = 'Contraintes dans la section (X = ' + a.x.txt(lieu()) + ')';
     const l = [ligne('Origine', 0, 'd'), ligne('Extrémité', L, 'g')], mi = [['Mf maximal', x.M.max, x.M.xmax], ['Mf minimal', x.M.min, x.M.xmin]].filter(q => q[2] > 1e-6 * L && q[2] < L * (1 - 1e-6)).map(q => ligne(q[0], q[2]));
     const v = D.lireNombre(b.querySelector('[name=x]').value);
     zone.replaceChildren(...l.slice(0, 1), ...mi, ...l.slice(1), ...(v !== null && v * u.k >= 0 && v * u.k <= L * (1 + 1e-9) ? [ligne('Point', Math.min(v * u.k, L))] : []));

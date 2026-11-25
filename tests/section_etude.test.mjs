@@ -5,6 +5,7 @@ import * as E from '../src/section/etude.js';
 import { caracteristiques, verifierSection } from '../src/section/geometrie.js';
 import { calculerSection, contraintes } from '../src/section/torsion.js';
 import { section, PROFILES } from '../src/moteur/sections.js';
+import D from '../src/modele/index.js';
 
 const pres = (v, r, n, t = 1e-9) => assert.ok(Math.abs(v - r) <= t * Math.abs(r) + 1e-12, `${n} : ${v} au lieu de ${r}`);
 
@@ -34,6 +35,31 @@ test('fichier, référence, définition pour Flexion et Ossatures', () => {
 });
 test('fichier de section lu par Flexion et Ossatures', () => {
   const e = E.sectionVide(); e.titre = 'Ma section'; E.choisirForme(e, 'U'); const d = E.sectionDuFichier(E.versFichierSection(e)); assert.equal(d.nom, 'Ma section'); pres(d.Iz, caracteristiques(e).Iz / 1e4, 'Iz', 1e-8); E.ajouterTrou(e, 'cercle'); assert.throws(() => E.sectionDuFichier(E.versFichierSection(e)), /Trou 1/); assert.throws(() => E.sectionDuFichier('{}'), /section/);
+});
+test('section de Flexion ou d\'Ossatures reprise par la page Sections : même aire, même Iz', () => {
+  const defs = [{ type: 'rect', b: 75, h: 200 }, { type: 'carre', c: 60 }, { type: 'rond', D: 50 }, { type: 'rond_creux', D: 60, t: 5 }, { type: 'rect_creux', b: 50, h: 100, t: 4 }, { type: 'carre_creux', c: 60, t: 5 }, { type: 'I', h: 200, b: 100, tw: 6, tf: 9 }, { type: 'I_inegales', h: 200, bs: 100, tfs: 9, bi: 140, tfi: 10, tw: 6 }, { type: 'T', h: 100, b: 60, tw: 10, tf: 20, aile: 'bas' }, { type: 'T', h: 100, b: 60, tw: 10, tf: 20, aile: 'haut' }, { type: 'U', h: 60, b: 100, tw: 6, tf: 8 }];
+  defs.forEach(d => { const c = caracteristiques(E.depuisDefinition(d)), s = section(d); pres(c.A, s.A * 1e6, d.type + ' A', 1e-9); pres(c.Iz, s.Iz * 1e12, d.type + ' Iz', 1e-9); pres(c.haut, s.vsup * 1e3, d.type + ' fibre', 1e-9); });
+  // profilés : valeurs de la norme arrondies (4 chiffres), recalculées ici sur la forme exacte
+  ['IPE 200', 'HEA 200', 'HEB 300'].forEach(n => pres(caracteristiques(E.depuisDefinition({ type: 'profil', nom: n })).Iz, section({ type: 'profil', nom: n }).Iz * 1e12, n, 1e-3));
+  const e = E.sectionVide(); e.titre = 'Mon L'; E.choisirForme(e, 'L'); const d = E.versDefinition(e, caracteristiques(e)), f = E.depuisDefinition(d); assert.equal(f.titre, 'Mon L'); pres(caracteristiques(f).Iz, caracteristiques(e).Iz, 'L', 1e-12);
+  assert.throws(() => E.depuisDefinition({ type: 'quelconque', A: 1, Iz: 1, vsup: 1, vinf: 1 }), /forme/); assert.throws(() => E.depuisDefinition(null), /inconnue/);
+});
+test('efforts repris : σ identique à celle de Flexion', () => {
+  const x = D.EXEMPLES[0].creer(), v = D.valeursEnUnPoint(D.resoudre(x), 1)[0].v, e = E.reprendreEfforts({ section: D.sectionAuPoint(x, 1, 0), efforts: { N: 0, Ty: v.T, Mz: v.Mf }, origine: 'Flexion, x = 1 m' });
+  const q = contraintes(calculerSection(e), { Ty: e.efforts.Ty, Mz: e.efforts.Mz * 1000 }); pres(q.sMax.val, v.sInf / 1e6, 'σ inf', 1e-3); pres(q.sMin.val, v.sSup / 1e6, 'σ sup', 1e-3); // 0,1 % : Iz de la norme arrondi, ici Iz de la forme exacte
+  assert.equal(e.origine, 'Flexion, x = 1 m'); assert.equal(E.depuisFichierSection(E.versFichierSection(e)).origine, e.origine); assert.throws(() => E.reprendreEfforts({ section: { type: 'rond', D: 50 }, efforts: {} }), /manque/);
+});
+test('section au point : gauche et droite d\'un changement de section', () => {
+  const n = [0, 2, 4].map((x, i) => ({ id: 'n' + i, x })), e = { noeuds: n, section: { type: 'rond', D: 50 }, troncons: { n1: { type: 'carre', c: 40 } } };
+  assert.equal(D.sectionAuPoint(e, 2, 0).type, 'rond'); assert.equal(D.sectionAuPoint(e, 2, 1).type, 'carre'); assert.equal(D.sectionAuPoint(e, 1, 1).type, 'rond'); assert.equal(D.sectionAuPoint(e, 4, 1).type, 'carre'); assert.equal(D.sectionAuPoint(e, 5, 0), null);
+});
+test('cotes : les dimensions de chaque forme', () => {
+  Object.keys(E.FORMES_SECTION).forEach(k => {
+    const e = E.sectionVide(); E.choisirForme(e, k); const l = E.cotesSection(e);
+    E.FORMES_SECTION[k].params.filter(p => !/^r/.test(p[0])).forEach(p => { const c = l.find(q => q.texte.startsWith(p[0] + ' = ')); assert.ok(c, k + ' : ' + p[0]); pres(c.b - c.a, e.forme.params[p[0]], k + ' ' + p[0], 1e-9); });
+  });
+  const e = E.sectionVide(); E.choisirForme(e, 'rect'); e.forme = null; E.ajouterTrou(e, 'cercle'); const t = E.cotesSection(e).map(q => q.texte); assert.ok(t.includes('75') && t.includes('200') && t.some(q => q.startsWith('Ø ')), t.join());
+  E.choisirForme(e, 'L'); assert.deepEqual(E.cotesSection(e).filter(q => q.axe === 'texte').map(q => q.texte), ['r = 3,5', 'r = 7']);
 });
 test('descriptions', () => {
   const e = E.sectionVide(); assert.deepEqual(E.decrireSection(e), ['Aucune section dessinée.']); E.choisirForme(e, 'L'); const d = E.decrireSection(e); assert.match(d[0], /^Cornière \(L\) : grande aile 70 mm/); assert.match(d[1], /Contour : 6 points, 1 \(0 ; 0\)/); const c = caracteristiques(e), r = calculerSection(e), l = E.lignesResultats(c, r); assert.ok(l.some(q => q[1] === 'Iyz')); assert.ok(l.some(q => q[1] === 'J' && q[2] === '1,3674 cm⁴')); assert.equal(E.lignesResultats(c, null).some(q => q[1] === 'J'), false); assert.match(E.phraseContraintes(contraintes(r, { Mz: 1e5 })), /Von Mises maximale/);

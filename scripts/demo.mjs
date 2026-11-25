@@ -130,6 +130,8 @@ await clic('#onglet-dessin'); await clic('#b-points'); await ecrireMm('0-2-r', '
 { const b = await page.locator('#dessin .noeud[data-k="0"][data-i="4"] .point').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await aller(x, y); await page.mouse.down(); await page.mouse.move(x + 40, y, { steps: visible ? 25 : 4 }); await page.mouse.up(); await dessus(); await att(2.5); await page.keyboard.press('Control+z'); await att(1); }
 await clic('#b-envoyer'); await taper('nom', 'Mon T'); await dire('Utiliser : je la nomme, elle passe dans Flexion et Ossatures.', 3.5); await ok();
 await ouvrir('index.html', '', true); await clic('#b-nouvelle'); await taper('x1', '4'); await ok(); await clic('#g-section'); await clic('#boite [data-forme=perso]'); await clic('[data-perso="Mon T"]'); await dire('Dans Flexion : Section, puis Mes sections. Elle est là, avec son croquis.', 4.5); await ok();
+await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('#boite button:has-text("IPE 200")'); await clic('#b-valeur'); await taper('x', '1'); await dire('L\'inverse marche aussi : à x = 1 m, « Contraintes dans la section ».', 3.5);
+{ const [n] = await Promise.all([ctx.waitForEvent('page'), clic('[data-action=versSections]')]); await n.waitForLoadState(); await n.waitForFunction(() => /Contrainte normale/.test(document.querySelector('#message').textContent)); await att(5); console.log('Efforts repris : ' + (await n.innerText('#message')).replace(/\s+/g, ' ')); await n.close(); }
 
 // ================= 6. Lecture facilitée
 await ouvrir('index.html');

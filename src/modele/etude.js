@@ -111,6 +111,12 @@ function retirerRotulesExtremes(e) {
 
 /* ---------------- sections ---------------- */
 /** Section de l'élément i (du nœud i au nœud i + 1). */
+/** Section au point x ; a : 0 juste à gauche, 1 juste à droite (aux nœuds). */
+export function sectionAuPoint(e, x, a) {
+  var k = [];
+  for (var i = 0; i + 1 < e.noeuds.length; i++) if (x >= e.noeuds[i].x - 1e-9 && x <= e.noeuds[i + 1].x + 1e-9) k.push(i);
+  return k.length ? sectionElement(e, a ? k[k.length - 1] : k[0]) : null;
+}
 export function sectionElement(e, i) { return (e.troncons && e.troncons[e.noeuds[i].id]) || e.section; }
 /** Donne une section à toute la poutre, ou du nœud a au nœud b (comme dans RDM 7 : la première va à toute la poutre). */
 export function poserSection(e, section, idA, idB) {

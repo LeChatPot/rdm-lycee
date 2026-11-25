@@ -18,6 +18,7 @@ body.uneColonne main { flex-direction: column; overflow-y: auto; } body.uneColon
 .matiereSection { fill: var(--courbe); fill-opacity: .28; stroke: var(--courbe); stroke-width: 2; } .choixForme .matiereSection { fill-opacity: .45; }
 .grille { stroke: var(--discret); stroke-opacity: .16; fill: none; } .axeSection { stroke: var(--discret); stroke-dasharray: 6 4; } .axePrincipal { stroke: var(--noeud); stroke-dasharray: 2 4; stroke-width: 1.5; } svg .nomAxe { fill: var(--noeud); }
 .pointG { fill: none; stroke: var(--noeud); stroke-width: 2; } .pointC { fill: none; stroke: var(--liaison); stroke-width: 2.4; }
+.cote { stroke: var(--discret); stroke-width: 1.2; } .cote.rappel { stroke-opacity: .55; } svg .texteCote { fill: var(--texteDessin, var(--discret)); }
 .angleVif { fill: none; stroke: var(--noeud); stroke-dasharray: 3 3; }
 .bq1 { fill: #f2f7ff; } .bq2 { fill: #d5e6fb; } .bq3 { fill: #b0d0f5; } .bq4 { fill: #84b5ea; } .bq5 { fill: #5694da; } .bq6 { fill: #2f70bd; } .bq7 { fill: #174f94; } .bq8 { fill: #082f66; }
 .defile { overflow-x: auto; } .tableCalcul { border-collapse: collapse; margin-bottom: .8rem; } .tableCalcul th, .tableCalcul td { border: 1px solid var(--bord); padding: .25rem .6rem; text-align: right; white-space: nowrap; } .tableCalcul thead th { background: var(--neutre); } .tableCalcul .somme { font-weight: 600; } #pageTexte li { margin-bottom: .5rem; }
