@@ -1,4 +1,4 @@
-// Démonstration commentée des cinq pages, dans Chrome : npm run demo
+// Démonstration commentée des six pages, dans Chrome : npm run demo
 // (npm run demo -- repetition : sans affichage, pour la contrôler). F8 : pause.
 import { chromium } from 'playwright-core';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -39,7 +39,7 @@ const bas = async () => { await page.evaluate(d => document.querySelector('#boit
 
 // ================= 1. Flexion
 await ouvrir('index.html');
-await dire('Démonstration complète : les cinq pages, puis la lecture facilitée. Touche F8 : pause ou reprise (cadre rouge = pause). Sinon, regarde.', 6);
+await dire('Démonstration complète : les six pages, puis la lecture facilitée. Touche F8 : pause ou reprise (cadre rouge = pause). Sinon, regarde.', 6);
 await dire('PAGE 1 – FLEXION. On fait une poutre de 4 m sur deux appuis.', 3);
 await clic('#b-nouvelle'); await dire('Nombre de nœuds, puis abscisses. La virgule est acceptée.', 2.5); await taper('titre', 'Poutre'); await taper('x1', '4'); await ok();
 await clic('#g-materiau'); await dire('Matériau : acier S235 proposé. Le bois, le béton et l\'aluminium sont aussi là.', 3); await ok();
@@ -120,7 +120,7 @@ await clic('#b-editer'); await dire('La notice : données, équilibre, hyperstat
 
 // ================= 5. Sections
 await ouvrir('sections.html');
-await dire('PAGE 5 – SECTIONS, toute nouvelle : dessiner la section d\'une poutre.', 4);
+await dire('PAGE 5 – SECTIONS : dessiner la section d\'une poutre.', 4);
 await clic('[data-forme=T]'); await page.waitForFunction(() => /Constante de torsion/.test(document.querySelector('#resultats').textContent)); await dire('Un T. À droite : aire, centre de gravité G, Iz, Iy, torsion J… tout se calcule seul.', 5); await bilan('Sections');
 const ecrireMm = async (cle, v) => { const c = page.locator('[data-cle="' + cle + '"]'); await c.focus(); await c.selectText(); await page.keyboard.type(v, { delay: 100 * T }); await page.keyboard.press('Enter'); await att(1.2); };
 await ecrireMm('p-h', '180'); await dire('Je tape 180 dans la hauteur : le dessin et les résultats suivent.', 4);
@@ -133,7 +133,20 @@ await ouvrir('index.html', '', true); await clic('#b-nouvelle'); await taper('x1
 await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('#boite button:has-text("IPE 200")'); await clic('#b-valeur'); await taper('x', '1'); await dire('L\'inverse marche aussi : à x = 1 m, « Contraintes dans la section ».', 3.5);
 { const [n] = await Promise.all([ctx.waitForEvent('page'), clic('[data-action=versSections]')]); await n.waitForLoadState(); await n.waitForFunction(() => /Contrainte normale/.test(document.querySelector('#message').textContent)); await att(5); console.log('Efforts repris : ' + (await n.innerText('#message')).replace(/\s+/g, ' ')); await n.close(); }
 
-// ================= 6. Lecture facilitée
+// ================= 6. Éléments finis
+await ouvrir('elements_finis.html');
+const attendreEf = () => page.waitForFunction(() => /Maillage/.test(document.querySelector('#resultats').textContent));
+await dire('PAGE 6 – ÉLÉMENTS FINIS, toute nouvelle : une pièce de forme quelconque.', 4);
+await clic('[data-forme=equerre]'); await dire('Une équerre. On suit les étapes, de 1 à 5.', 3);
+await clic('[data-etape=liaisons]'); await clic('[data-outil=blocage-xy]'); await dire('Encastrement, puis clic sur le côté du haut.', 2.5);
+const surCoteEf = async (cle, f = 0.5) => { const q = await page.evaluate(([s, t]) => { const l = document.querySelector('.priseCote[data-sur="' + s + '"]'), a = l.getPointAtLength(l.getTotalLength() * t).matrixTransform(l.getScreenCTM()); return [a.x, a.y]; }, [cle, f]); await aller(...q); await page.mouse.down(); await page.mouse.up(); await dessus(); await att(0.8); };
+await surCoteEf('0-4s'); await page.keyboard.press('Escape'); await clic('[data-etape=charges]'); await clic('[data-outil=charge-repartie]'); await page.fill('[data-outilchamp=Fy]', '-4000'); await dire('La valeur d\'abord : −4 000 N, puis le côté.', 3); await surCoteEf('0-1s'); await page.keyboard.press('Escape'); await attendreEf(); await dire('Calculé. Le maillage s\'est resserré tout seul dans le congé.', 4); await bilan('Équerre');
+await clic('#onglet-deformee'); await dire('La déformée, agrandie.', 3); await clic('#onglet-carte'); await dire('Von Mises : le congé est la zone la plus sollicitée.', 4); await clic('#voirMax'); await dire('Voir le maximum de près. La molette zoome aussi.', 3.5); await clic('#b-tout');
+await clic('#onglet-coupe'); await clic('#coupeH'); await dire('Coupe : la contrainte le long d\'une ligne.', 4);
+await clic('#b-exemples'); await clic('[data-exemple="1"]'); await attendreEf(); await clic('#onglet-carte'); await clic('[data-grandeur=sx]'); await clic('#voirMax'); await dire('Exercice ELA 1 de RDM 7 : au bord du trou, la contrainte triple (30 MPa pour 10).', 5); await bilan('ELA 1');
+await clic('#b-exemples'); await clic('[data-exemple="6"]'); await attendreEf(); await clic('#onglet-carte'); await clic('[data-grandeur=T]'); await dire('Pièce de révolution chauffée : température, puis contraintes.', 4);
+
+// ================= 7. Lecture facilitée
 await ouvrir('index.html');
 await dire('LECTURE FACILITÉE. Menu Affichage : un seul choix.', 3.5);
 await clic('[data-menu="Affichage"]'); await att(1); await clic('#menu button:has-text("Lecture facilitée")'); await dire('Gros texte, contraste fort, traits épais, étapes numérotées, consigne toujours au même endroit.', 5);

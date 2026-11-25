@@ -5,6 +5,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 ## [Non publié]
 
 ### Ajouté
+- Page **Éléments finis** (`dist/elements_finis.html`) : pièce plane ou de révolution, liaisons et charges posées sur les côtés, pression, poids propre, rotation, température ; maillage resserré tout seul, déformée, cartes, coupe, précision estimée ; exercices ELA 1 à 7 du manuel RDM 7.
 - Sections : dessin coté ; depuis Flexion (Valeur en un point) et Ossatures (clic sur une poutre), le bouton « Contraintes dans la section » ouvre la page Sections avec la section, N, Ty et Mfz.
 - Page **Sections** (`dist/sections.html`) : forme toute prête, profilé du commerce ou tracé libre ; points, rayons et trous à la souris ou dans la liste ; A, G, Iz, Iy, axes principaux, Wel, Wpl, torsion, gauchissement, aires cisaillées ; cartes de σ, τ et Von Mises ; calcul de Iz à la main (Huygens) ; comparaison A / B. Dans Flexion et Ossatures : « Mes sections ».
 - Page **Ossatures** (`dist/ossatures.html`) : portiques, treillis, arcs ; nœuds sur grille ou par coordonnées, rotules, sections et matériaux par poutre, appuis inclinés et élastiques, forces, charges réparties (verticales, par mètre horizontal, horizontales, perpendiculaires, partielles), température, poids propre, cas de charges et combinaisons ; déformée, actions de liaison, N, T, Mf, σ, résultats d'une poutre, notice, comparaison A / B, mouvement possible d'un mécanisme, lecture facilitée. **Flambement** (coefficients critiques, formes, longueurs de flambement) et **modes propres** (fréquences, formes animées à la demande, masses ajoutées). Fichiers `.por` de RDM 7 ouverts et enregistrés. Moteur contrôlé sur 29 exercices officiels du manuel RDM – Ossatures (statique, flambement, modes propres) et sur 5 calculs refaits dans RDM 7.04.
@@ -23,6 +24,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 - Flexion : rapport L/flèche, exemples prêts à ouvrir, section en T avec l'aile en bas ou en haut, comparaison de deux études côte à côte.
 
 ### Modifié
+- Sections : bandes des cartes nettes ; maillage corrigé près des arcs creux quand il est très fin.
 - Flexion : couleurs du dessin sans opposition rouge / vert, étiquettes écartées avec un trait de rappel, diagramme seul quand l'écran est bas.
 - Thermique : données reprises des Règles Th-Bat 2020 (version du 29/04/2026) ; Rsi, Rse et lames d'air ne sont plus indicatifs, R des lames d'air proposée d'après l'épaisseur, béton armé en trois classes d'acier, capacité intérieure sans résistances superficielles.
 - Pont thermique : alerte si la coupe est à moins de 1 m de la liaison.

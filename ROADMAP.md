@@ -89,7 +89,7 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 
 ## v5 — Éléments finis plans simplifiés
 
-- [ ] Plaques en contraintes planes (éléments triangulaires à 3 nœuds puis quadrangles), maillage automatique simple, iso-contraintes de von Mises.
+- [x] Plaques en contraintes planes (triangles à 6 nœuds), déformations planes, révolution ; maillage automatique, iso-contraintes de von Mises.
   Critère : au moins 2 exemples du manuel RDM – Éléments finis (fiche `docs/references-rdm7/elements_finis.md`) retrouvés à 1 % ; convergence vérifiée en raffinant le maillage (test).
-- [ ] Lecture pédagogique des résultats (zones les plus sollicitées, comparaison avec la théorie des poutres).
+- [x] Lecture pédagogique des résultats (zones les plus sollicitées, comparaison avec la théorie des poutres).
   Critère : sur une poutre élancée maillée, contrainte en fibre extrême égale à Mf·v/Iz à 2 %.
