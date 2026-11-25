@@ -179,7 +179,7 @@ function poutreResultats() {
 /** Solution A : résultats gardés ; B : l'étude actuelle. */
 function comparerAB() {
   if (app.res.etat !== 'ok') { app.signaler(app.res.message); return; }
-  const m = app.res.max, b = { titre: app.etude.titre || nomChargement(app.etude), d: m.d.val, N: Math.abs(m.N.val), M: Math.abs(m.M.val), sigma: m.sigma.val, taux: m.taux.val, masse: m.masse }, a = app.etude.reference;
+  const m = app.res.max, b = { titre: (app.etude.titre || 'étude sans nom') + (app.etude.cas.length > 1 || app.etude.combinaisons.length ? ', ' + nomChargement(app.etude) : ''), d: m.d.val, N: Math.abs(m.N.val), M: Math.abs(m.M.val), sigma: m.sigma.val, taux: m.taux.val, masse: m.masse }, a = app.etude.reference;
   if (!a) { app.essayer(e => garderReferenceOss(e, b)); app.signaler('Cette étude est la solution A. Modifie-la ou ouvre-en une autre, puis clique sur « Comparer avec A ».', 'info'); return; }
   const l = (nom, k, texte, mieux) => ({ nom, a: a[k], b: b[k], sens: 'min', texte, mieux });
   boiteComparaisonOss(app, D.comparerCriteres([l('Déplacement maximal', 'd', v => D.frCourt(v * 1000, 4) + ' mm', 'plus rigide'), l('Contrainte maximale', 'sigma', v => app.aff.contrainte.txt(v), 'moins sollicitée'), l('Part de la limite', 'taux', v => D.fr(100 * v, 0) + ' %', 'plus de réserve'), l('Masse', 'masse', v => D.frCourt(v, 4) + ' kg', 'plus légère'),

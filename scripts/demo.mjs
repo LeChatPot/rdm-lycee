@@ -1,4 +1,4 @@
-// Démonstration commentée des trois pages, dans Chrome : npm run demo
+// Démonstration commentée des quatre pages, dans Chrome : npm run demo
 // (npm run demo -- repetition : sans affichage, pour la contrôler). F8 : pause.
 import { chromium } from 'playwright-core';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -39,7 +39,7 @@ const bas = async () => { await page.evaluate(d => document.querySelector('#boit
 
 // ================= 1. Flexion
 await ouvrir('index.html');
-await dire('Démonstration complète : les trois pages, puis la lecture facilitée. Touche F8 : pause ou reprise (cadre rouge = pause). Sinon, regarde.', 6);
+await dire('Démonstration complète : les quatre pages, puis la lecture facilitée. Touche F8 : pause ou reprise (cadre rouge = pause). Sinon, regarde.', 6);
 await dire('PAGE 1 – FLEXION. On fait une poutre de 4 m sur deux appuis.', 3);
 await clic('#b-nouvelle'); await dire('Nombre de nœuds, puis abscisses. La virgule est acceptée.', 2.5); await taper('titre', 'Poutre'); await taper('x1', '4'); await ok();
 await clic('#g-materiau'); await dire('Matériau : acier S235 proposé. Le bois, le béton et l\'aluminium sont aussi là.', 3); await ok();
@@ -100,7 +100,22 @@ for (const [t, s] of [['toiture', 'Une toiture-terrasse.'], ['angle', 'Un angle 
 await clic('#b-libre2'); await dire('Le dessin libre reste là pour les cas particuliers.', 3.5);
 await clic('#b-editer'); await dire('La notice : données, ψ détaillé, sources.', 2.5); await bas(); await fermer();
 
-// ================= 4. Lecture facilitée
+// ================= 4. Ossatures
+await ouvrir('ossatures.html');
+await dire('PAGE 4 – OSSATURES, toute nouvelle : portiques, treillis, fermes.', 4);
+await clic('#b-nouvelle'); await dire('On part d\'une ossature toute prête, ou d\'un dessin vide.', 3); await clic('[data-modele=portique]'); await ok();
+await dire('Un portique : 4 nœuds, 3 poutres, pieds encastrés. Tout reste modifiable.', 3.5);
+await clic('#g-charges'); await clic('[data-outil=repartie]'); await dire('Comme dans RDM 7 : la valeur d\'abord. Ici la direction se choisit : verticale, neige, vent…', 4); await taper('q1', '-6000'); await ok();
+const surPoutre = async (k, f = 0.4) => { const q = await page.evaluate(([i, t]) => { const l = document.querySelectorAll('#dessin .prisePoutre')[i], m = l.getScreenCTM(), g = n => +l.getAttribute(n), a = new DOMPoint(g('x1') + (g('x2') - g('x1')) * t, g('y1') + (g('y2') - g('y1')) * t).matrixTransform(m); return [a.x, a.y]; }, [k - 1, f]); await aller(...q); await page.mouse.down(); await page.mouse.up(); await dessus(); await att(0.8); };
+await surPoutre(2); await page.keyboard.press('Escape'); await clic('#g-charges');
+for (const [v, t] of [['deformee', 'La déformée, agrandie.'], ['reactions', 'Les actions de liaison, avec les charges.'], ['N', 'L\'effort normal.'], ['T', 'L\'effort tranchant.'], ['M', 'Le moment fléchissant.'], ['sigma', 'Les contraintes des deux fibres.']]) { await clic('#b-vue-' + v); await dire(t, 2.8); } await bilan('Portique');
+await surPoutre(2, 0.3); await dire('Un clic sur une poutre : tous ses résultats, et la valeur en un point.', 4); await fermer();
+await clic('#b-vue-modele'); await clic('#g-rotules'); await clic('[data-outil="Tout articuler (treillis)"]'); await dire('Et si tout est articulé ? Le portique bouge : le mouvement possible est dessiné.', 5); await bilan('Mécanisme'); await clic('#b-annuler');
+await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('[data-exemple="1"]'); await clic('#b-vue-N'); await dire('Treillis du manuel RDM 7 : trait plein en traction, tirets en compression. 6278 daN, comme le manuel.', 5.5); await bilan('Treillis E1');
+await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('[data-exemple="3"]'); await dire('Permanentes, neige, vent : trois cas de charges et une combinaison.', 4); await clic('#b-vue-M'); for (const c of ['Neige N', 'Vent V', '1,35 G + 1,5 N']) { await page.selectOption('#chargement', { label: c }); await dessus(); await dire('Chargement : ' + c + '.', 2.8); } await bilan('Combinaison');
+await clic('#b-editer'); await dire('La notice : données, équilibre, hyperstaticité, efforts.', 2.5); await bas(); await fermer();
+
+// ================= 5. Lecture facilitée
 await ouvrir('index.html');
 await dire('LECTURE FACILITÉE. Menu Affichage : un seul choix.', 3.5);
 await clic('[data-menu="Affichage"]'); await att(1); await clic('#menu button:has-text("Lecture facilitée")'); await dire('Gros texte, contraste fort, traits épais, étapes numérotées, consigne toujours au même endroit.', 5);
