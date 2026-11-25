@@ -4,7 +4,7 @@
    (Bowyer-Watson) ; les milieux du bord sont posés sur les arcs.
    Sans DOM. Longueurs en mm.
    ===================================================================== */
-import { orienter, pointArete, longueurArete, ligneBrisee, dansLigne, aretes } from './geometrie.js';
+import { orienter, pointArete, longueurArete, dansLigne } from './geometrie.js';
 
 /** Distance d'un point à un segment. */
 function distSeg(p, a, b) {
@@ -40,12 +40,25 @@ function delaunay(P) {
     return (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x) > 0 ? v : [v[0], v[2], v[1]];
   });
 }
-/** Maillage : { noeuds: [{x, y}], tri: [[6 nœuds]], nbBord }. nb : nombre de triangles visé. */
-export function mailler(s, nb, A) {
-  var ct = orienter(s), h0 = Math.sqrt(A / nb * 2.31), lignes = s.contours.map(function (c) { return { trou: !!c.trou, l: ligneBrisee(c, 12) }; });
+/** Triangles aplatis sur un bord droit (trois points alignés) : fondus dans leur voisin. */
+function sansPlats(P, T) {
+  for (var tour = 0; tour < 20; tour++) {
+    var k = T.findIndex(function (t) { var a = P[t[0]], b = P[t[1]], c = P[t[2]], l = Math.max(Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(c.x - b.x, c.y - b.y), Math.hypot(a.x - c.x, a.y - c.y)); return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 1e-5 * l * l; });
+    if (k < 0) return T;
+    var t = T[k], d = [0, 1, 2].map(function (i) { var a = P[t[i]], b = P[t[(i + 1) % 3]]; return Math.hypot(b.x - a.x, b.y - a.y); }), i = d.indexOf(Math.max(d[0], d[1], d[2])), a = t[i], c = t[(i + 1) % 3], b = t[(i + 2) % 3], w = T.findIndex(function (q, j) { return j !== k && q.indexOf(a) >= 0 && q.indexOf(c) >= 0; });
+    var autre = w < 0 ? null : T[w].filter(function (z) { return z !== a && z !== c; })[0];
+    T = T.filter(function (q, j) { return j !== k && j !== w; });
+    if (autre !== null) [[a, b, autre], [b, c, autre]].forEach(function (q) { var A = P[q[0]], B = P[q[1]], C = P[q[2]]; T.push((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x) > 0 ? q : [q[0], q[2], q[1]]); });
+  }
+  return T;
+}
+/** Maillage : { noeuds: [{x, y}], tri: [[6 nœuds]], bord: [{ a, m, b, cle }] (matière à gauche, cle « contour-côté ») }.
+ *  nb : nombre de triangles visé. o (facultatif) : fixes [{x, y}] nœuds imposés à l'intérieur, raffine [{x, y, coef ou s}] maillage coef fois plus fin, ou de taille s, autour d'un point. */
+export function mailler(s, nb, A, o) {
+  var fixes = (o && o.fixes) || [], ct = orienter(s), h0 = Math.sqrt(A / nb * 2.31);
   // tous les petits segments du bord, avec leur arête
   var segs = [], na = 0;
-  ct.forEach(function (c) { c.aretes.forEach(function (e, k) { var m = e.t === 'l' ? 1 : 8; for (var i = 0; i < m; i++) segs.push({ a: pointArete(e, i / m), b: pointArete(e, (i + 1) / m), ar: na }); e.id = na; e.av = na; na += 1; void k; }); });
+  ct.forEach(function (c, kc) { c.aretes.forEach(function (e, k) { e.contour = kc; var m = e.t === 'l' ? 1 : 8; for (var i = 0; i < m; i++) segs.push({ a: pointArete(e, i / m), b: pointArete(e, (i + 1) / m), ar: na }); e.id = na; e.av = na; na += 1; void k; }); });
   ct.forEach(function (c) { var n = c.aretes.length; c.aretes.forEach(function (e, k) { e.voisins = [c.aretes[(k + n - 1) % n].id, c.aretes[(k + 1) % n].id, e.id]; }); });
   /** Taille locale sur une arête : la moitié de l'épaisseur de matière, au plus h0. */
   function taille(e, t) {
@@ -63,13 +76,15 @@ export function mailler(s, nb, A) {
       if (x < -0.05 * n) sources.push({ x: p.x, y: p.y, s: Math.min(taille(e, 0.9), taille(f, 0.1)) / 7 });
     });
   });
+  var locales = ((o && o.raffine) || []).map(function (q) { return { x: q.x, y: q.y, s: q.s || h0 / q.coef }; });
+  sources = sources.concat(locales);
   function champ(x, y, v) { sources.forEach(function (q) { v = Math.min(v, q.s + 0.28 * Math.hypot(q.x - x, q.y - y)); }); return v; }
   // points du bord, espacés selon la taille locale
   var pts = [], bord = [];
   ct.forEach(function (c) {
     var debut = pts.length;
     c.aretes.forEach(function (e) {
-      var L = longueurArete(e), m = 200, cum = [0], f = [], i;
+      var L = longueurArete(e), m = o ? 1500 : 200, cum = [0], f = [], i;
       for (i = 0; i <= m; i++) { var p = pointArete(e, i / m); f.push(1 / champ(p.x, p.y, taille(e, i / m))); }
       for (i = 0; i < m; i++) cum.push(cum[i] + (f[i] + f[i + 1]) / 2 * L / m);
       var n = Math.max(e.t === 'a' ? 2 : 1, Math.ceil(cum[m] - 1e-6)), j = 0;
@@ -80,7 +95,9 @@ export function mailler(s, nb, A) {
   for (var essai = 0; essai < 12; essai++) {
     var B = pts.map(function (p, i) { return { x: p.x, y: p.y, s: 0, i: i }; });
     bord.forEach(function (q) { var d = Math.hypot(pts[q[0]].x - pts[q[1]].x, pts[q[0]].y - pts[q[1]].y); B[q[0]].s = Math.max(B[q[0]].s, d); B[q[1]].s = Math.max(B[q[1]].s, d); });
-    var tailleEn = function (x, y) { var v = h0; B.forEach(function (b) { var q = b.s + 0.28 * Math.hypot(b.x - x, b.y - y); if (q < v) v = q; }); return v; };
+    var tailleEn = function (x, y) { var v = h0; B.forEach(function (b) { var q = b.s + 0.28 * Math.hypot(b.x - x, b.y - y); if (q < v) v = q; }); locales.forEach(function (b) { var q = b.s + 0.28 * Math.hypot(b.x - x, b.y - y); if (q < v) v = q; }); return v; };
+    // le bord tel qu'il est découpé : un triangle entre deux points d'un arc creux est bien dehors
+    var lignes = s.contours.map(function (c, k) { return { trou: !!c.trou, l: pts.filter(function (p) { return p.e.contour === k; }) }; });
     var dedans = function (x, y) { var d = false; lignes.forEach(function (c) { if (dansLigne(c.l, x, y)) d = !c.trou && !d ? true : false; }); return d; };
     var loin = function (x, y, v) { return bord.every(function (q) { return distSeg({ x: x, y: y }, pts[q[0]], pts[q[1]]) > v; }); };
     // points intérieurs : arbre de cellules, un point par feuille
@@ -89,16 +106,17 @@ export function mailler(s, nb, A) {
     while (pile.length) {
       var c = pile.pop(), mx = c[0] + c[2] / 2, my = c[1] + c[2] / 2, v2 = tailleEn(mx, my);
       if (c[2] > v2 * 1.02 && c[3] < 12) { var dm = c[2] / 2; [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (q) { pile.push([c[0] + q[0] * dm, c[1] + q[1] * dm, dm, c[3] + 1]); }); continue; }
-      if (dedans(mx, my) && loin(mx, my, 0.55 * v2)) int.push({ x: mx, y: my });
+      if (dedans(mx, my) && loin(mx, my, 0.55 * v2) && fixes.every(function (q) { return Math.hypot(q.x - mx, q.y - my) > 0.55 * v2; })) int.push({ x: mx, y: my });
     }
-    var P = pts.map(function (p) { return { x: p.x, y: p.y }; }).concat(int), T, k2;
+    var P = pts.map(function (p) { return { x: p.x, y: p.y }; }).concat(fixes.map(function (q) { return { x: q.x, y: q.y }; }), int), T, k2;
     for (var lisse = 0; lisse < 4; lisse++) {
       T = delaunay(P).filter(function (t) { return dedans((P[t[0]].x + P[t[1]].x + P[t[2]].x) / 3, (P[t[0]].y + P[t[1]].y + P[t[2]].y) / 3); });
       if (lisse === 3) break;
       var som = P.map(function () { return [0, 0, 0]; });
       T.forEach(function (t) { for (k2 = 0; k2 < 3; k2++) { var a = t[k2], b = t[(k2 + 1) % 3]; [[a, b], [b, a]].forEach(function (q) { som[q[0]][0] += P[q[1]].x; som[q[0]][1] += P[q[1]].y; som[q[0]][2] += 1; }); } });
-      P = P.map(function (p, i) { if (i < pts.length || !som[i][2]) return p; var q = { x: som[i][0] / som[i][2], y: som[i][1] / som[i][2] }; return dedans(q.x, q.y) && loin(q.x, q.y, 1e-3 * h0) ? q : p; });
+      P = P.map(function (p, i) { if (i < pts.length + fixes.length || !som[i][2]) return p; var q = { x: som[i][0] / som[i][2], y: som[i][1] / som[i][2] }; return dedans(q.x, q.y) && loin(q.x, q.y, 1e-3 * h0) ? q : p; });
     }
+    T = sansPlats(P, T);
     // chaque segment du bord doit être une arête du maillage
     var ar = {};
     T.forEach(function (t) { for (var z = 0; z < 3; z++) ar[Math.min(t[z], t[(z + 1) % 3]) + '_' + Math.max(t[z], t[(z + 1) % 3])] = true; });
@@ -137,6 +155,6 @@ function finir(P, T, pts, bord) {
   // seulement les nœuds utilisés
   var num = {}, l = [];
   tri = tri.map(function (t) { return t.map(function (i) { if (num[i] === undefined) { num[i] = l.length; l.push(noeuds[i]); } return num[i]; }); });
-  void aretes;
-  return { noeuds: l, tri: tri, sommets: new Set(T.reduce(function (s, t) { return s.concat(t); }, [])).size };
+  var cotes = bord.map(function (q) { return { a: num[q[0]], m: num[mil[Math.min(q[0], q[1]) + '_' + Math.max(q[0], q[1])]], b: num[q[1]], cle: pts[q[0]].e.contour + '-' + pts[q[0]].e.cle }; });
+  return { noeuds: l, tri: tri, bord: cotes, sommets: new Set(T.reduce(function (s, t) { return s.concat(t); }, [])).size };
 }

@@ -10,11 +10,12 @@
    segments, à la précision de la machine sur les arcs.
    ===================================================================== */
 
-/** Arêtes d'un contour : { t: 'l', a, b } ou { t: 'a', c, r, d0, d1 } (arc de centre c, angles d0 à d1). */
+/** cle : repère du côté dans le contour : « 2s » part du point 2, « 2a » est l'arrondi du point 2, « 0c » le cercle.
+    Arêtes d'un contour : { t: 'l', a, b } ou { t: 'a', c, r, d0, d1 } (arc de centre c, angles d0 à d1). */
 export function aretes(ct) {
   if (ct.type === 'cercle') {
     var e = [];
-    for (var q = 0; q < 4; q++) e.push(arc({ x: ct.x, y: ct.y }, ct.r, q * Math.PI / 2, (q + 1) * Math.PI / 2));
+    for (var q = 0; q < 4; q++) { var c4 = arc({ x: ct.x, y: ct.y }, ct.r, q * Math.PI / 2, (q + 1) * Math.PI / 2); c4.cle = '0c'; e.push(c4); }
     return e;
   }
   var p = ct.pts, n = p.length, sommets = p.map(function (s, i) {
@@ -30,9 +31,9 @@ export function aretes(ct) {
   });
   var l = [];
   sommets.forEach(function (s, i) {
-    if (s.arc) l.push(s.arc);
+    if (s.arc) { s.arc.cle = i + 'a'; l.push(s.arc); }
     var t = sommets[(i + 1) % n];
-    if (Math.hypot(t.entree.x - s.sortie.x, t.entree.y - s.sortie.y) > 1e-9) l.push({ t: 'l', a: s.sortie, b: t.entree });
+    if (Math.hypot(t.entree.x - s.sortie.x, t.entree.y - s.sortie.y) > 1e-9) l.push({ t: 'l', a: s.sortie, b: t.entree, cle: i + 's' });
   });
   return l;
 }
@@ -112,7 +113,7 @@ function rayonsTropGrands(c) {
 export function orienter(s) {
   return s.contours.map(function (c) {
     var sens = aireSignee(ligneBrisee(c, 8)) > 0, bon = sens === !c.trou, l = aretes(c);
-    if (!bon) l = l.slice().reverse().map(function (e) { return e.t === 'l' ? { t: 'l', a: e.b, b: e.a } : arc(e.c, e.r, e.d1, e.d0); });
+    if (!bon) l = l.slice().reverse().map(function (e) { var i2 = e.t === 'l' ? { t: 'l', a: e.b, b: e.a } : arc(e.c, e.r, e.d1, e.d0); i2.cle = e.cle; return i2; });
     return { trou: !!c.trou, aretes: l };
   });
 }
