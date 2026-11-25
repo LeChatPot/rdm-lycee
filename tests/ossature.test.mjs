@@ -60,7 +60,7 @@ test('E1 : treillis plan à nœuds articulés (Frey)', () => {
 });
 
 test('E2 : portique de 3 poutres HEA 600, charges en travée et partielle (Jalil)', () => {
-  // nœud 4 en (14 ; 0) : seule position qui redonne à la fois les réactions, le moment et son abscisse
+  // nœud 4 en (14 ; 0), C à 2 m de haut : figure du manuel, page 18
   const r = calc({ noeuds: N([[0, 0], [4, 4], [10, 4], [14, 0]]), poutres: poutres([[1, 2], [2, 3], [3, 4]], { E: 2.1e11, ...HEA600 }), liaisons: [{ n: 0, v: {} }, rotule(4)],
     charges: [{ type: 'travee', p: 0, d: Math.SQRT2 * 2, Fy: -20000 }, { type: 'travee', p: 1, d: 3, Fy: -20000 }, { type: 'travee', p: 2, d: Math.SQRT2 * 2, Fx: -10000 }, { type: 'repartie', p: 1, x1: 0, x2: 3, qy1: -10000 }] });
   pres(R(r, 1).Rx, 0, 'R1x', 1e-6); pres(R(r, 1).Ry, 46790, 'R1y', 5); pres(R(r, 4).Rx, 10000, 'R4x'); pres(R(r, 4).Ry, 23210, 'R4y', 5);
@@ -83,7 +83,7 @@ test('E4 : portique à deux versants, charge par mètre projeté et couple nodal
 });
 
 test('E5 : cadre de 6 barres articulées, forces, couple et charge en travée (Weaver, Gere)', () => {
-  // géométrie : rectangle L × 0,8 ; les aires 1 / 0,6 / 0,8 sont celles des longueurs (diagonales L, traverses 0,6 L, montants 0,8 L)
+  // rectangle 0,6 L × 0,8 L, montants et traverses plus minces que les diagonales : figure du manuel, page 21
   const L = 1.25, P = 1000, b = [[1, 2], [3, 4], [3, 1], [4, 2], [1, 4], [3, 2]], s = [S({ type: 'rect', b: 50, h: 30 }), S({ type: 'rect', b: 50, h: 30 }), S({ type: 'rect', b: 50, h: 40 }), S({ type: 'rect', b: 50, h: 40 }), S({ type: 'carre', c: 50 }), S({ type: 'carre', c: 50 })];
   const r = calc({ noeuds: N([[0, 0.8 * L], [0.6 * L, 0.8 * L], [0, 0], [0.6 * L, 0]]), poutres: b.map(([x, y], i) => ({ a: x - 1, b: y - 1, E: 2e11, ...s[i], ...art })), liaisons: [rotule(3), rotule(4)],
     charges: [{ type: 'force', n: 1, Fx: 2 * P, Fy: P }, { type: 'travee', p: 3, d: 0.4 * L, Fx: P, Fy: -P }, { type: 'travee', p: 0, d: 0.3 * L, Mz: -1.2 * P * L }, { type: 'repartie', p: 2, qx1: 2.5 * P / L }, { type: 'travee', p: 1, d: 0.3 * L, Fy: -2 * P }] });
@@ -100,7 +100,7 @@ test('E6 : poutre bi-encastrée, charges en travée (guide de validation AFNOR, 
   const v = valeurPoutre(r, 0, 0.5); pres(R(r, 1).Rx, -24000, 'RAx'); pres(v.v, -4.90e-2, 'v', 5e-5); pres(v.T, -540, 'T'); pres(v.M, 2800, 'Mf', 1);
 });
 
-// arc de 270° orienté pour que le bras de levier au point courant soit R(1 − cos φ), comme dans la formule du manuel
+// arc de 270° (figure page 24, vue en miroir : encastré en haut, force au bout)
 test('E7 : poutre courbe, convergence avec 10, 20 et 40 éléments', () => {
   const E = 2.1e11, G = E / 2.56, s = S({ type: 'carre', c: 30 });
   for (const [n, tim, ber] of [[10, 0.8285, 0.8148], [20, 0.8426, 0.8289], [40, 0.8462, 0.8324]]) for (const [GAk, ref] of [[G * 9e-4 * 5 / 6, tim], [0, ber]]) {
@@ -120,7 +120,7 @@ test('E9 : cône sous son poids propre (200 tronçons à section constante)', ()
   const n = 200, L = 1.2, pts = [], s = []; for (let i = 0; i <= n; i++) pts.push([L * i / n, 0]);
   for (let i = 0; i < n; i++) { const q = S({ type: 'rond', D: 50 * (2 - (i + 0.5) / n) }); s.push(q); }
   const r = calc({ noeuds: N(pts), poutres: s.map((q, i) => ({ a: i, b: i + 1, E: 2e11, rho: 8000, ...q })), liaisons: [encastre(1)], charges: [{ type: 'poids' }] });
-  // diamètres 2D à l'encastrement et D au bout : redonnent la flèche et la rotation du manuel
+  // diamètres 2D à l'encastrement et D au bout : figure du manuel, page 26
   pres(r.noeuds[n].v, -0.1105920e-3, 'v2'); pres(r.noeuds[n].t / DEG, -0.0079206, 'θ2');
 });
 
