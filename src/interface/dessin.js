@@ -409,7 +409,7 @@ function carte(s, ctx, haut, H, seul) {
   const bas = seul ? H - 2 * st.pastille - 8 : H - 4, legende = st.txt * 1.5 + 6, y0 = haut + st.txt * 1.6 + 14, y1 = bas - legende - 8;
   if (!seul) svg('line', { x1: 12, y1: haut, x2: geo.W - 12, y2: haut, class: 'separateur' }, g);
   texteSvg(g, 16, haut + 6 + st.txt, 'Carte des contraintes – σ (' + a.nom + ')', { class: 'titreDiagramme' });
-  const sm = res.sigmaMax || 1, parties = D.partiesSection(e), hmax = Math.max(...parties.map(p => { const q = M.section(p.section); return q.vsup + q.vinf; })), ech = Math.min(y1 - y0, 150) / hmax, ym = (y0 + y1) / 2;
+  const sm = res.sigmaMax || 1, parties = D.partiesSection(e), hmax = Math.max(...parties.map(p => { const q = M.section(p.section); return q.vsup + q.vinf; })), ech = Math.max(20, Math.min(y1 - y0 - 2 * (st.txt * 1.25 + 14), 150)) / hmax, ym = (y0 + y1) / 2;
   const NX = 400, chemins = {}, x0 = geo.xA, x1 = geo.xB;
   for (let i = 0; i < NX; i++) {
     const xa = x0 + (x1 - x0) * i / NX, xb = x0 + (x1 - x0) * (i + 1) / NX, xm = (xa + xb) / 2, k = Math.max(0, e.noeuds.findIndex(n => n.x > xm) - 1), q = M.section(D.sectionElement(e, k));
@@ -430,7 +430,8 @@ function carte(s, ctx, haut, H, seul) {
     svg('line', { x1: xa, y1: yG, x2: xb, y2: yG, class: 'fibreNeutre', 'data-bulle': 'fibre neutre : contrainte nulle' }, g);
   });
   // extrêmes écrits (jamais la couleur seule)
-  const ext = res.extrema, p = D.creerPlan([4, y0 - 4, geo.W - 4, y1 + 4], 2), couche = svg('g', { id: 'gTextesDiagramme' }, g);
+  const ext = res.extrema, p = D.creerPlan([4, haut + st.txt + 10, geo.W - 4, y1 + 6], 2), couche = svg('g', { id: 'gTextesDiagramme' }, g);
+  parties.forEach(q => { const z = M.section(q.section), h = (z.vsup + z.vinf) * ech; p.rect([xPix(e.noeuds[q.a - 1].x), ym - h / 2, xPix(e.noeuds[q.b - 1].x), ym + h / 2]); });
   const marques = [];
   [['sSup', -1], ['sInf', 1]].forEach(([k, cote]) => { const v = ext[k].abs; if (Math.abs(v.val) > 1e-6 * sm) marques.push([v, cote]); });
   marques.forEach(([v, cote]) => {
@@ -439,14 +440,15 @@ function carte(s, ctx, haut, H, seul) {
     const q = M.section(D.sectionElement(e, kn >= 0 ? (aGauche ? kn - 1 : kn) : e.noeuds.findIndex(n => n.x > v.x) - 1)), h = (q.vsup + q.vinf) * ech, py = ym + cote * h / 2;
     svg('circle', { cx: px, cy: py, r: st.facile ? 6 : 4.5, class: 'extreme' }, g); p.rect([px - 7, py - 7, px + 7, py + 7]);
     const t = (v.val > 0 ? 'traction ' : 'compression ') + a.txt(v.val);
-    poserEtiquette({ plan: p, couche, texte: t, court: a.txt(v.val), classe: 'valeurExtreme', gras: true, x: px, y: py, zone: [px - 8, py - 8, px + 8, py + 8], cotes: cote < 0 ? 'hdg' : 'bdg', ecart: 9, nb: 10 });
+    poserEtiquette({ plan: p, couche, texte: t, court: a.txt(v.val), classe: 'valeurExtreme', gras: true, x: px, y: py, zone: [px - 3, py + cote * 9 - 1, px + 3, py + cote * 9 + 1], cotes: cote < 0 ? 'hgd' : 'bgd', ecart: 12, nb: 16, pas: 6 });
   });
   // légende : bandes nommées
   const noms = [['bc', 'compression'], ['bt', 'traction']], lb = Math.min(22, (geo.W - 40) / 2 / (BANDES + 6)), yL = y1 + 10;
   let x = 16;
+  const complet = nom => nom + ' jusqu\'à ' + a.txt(sm), long = 32 + 2 * BANDES * lb + noms.reduce((q, [, nom]) => q + largeur(complet(nom), st.txt) + 24, 0) <= geo.W;
   noms.forEach(([c, nom]) => {
     for (let b = 1; b <= BANDES; b++) { svg('rect', { x, y: yL, width: lb, height: st.txt, class: 'bande ' + c + b }, g); x += lb; }
-    const t = nom + (geo.W > 520 ? ' jusqu\'à ' + a.txt(sm) : '');
+    const t = long ? complet(nom) : nom;
     texteSvg(g, x + 6, yL + st.txt * 0.85, t, { class: 'discret' }); x += largeur(t, st.petit) + 18;
   });
   if (seul) e.noeuds.forEach((n, i) => {
