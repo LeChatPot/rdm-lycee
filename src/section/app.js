@@ -8,6 +8,7 @@ import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteRe
 import { lireVoixHaute, arreterLecture, lectureEnCours } from '../interface/voix.js';
 import { loupeOuverte, basculerLoupe, copierDessin, viserLoupe } from '../interface/loupe.js';
 import { annoncerTexte, montrerBulle, cacherBulle, clavierMenu } from '../interface/aide_clavier.js';
+import { cheminsBandes } from '../interface/bandes.js';
 import { tableauAB } from '../interface/tableau_ab.js';
 import { creerHistorique } from '../modele/historique.js';
 import { fr, frCourt, pourChamp, lireNombre } from '../modele/nombres.js';
@@ -145,7 +146,7 @@ function prendre(o) { traceEnCours = false; if (vide()) { signaler('Choisis d\'a
 
 /* ---------------- affichage ---------------- */
 /** Trois colonnes si la place suffit, sinon deux, sinon une seule qui défile. */
-function disposer() { const r = innerWidth / parseFloat(getComputedStyle($('#listes')).fontSize); document.body.classList.toggle('deuxColonnes', r < 62 && r >= 38); document.body.classList.toggle('uneColonne', r < 38); }
+function disposer() { const r = innerWidth / parseFloat(getComputedStyle($('#listes')).fontSize); document.body.classList.toggle('deuxColonnes', r < 72 && r >= 38); document.body.classList.toggle('uneColonne', r < 38); }
 function afficher() {
   if (vueS !== 'dessin' && !car) vueS = 'dessin';
   disposer();
@@ -299,15 +300,11 @@ function points(g, pts) {
 function cartes() { const e = et.efforts; return contraintes(tor.r, { N: e.N, Ty: e.Ty, Tz: e.Tz, Mz: e.Mz * 1000, My: e.My * 1000, Mt: e.Mt * 1000 }); }
 const BANDES = 8;
 function dessinerCarte(g) {
-  const q = cartes(), v = q[CARTES[carte][1]], lo = Math.min(...v), hi = Math.max(...v), signe = carte === 's', h = q.hors || q, m = (signe ? Math.max(Math.abs(lo), Math.abs(hi)) : (carte === 'tau' ? h.tauMax : h.vmMax).val) || 1, n = signe ? 4 : BANDES, r = tor.r, chemins = {};
-  const classe = x => (signe ? (Math.abs(x) < 1e-9 * m ? 'bt1' : (x > 0 ? 'bt' : 'bc') + Math.min(n, 1 + Math.floor(Math.abs(x) / m * n * 0.99999))) : 'bq' + Math.min(n, 1 + Math.floor(x / m * n * 0.99999)));
-  const px = k => [X(r.m.noeuds[k].x + car.x), Y(r.m.noeuds[k].y + car.y)], mil = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-  // chaque triangle est recoupé en 16 : les bandes sont nettes
-  r.m.tri.forEach(t => {
-    const P = t.map(k => [...px(k), v[k]]);
-    [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]].forEach(z => { const [a, b, c] = z.map(k => P[k]), ab = mil(a, b), bc = mil(b, c), ca = mil(c, a); [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]].forEach(u => { const c2 = classe((u[0][2] + u[1][2] + u[2][2]) / 3); (chemins[c2] = chemins[c2] || []).push('M' + u.map(w => w[0].toFixed(1) + ',' + w[1].toFixed(1)).join('L') + 'z'); }); });
-  });
-  Object.keys(chemins).sort().forEach(k => svg('path', { d: chemins[k].join(''), class: 'bande ' + k }, g));
+  const q = cartes(), v = q[CARTES[carte][1]], lo = Math.min(...v), hi = Math.max(...v), signe = carte === 's', h = q.hors || q, m = (signe ? Math.max(Math.abs(lo), Math.abs(hi)) : (carte === 'tau' ? h.tauMax : h.vmMax).val) || 1, n = signe ? 4 : BANDES, r = tor.r;
+  const noms = [], seuils = [];
+  if (signe) { for (let i = n; i >= 1; i--) noms.push('bc' + i); for (let i = 1; i <= n; i++) noms.push('bt' + i); for (let i = 1 - n; i < n; i++) seuils.push(m * i / n); } else { for (let i = 1; i <= n; i++) noms.push('bq' + i); for (let i = 1; i < n; i++) seuils.push(m * i / n); }
+  const c = cheminsBandes(r.m.tri, k => [X(r.m.noeuds[k].x + car.x), Y(r.m.noeuds[k].y + car.y), v[k]], seuils);
+  Object.keys(c).forEach(k => svg('path', { d: c[k], class: 'bande ' + noms[k] }, g));
   svg('path', { d: chemin(et.contours, X, Y), class: 'contourCarte', 'fill-rule': 'evenodd' }, g);
   // légende
   const L = [];

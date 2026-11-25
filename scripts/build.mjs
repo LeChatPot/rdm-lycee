@@ -68,12 +68,21 @@ export function construireOssatures() {
 }
 /** Produit la page Sections autonome (dist/sections.html). */
 export function construireSections() {
-  MODULES.section = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/sections.js', 'geometrie.js', 'maillage.js', 'torsion.js', 'etude.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/aide_clavier.js', 'app.js'];
+  MODULES.section = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/sections.js', 'geometrie.js', 'maillage.js', 'torsion.js', 'etude.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/bandes.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/aide_clavier.js', 'app.js'];
   const code = `(function () {\n'use strict';\n${assembler('section')}\n})();\n`;
   if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code section');
   return lire('src', 'section', 'index.html')
     .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${lire('src', 'interface', 'style.css') + lire('src', 'section', 'style.css')}</style>`)
     .replace('<script id="section" src="section.bundle.js"></script>', () => `<script id="section">\n${code}</script>`);
+}
+/** Produit la page Éléments finis autonome (dist/elements_finis.html). */
+export function construireEf() {
+  MODULES.ef = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/materiaux.js', '../moteur/sections.js', '../section/geometrie.js', '../section/maillage.js', '../section/etude.js', 'solveur.js', 'elasticite.js', 'etude.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/bandes.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/aide_clavier.js', 'app.js'];
+  const code = `(function () {\n'use strict';\n${assembler('ef')}\n})();\n`;
+  if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code éléments finis');
+  return lire('src', 'ef', 'index.html')
+    .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${lire('src', 'interface', 'style.css') + lire('src', 'section', 'style.css') + lire('src', 'ef', 'style.css')}</style>`)
+    .replace('<script id="ef" src="ef.bundle.js"></script>', () => `<script id="ef">\n${code}</script>`);
 }
 /** Produit la page Pont thermique autonome (dist/pont_thermique.html). */
 export function construirePont() {
@@ -132,6 +141,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   writeFileSync(join(racine, 'dist', 'pont_thermique.html'), construirePont());
   writeFileSync(join(racine, 'dist', 'ossatures.html'), construireOssatures());
   writeFileSync(join(racine, 'dist', 'sections.html'), construireSections());
+  writeFileSync(join(racine, 'dist', 'elements_finis.html'), construireEf());
   writeFileSync(join(racine, 'dist', 'lecture_facilitee.html'), construireOuverture('index.html'));
-  console.log(`dist/index.html généré (${(html.length / 1024).toFixed(0)} Ko, autonome, hors ligne) dist/ossatures.html, dist/sections.html, dist/thermique.html et dist/pont_thermique.html`);
+  console.log(`dist/index.html généré (${(html.length / 1024).toFixed(0)} Ko, autonome, hors ligne) dist/ossatures.html, dist/sections.html, dist/elements_finis.html, dist/thermique.html et dist/pont_thermique.html`);
 }

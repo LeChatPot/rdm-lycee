@@ -1,0 +1,15 @@
+
+/* page Éléments finis */
+.etapes { display: flex; flex-direction: column; gap: 2px; margin-bottom: .7rem; } .etapes button { text-align: left; } .etapes button.actif { font-weight: 600; }
+.outilEf.actif { background: var(--accent); color: #fff; }
+.poses { list-style: none; padding: 0; margin: 0 0 .6rem; } .poses li { display: flex; align-items: flex-start; gap: .4rem; justify-content: space-between; padding: .3rem 0; border-top: 1px solid var(--bord); } .poses li > div { flex: 1; }
+.ligneChamp select { max-width: 9rem; } .ef .ligneChamp .unite { width: 3.4rem; }
+.ef #zone { flex-direction: column; } .ef #zoneDessin { flex: 1; } #graphe { flex: none; height: 40%; min-height: 9rem; background: var(--nuit); border-top: 1px solid var(--discret); width: 100%; font: 13px "Segoe UI", system-ui, sans-serif; } #graphe[hidden] { display: none; }
+#graphe text { fill: var(--clair); paint-order: stroke; stroke: var(--nuit); stroke-width: 4px; } #graphe text.valeurExtreme { fill: var(--noeud); } body.ef.uneColonne #centre { order: 0; }
+.mailles { fill: none; stroke: var(--discret); stroke-opacity: .55; stroke-width: .6; } .mailles.surCarte { stroke: #10202f; stroke-opacity: .45; }
+.coteBloque { fill: none; stroke: var(--liaison); stroke-width: 2.5; } .traitLiaison { fill: none; stroke: var(--liaison); stroke-width: 1.8; }
+.flecheCharge { stroke: var(--charge); stroke-width: 1.8; fill: none; } .flecheCharge.pleine { fill: var(--charge); } svg .texteCharge { fill: var(--charge); } .pointT { fill: none; stroke: var(--charge); stroke-width: 2; }
+.priseCote { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; } .priseCote:hover, .priseCote.choisi { stroke: var(--noeud); stroke-opacity: .35; } .priseCote.pret:hover { stroke-opacity: .6; } .noeud.libre .point { fill: none; stroke: var(--noeud); stroke-width: 2; }
+.pieceAvant { fill: none; stroke: var(--discret); stroke-dasharray: 5 4; } .deformeeEf { fill: var(--courbe); fill-opacity: .25; stroke: var(--courbe); stroke-width: 2; }
+.ligneCoupe { stroke: var(--noeud); stroke-width: 2; stroke-dasharray: 8 4; } .courbeCoupe { fill: none; stroke: var(--courbe); stroke-width: 2.4; } .sonde { stroke: var(--noeud); stroke-width: 2; fill: none; }
+@media print { #impression svg { max-height: 11cm; } .mailles { stroke: #555; } }
