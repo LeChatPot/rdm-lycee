@@ -173,7 +173,7 @@ export function paroisCourantes(blocs) {
           if (ca < 0 || blocs[ca].air !== 'int' || cm < 0 || blocs[cm].air) break;
           long += ln[q + 1] - ln[q]; q += d[3];
         }
-        r.push({ bord: d[0], U: 1 / (z1.Rs + R + z2.Rs), l: long, entier: q < 0 || q >= ln.length - 1 || Math.abs(ln[d[3] > 0 ? q : q + 1] - (sv ? (d[3] > 0 ? y1 : y0) : (d[3] > 0 ? x1 : x0))) < EPS });
+        r.push({ bord: d[0], U: 1 / (z1.Rs + R + z2.Rs), R: R, Rs1: z1.Rs, Rs2: z2.Rs, l: long, entier: q < 0 || q >= ln.length - 1 || Math.abs(ln[d[3] > 0 ? q : q + 1] - (sv ? (d[3] > 0 ? y1 : y0) : (d[3] > 0 ? x1 : x0))) < EPS });
       }
       i = j;
     }
@@ -216,6 +216,35 @@ export function calculerPont(blocs, finesse) {
     r.fRsi = (r.Tmin - r.Te) / (r.Ti - r.Te);
   }
   return r;
+}
+
+/** Densité de flux (W/m²) sur une grille de points de la matière : [{ x, y, qx, qy, q }]. cadre = [x0, x1, y0, y1]. */
+export function champFlux(r, blocs, cadre, nb) {
+  var p = [], pas = Math.max(cadre[1] - cadre[0], cadre[3] - cadre[2]) / nb, h = pas / 50;
+  for (var x = cadre[0] + pas / 2; x < cadre[1]; x += pas) for (var y = cadre[2] + pas / 2; y < cadre[3]; y += pas) {
+    var k = blocEn(blocs, x, y);
+    if (k < 0 || blocs[k].air) continue;
+    var a = temperatureEn(r, blocs, x - h, y), b = temperatureEn(r, blocs, x + h, y), c = temperatureEn(r, blocs, x, y - h), d = temperatureEn(r, blocs, x, y + h);
+    if (a === null || b === null || c === null || d === null) continue;
+    var qx = -blocs[k].lambda * (b - a) / (2 * h), qy = -blocs[k].lambda * (d - c) / (2 * h);
+    p.push({ x: x, y: y, qx: qx, qy: qy, q: Math.hypot(qx, qy) });
+  }
+  return p;
+}
+/** Parties de la face intérieure plus froides qu'une température : segments [x1, y1, x2, y2], et longueur totale. */
+export function surfacesFroides(r, blocs, seuil) {
+  var ou = {}, S = [], L = 0;
+  r.num.forEach(function (n, i) { if (n >= 0) ou[n] = [r.X[i % r.nx], r.Y[Math.floor(i / r.nx)]]; });
+  r.bords.forEach(function (b) {
+    if (blocs[b.zone].air !== 'int') return;
+    var ta = r.T[b.a], tb = r.T[b.b], p = ou[b.a], q = ou[b.b];
+    if (ta >= seuil && tb >= seuil) return;
+    var f = ta === tb ? 1 : (seuil - ta) / (tb - ta), m = [p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])];
+    var s = ta < seuil && tb < seuil ? [p, q] : (ta < seuil ? [p, m] : [m, q]);
+    S.push([s[0][0], s[0][1], s[1][0], s[1][1]]);
+    L += Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]);
+  });
+  return { segments: S, longueur: L };
 }
 
 /** Isotherme T = t : segments [x1, y1, x2, y2], cellule par cellule. */

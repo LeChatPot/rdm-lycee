@@ -5,9 +5,11 @@
 // =====================================================================
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculerPont, temperatureEn, paroisCourantes, isotherme } from '../src/pont/calcul.js';
+import { calculerPont, temperatureEn, paroisCourantes, isotherme, champFlux, surfacesFroides } from '../src/pont/calcul.js';
 import * as P from '../src/pont/etude.js';
 import { EXEMPLES_PONT } from '../src/pont/exemples.js';
+import * as LP from '../src/pont/liaisons.js';
+import { etudeThermiqueVide, ajouterCouche } from '../src/thermique/etude.js';
 import { calculerParoi } from '../src/thermique/paroi.js';
 
 const pres = (a, b, d, q) => assert.ok(Math.abs(a - b) <= d, `${q} : ${a} au lieu de ${b}`);
@@ -98,5 +100,57 @@ test('étude : blocs, ordre, fichier, exemples', () => {
   P.supprimerBloc(e, a.id); assert.equal(e.blocs.length, 1); assert.throws(() => P.supprimerBloc(e, 'x'), /introuvable/);
   [[{ nom: '', lambda: 1, x: 0, y: 0, l: 1, h: 1 }, /nom/], [{ nom: 'a', lambda: 0, x: 0, y: 0, l: 1, h: 1 }, /λ/], [{ nom: 'a', lambda: 1, x: 0, y: 0, l: 0, h: 1 }, /Largeur/], [{ nom: 'a', air: 'int', Rs: 0.1, x: 0, y: 0, l: 1, h: 1 }, /température/]].forEach(([q, m]) => assert.throws(() => P.ajouterBloc(e, q), m));
   assert.throws(() => P.lireEtudePont('x'), /lisible/); assert.throws(() => P.lireEtudePont('{}'), /Pont thermique/);
-  EXEMPLES_PONT.forEach(x => { const r = calculerPont(x.etude().blocs); assert.ok(r.ok && r.psi !== undefined && r.ecartMaillage < 0.01, x.nom + ' ' + r.ecartMaillage); });
+  EXEMPLES_PONT.forEach(x => P.solutionsPont(x.etude()).forEach(s => { const r = calculerPont(s.blocs); assert.ok(r.ok && r.psi !== undefined && r.ecartMaillage < 0.01, x.nom + ' ' + r.ecartMaillage); }));
+});
+
+test('liaisons types : mêmes coupes que les blocs posés à la main (ψ identiques)', () => {
+  // coupes dessinées à la main et contrôlées plus haut (version 1) : 0,889 ; 0,056 ; 0,022 W/(m·K)
+  const b = [mat(2, 0, 0, 0.2, 2.2), mat(0.042, 0.2, 0, 0.14, 2.2), mat(2, 0.2, 1, 1.2, 0.2), air('ext', -5, 0.04, -0.2, 0, 0.2, 2.2), air('int', 19, 0.13, 0.34, 0, 1.06, 1), air('int', 19, 0.13, 0.34, 1.2, 1.06, 1)];
+  const main = calculerPont(b), psi = i => calculerPont(P.solutionsPont(EXEMPLES_PONT[i].etude())[0].blocs).psi;
+  pres(psi(0), main.psi, 1e-9, 'plancher ITI'); pres(psi(0), 0.889, 0.0005, 'ITI'); pres(psi(1), 0.056, 0.0005, 'ITE'); pres(psi(3), 0.022, 0.0005, 'angle');
+  const ab = P.solutionsPont(EXEMPLES_PONT[2].etude()); pres(calculerPont(ab[0].blocs).psi, psi(0), 1e-9, 'A'); pres(calculerPont(ab[1].blocs).psi, psi(1), 1e-9, 'B');
+});
+
+test('liaisons types : toutes se calculent, bilan nul, bras d\'au moins 1 m, U du mur comme en 1D', () => {
+  const mur = LP.mursTypes()[0].couches, m = calculerParoi({ Ti: 19, Te: -5, Rsi: 0.13, Rse: 0.04, couches: mur });
+  for (const type of Object.keys(LP.LIAISONS_PONT)) {
+    const l = LP.liaisonNeuve(type), bl = LP.blocsLiaison(l, { Ti: 19, Te: -5 }), r = calculerPont(bl);
+    assert.ok(r.ok, type + ' : ' + r.message); pres(r.bilan, 0, 1e-6, type + ' bilan'); assert.ok(r.ecartMaillage < 0.015, type + ' maillage ' + r.ecartMaillage); assert.ok(r.psi !== undefined, type + ' ψ');
+    assert.ok(r.parois.every(p => p.l >= 1 - 1e-9), type + ' ' + JSON.stringify(r.parois.map(p => p.l)));
+    assert.ok(r.parois.some(p => Math.abs(p.U - m.U) < 1e-9), type + ' U du mur ' + r.parois.map(p => p.U)); assert.ok(r.Tmin > -5 && r.Tmin < 19);
+    const c = LP.cadreLiaison(l); assert.ok(c[0] < c[1] && c[2] < c[3]); assert.ok(bl.every(b => b.l > 0 && b.h > 0));
+  }
+  // toiture : plancher bas retourné, Rsi 0,10 au lieu de 0,17 ; un U calculé à la main pour chacun
+  const d = LP.liaisonNeuve('bas').dalle, R = d.reduce((s, c) => s + c.e / c.lambda, 0);
+  for (const [type, Rsi] of [['bas', 0.17], ['toiture', 0.10]]) { const r = calculerPont(LP.blocsLiaison(LP.liaisonNeuve(type), { Ti: 19, Te: -5 })); assert.ok(r.parois.some(p => Math.abs(p.U - 1 / (Rsi + R + 0.04)) < 1e-9), type + ' ' + r.parois.map(p => p.U)); }
+  // angle rentrant : moins de pertes intérieures que les deux murs comptés par l'intérieur (ψ négatif)
+  assert.ok(calculerPont(LP.blocsLiaison(LP.liaisonNeuve('rentrant'), { Ti: 19, Te: -5 })).psi < 0);
+});
+
+test('isolant : reconnu, déplacé d\'un côté à l\'autre ; mur repris de la page Thermique', () => {
+  const m = LP.mursTypes()[0].couches; assert.equal(LP.positionIsolant(m), 'int'); const x = LP.placerIsolant(m, 'ext');
+  assert.deepEqual(x.map(c => c.nom), ['Plaque de plâtre', 'Béton plein', 'Laine de roche']); assert.equal(LP.positionIsolant(x), 'ext'); assert.deepEqual(LP.placerIsolant(x, 'int').map(c => c.nom), m.map(c => c.nom));
+  assert.equal(LP.positionIsolant([{ lambda: 2, e: 0.2 }]), 'aucun'); assert.equal(LP.placerIsolant([{ lambda: 0.04, e: 0.1 }], 'ext').length, 1);
+  const e = etudeThermiqueVide(); ajouterCouche(e, 0, { nom: 'Plâtre', e: 0.013, lambda: 0.25 }); ajouterCouche(e, 0, { nom: 'Pare-vapeur', membrane: true, sd: 18 }); ajouterCouche(e, 0, { nom: 'Air', e: 0.02, R: 0.175 }); ajouterCouche(e, 0, { nom: 'Laine', e: 0.14, lambda: 0.042, montant: { lambda: 0.13, largeur: 0.045, entraxe: 0.6 } });
+  const r = LP.depuisThermique(e.parois[0].couches); assert.deepEqual(r.couches.map(c => c.nom), ['Plâtre', 'Air', 'Laine']); pres(r.couches[1].e / r.couches[1].lambda, 0.175, 1e-12, 'R'); assert.match(r.avertissements[0], /montants/);
+  assert.throws(() => LP.depuisThermique([]), /pas de couche/);
+});
+
+test('étude par liaison : couches, variante, ambiances, fichier, dessin libre', () => {
+  const e = P.etudePontVide(); assert.throws(() => P.ajouterCouchePont(e, 0, 'mur', { nom: 'x', e: 1, lambda: 1 }), /liaison/);
+  P.choisirLiaison(e, 'plancher'); P.modifierCouchePont(e, 0, 'mur', 1, { nom: 'Laine de roche', e: 0.2, lambda: 0.042 }); P.ajouterCouchePont(e, 0, 'mur', { nom: 'Enduit', e: 0.015, lambda: 1.3 }); P.deplacerCouchePont(e, 0, 'mur', 3, -1); assert.equal(e.liaison.mur[2].nom, 'Enduit');
+  P.supprimerCouchePont(e, 0, 'mur', 2); assert.throws(() => P.supprimerCouchePont(e, 0, 'dalle', 0), /au moins une couche/); assert.throws(() => P.modifierCouchePont(e, 0, 'mur', 0, { nom: 'x', e: 0, lambda: 1 }), /Épaisseur/);
+  P.comparerVariante(e, true); assert.equal(LP.positionIsolant(e.variante.mur), 'ext'); P.modifierCouchePont(e, 1, 'mur', 0, { nom: 'x', e: 0.02, lambda: 1 }); assert.notEqual(e.liaison.mur[0].nom, 'x');
+  P.definirAmbiancesPont(e, 20, 0, 0.6); assert.throws(() => P.definirAmbiancesPont(e, 20, 0, 2), /entre 1 et 100/);
+  const f = P.lireEtudePont(JSON.stringify(e)); assert.deepEqual([f.mode, f.liaison, f.variante, f.amb], [e.mode, e.liaison, e.variante, e.amb]);
+  const a = calculerPont(P.solutionsPont(e)[0].blocs); P.passerEnLibre(e); assert.equal(e.mode, 'libre'); pres(calculerPont(P.solutionsPont(e)[0].blocs).psi, a.psi, 1e-12, 'ψ gardé'); assert.equal(P.lireEtudePont(JSON.stringify(e)).blocs.length, e.blocs.length);
+  assert.throws(() => P.lireEtudePont(JSON.stringify({ format: P.FORMAT_PONT, mode: 'liaison', liaison: { type: 'plancher', mur: [] }, blocs: [] })), /abîmé/);
+});
+
+test('flux et surfaces froides', () => {
+  // mur simple : flux uniforme, dirigé vers l'extérieur ; face intérieure à 18,1 °C
+  const b = [mat(0.042, 0.2, 0, 0.14, 1), mat(2, 0, 0, 0.2, 1), air('ext', -5, 0.04, -0.2, 0, 0.2, 1), air('int', 19, 0.13, 0.34, 0, 0.2, 1)], r = calculerPont(b), f = champFlux(r, b, [0, 0.34, 0, 1], 12);
+  assert.ok(f.length > 20); f.forEach(q => { pres(q.q, r.phi, 1e-6 * r.phi, 'q'); assert.ok(q.qx < 0); });
+  assert.equal(surfacesFroides(r, b, 10).longueur, 0); pres(surfacesFroides(r, b, 18.5).longueur, 1, 1e-9, 'toute la face');
+  const p = P.solutionsPont(EXEMPLES_PONT[0].etude())[0].blocs, q = calculerPont(p), s = surfacesFroides(q, p, 14); assert.ok(s.longueur > 0.02 && s.longueur < 0.6, 'autour de la liaison ' + s.longueur); s.segments.forEach(g => assert.ok(temperatureEn(q, p, (g[0] + g[2]) / 2, (g[1] + g[3]) / 2) <= 14 + 1e-6));
 });

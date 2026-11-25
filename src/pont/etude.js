@@ -2,10 +2,13 @@
    Pont thermique – étude : liste de blocs rectangulaires (matériaux et
    zones d'air). Un bloc recouvre ceux qui le précèdent. Chaque opération
    modifie l'étude reçue ou lève une erreur en français. Unités SI.
-   Module sans accès au DOM.
+   Module sans accès au DOM. Deux modes : « liaison » (liaison type dont on
+   règle les couches, avec une variante B facultative) et « libre » (blocs).
    ===================================================================== */
+import { lireLiaison, liaisonNeuve, blocsLiaison, coucheValide, placerIsolant, positionIsolant } from './liaisons.js';
+
 export const FORMAT_PONT = 'rdm-lycee-pont';
-export function etudePontVide() { return { format: FORMAT_PONT, version: 1, titre: '', blocs: [], compteur: 0, reference: null }; }
+export function etudePontVide() { return { format: FORMAT_PONT, version: 2, titre: '', mode: 'liaison', liaison: null, variante: null, amb: { Ti: 19, Te: -5, HRi: 0.5 }, blocs: [], compteur: 0, reference: null }; }
 /** Garde les résultats d'une coupe comme référence A ; null pour l'oublier. */
 export function garderReference(et, r) {
   if (!r) { et.reference = null; return; }
@@ -51,6 +54,41 @@ export function ordonnerBloc(et, id, sens) {
   if (j < 0 || j >= et.blocs.length) throw new Error(sens > 0 ? 'Ce bloc est déjà devant les autres.' : 'Ce bloc est déjà derrière les autres.');
   var b = et.blocs[i]; et.blocs[i] = et.blocs[j]; et.blocs[j] = b;
 }
+/* ---------------- liaison type ---------------- */
+function solution(et, k) { var l = k ? et.variante : et.liaison; if (!l) throw new Error('Choisis d\'abord une liaison.'); return l; }
+export function choisirLiaison(et, type) { et.mode = 'liaison'; et.liaison = liaisonNeuve(type); et.variante = null; et.blocs = []; }
+export function modifierCouchePont(et, k, paroi, i, couche) { solution(et, k)[paroi][i] = coucheValide(couche); }
+export function ajouterCouchePont(et, k, paroi, couche) { solution(et, k)[paroi].push(coucheValide(couche)); }
+export function supprimerCouchePont(et, k, paroi, i) { var l = solution(et, k)[paroi]; if (l.length < 2) throw new Error('Il faut garder au moins une couche.'); l.splice(i, 1); }
+export function deplacerCouchePont(et, k, paroi, i, sens) {
+  var l = solution(et, k)[paroi], j = i + sens;
+  if (j < 0 || j >= l.length) throw new Error('Cette couche est déjà au bord.');
+  var c = l[i]; l[i] = l[j]; l[j] = c;
+}
+export function remplacerParoi(et, k, paroi, couches) { if (!couches.length) throw new Error('La paroi est vide.'); solution(et, k)[paroi] = couches.map(coucheValide); }
+export function isolerDe(et, k, cote) { var l = solution(et, k); l.mur = placerIsolant(l.mur, cote); }
+export function definirRetrait(et, k, v) { if (!(v >= 0)) throw new Error('Retrait : écris un nombre positif ou nul.'); solution(et, k).retrait = v; }
+/** Variante B : copie de A, isolant du mur passé de l'autre côté. */
+export function comparerVariante(et, actif) {
+  et.variante = actif ? JSON.parse(JSON.stringify(solution(et, 0))) : null;
+  if (actif) et.variante.mur = placerIsolant(et.variante.mur, positionIsolant(et.variante.mur) === 'ext' ? 'int' : 'ext');
+}
+export function definirAmbiancesPont(et, Ti, Te, HRi) {
+  if (!isFinite(Ti) || !isFinite(Te)) throw new Error('Il manque une température.');
+  if (!(HRi > 0 && HRi <= 1)) throw new Error('Humidité relative : écris une valeur entre 1 et 100 %.');
+  et.amb = { Ti: Ti, Te: Te, HRi: HRi };
+}
+/** Passe au dessin libre en gardant la coupe A sous forme de blocs. */
+export function passerEnLibre(et) {
+  if (et.liaison) { et.blocs = []; blocsLiaison(et.liaison, et.amb).forEach(function (b) { ajouterBloc(et, b); }); }
+  et.mode = 'libre'; et.liaison = null; et.variante = null;
+}
+/** Solutions à calculer : [{ nom, blocs, liaison }]. */
+export function solutionsPont(et) {
+  if (et.mode === 'libre') return [{ nom: et.titre || 'coupe', blocs: et.blocs, liaison: null }];
+  return [et.liaison, et.variante].filter(Boolean).map(function (l, i) { return { nom: 'AB'[i], blocs: blocsLiaison(l, et.amb), liaison: l }; });
+}
+
 export function lireEtudePont(texte) {
   var o;
   try { o = JSON.parse(texte); } catch (err) { throw new Error('Ce fichier n\'est pas une étude lisible.'); }
@@ -58,6 +96,11 @@ export function lireEtudePont(texte) {
   var e = etudePontVide();
   e.titre = String(o.titre || '');
   if (o.reference) garderReference(e, o.reference);
+  e.mode = o.mode === 'liaison' ? 'liaison' : 'libre'; // fichiers de la version 1 : blocs libres
+  try {
+    if (o.amb) definirAmbiancesPont(e, +o.amb.Ti, +o.amb.Te, +o.amb.HRi);
+    if (e.mode === 'liaison' && o.liaison) { e.liaison = lireLiaison(o.liaison); if (o.variante) e.variante = lireLiaison(o.variante); }
+  } catch (err) { throw new Error('Le fichier est abîmé : ' + err.message); }
   try { o.blocs.forEach(function (b) { ajouterBloc(e, b); }); } catch (err) { throw new Error('Le fichier est abîmé : ' + err.message); }
   return e;
 }
