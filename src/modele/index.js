@@ -13,6 +13,15 @@ import { EXEMPLES } from './exemples.js';
 import { manques, versMoteur, estMecanisme, resoudre, longueurReference, valeursEnUnPoint } from './resolution.js';
 import { construireNotice } from './notice.js';
 import { estFle, lireFle, ecrireFle, octetsFle } from './fichier_rdm7.js';
+import {
+  TAILLES, CLE_REGLAGES, reglagesDefaut, reglagesFaciles, validerReglages, lireAdresse, ecrireAdresse, lireReglages, garderReglages, oublierReglages,
+  tailleTexte, echelle, couleursDessin, couleursInterface, nomsCouleurs
+} from './reglages.js';
+import { creerPlan, positionsAutour, traitRappel } from './placement.js';
+import {
+  nomLiaison, codeLiaison, decrireNoeud, decrireModele, decrireResultat, tableauxResultat, zonesDeSigne, legende, phraseCharge,
+  bulleLiaison, bulleCharge, bulleNoeud, bulleCourbe, annoncer, ETAPES, etapeEnCours, pourVoix
+} from './description.js';
 import { sauvegarder, relireSauvegarde, effacerSauvegarde } from './sauvegarde.js';
 
 const ModeleRDM = {
@@ -21,6 +30,10 @@ const ModeleRDM = {
   supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier,
   creerHistorique, manques, versMoteur, estMecanisme, resoudre, valeursEnUnPoint, construireNotice,
-  estFle, lireFle, ecrireFle, octetsFle, sauvegarder, relireSauvegarde, effacerSauvegarde, longueurReference, EXEMPLES
+  estFle, lireFle, ecrireFle, octetsFle, sauvegarder, relireSauvegarde, effacerSauvegarde, longueurReference, EXEMPLES,
+  TAILLES, CLE_REGLAGES, reglagesDefaut, reglagesFaciles, validerReglages, lireAdresse, ecrireAdresse, lireReglages, garderReglages, oublierReglages,
+  tailleTexte, echelle, couleursDessin, couleursInterface, nomsCouleurs, creerPlan, positionsAutour, traitRappel,
+  nomLiaison, codeLiaison, decrireNoeud, decrireModele, decrireResultat, tableauxResultat, zonesDeSigne, legende, phraseCharge,
+  bulleLiaison, bulleCharge, bulleNoeud, bulleCourbe, annoncer, ETAPES, etapeEnCours, pourVoix
 };
 export default ModeleRDM;
