@@ -63,8 +63,8 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 - [x] **Treillis** (barres articulées) avec efforts normaux affichés (traction / compression).
   Critère : un treillis isostatique comparé à la méthode des nœuds (calcul manuel) et un exemple du manuel RDM – Ossatures, à 0,1 %.
 - [x] **Flambement** (charge critique d'Euler, longueurs de flambement) et modes propres.
-- [ ] Vérification simplifiée au flambement.
   Critère : poutre bi-articulée Fcr = π²EI/L² à 0,1 % ; mode de flambement d'un exemple du manuel RDM – Ossatures retrouvé à 0,5 %.
+- [ ] Vérification simplifiée au flambement (Eurocodes).
 - [x] Ergonomie identique au module Poutre (Annuler, outils explicites, tutoiement).
   Critère : test d'interface dédié vert.
 
