@@ -78,10 +78,10 @@ test('sections creuses : J du tube (Bredt), trou excentré, équilibre des contr
 });
 test('S16 : caisson à trois alvéoles', () => {
   // lignes moyennes 2000 × 1000, parois de 20 mm
-  const r = calculerSection(S(rect(-1010, -510, 2020, 1020), trou(rect(-990, -490, 480, 980)), trou(rect(-490, -490, 980, 980)), trou(rect(510, -490, 480, 980)))); pres(r.J / 1e7, 5648, 'J', 2e-3); /* RDM 7 n'est pas convergé : 5664, 5650, 5648 quand le maillage s'affine */ pres(r.kv, 0.4313, 'kY', 2e-3); pres(r.ku, 0.4473, 'kZ', 2e-3);
+  const r = calculerSection(S(rect(-1010, -510, 2020, 1020), trou(rect(-990, -490, 480, 980)), trou(rect(-490, -490, 980, 980)), trou(rect(510, -490, 480, 980)))); pres(r.J / 1e7, 5648, 'J', 2e-3); /* RDM 7 n'est pas convergé : 5664, 5650, 5648 quand le maillage s'affine */ pres(r.ku, 0.4313, 'kY', 2e-3); pres(r.kv, 0.4473, 'kZ', 2e-3); // l'axe fort est horizontal
   const moyen = (q, f) => { let s = 0, w = 0; r.m.tri.forEach(t => { const [a, b, c] = t.slice(0, 3).map(i => r.m.noeuds[i]), x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3, A = ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2; if (!f(x, y)) return; s += A * t.slice(3).reduce((z, i) => z + q.tau[i], 0) / 3; w += A; }); return s / w; };
-  const A = (x, y) => Math.abs(x) < 150 && y < -490, B = (x, y) => Math.abs(x + 500) < 10 && Math.abs(y) < 150, C = (x, y) => x < -990 && Math.abs(y) < 150, t = contraintes(r, { Mt: 1e9 }), v = contraintes(r, { Ty: 1e6 });
-  // cisaillement moyen dans l'épaisseur : RDM 7 donne 14,33 ; 3,61 ; 10,76 puis 15,63 ; 12,52 MPa (moyennes sur un tronçon de paroi ici : 1 % permis, 3 % sur la petite valeur)
+  const A = (x, y) => Math.abs(x) < 150 && y < -490, B = (x, y) => Math.abs(x + 500) < 10 && Math.abs(y) < 50, C = (x, y) => x < -990 && Math.abs(y) < 50, t = contraintes(r, { Mt: 1e9 }), v = contraintes(r, { Ty: 1e6 });
+  // cisaillement moyen dans l'épaisseur : RDM 7 donne 14,33 ; 3,61 ; 10,76 puis 15,63 ; 12,52 MPa (moyennes sur un petit tronçon de paroi ici : 1 % permis, 3 % sur la petite valeur)
   pres(moyen(t, A), 14.33, 'τA', 0.01); pres(moyen(t, B), 3.61, 'τB', 0.03); pres(moyen(t, C), 10.76, 'τC', 0.01); pres(moyen(v, B), 15.63, 'τB', 0.01); pres(moyen(v, C), 12.52, 'τC', 0.01);
 });
 test('maillage : aire exacte, bord respecté, taille bornée, rapide', () => {
