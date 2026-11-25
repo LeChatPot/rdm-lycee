@@ -5,7 +5,7 @@
 import { section } from '../moteur/sections.js';
 import { fr, frCourt } from '../modele/nombres.js';
 import { valeurPoutre, reactionNoeud } from './calcul.js';
-import { LIAISONS_OSSATURE, DIRECTIONS, CHARGES_OSSATURE, numNoeud, numPoutre, noeudOss, poutreOss, longueurPoutre, groupes, casOss, chargesAffichees, nomChargement, toutesCharges } from './etude.js';
+import { LIAISONS_OSSATURE, DIRECTIONS, CHARGES_OSSATURE, numNoeud, numPoutre, poutreOss, longueurPoutre, groupes, casOss, chargesAffichees, nomChargement, toutesCharges } from './etude.js';
 import { tableauPoutres, sigmaPoutre } from './resolution.js';
 
 function enM(x) { return fr(+x.toFixed(3)) + ' m'; }
@@ -96,6 +96,7 @@ export function legendeOssature(noms, vue) {
   var t = ['Trait épais ' + noms.poutre + ' : une poutre ; petit rond creux au bout : une rotule.', 'Point ' + noms.noeud + ' numéroté : un nœud. Numéro dans un carré : une poutre.', 'Symbole ' + noms.liaison + ' : une liaison (E encastrement, R articulation, A ou B appui simple, I appui incliné).', 'Flèche ' + noms.charge + ' : une charge.'];
   if (vue === 'deformee') t.push('Trait ' + noms.courbe + ' : la déformée, agrandie ; trait fin : l\'ossature au repos.');
   else if (vue === 'reactions') t.push('Flèche ' + noms.liaison + ' : une action de liaison.');
+  else if (vue === 'N') t.push('Treillis : trait plein, traction (T) ; tirets, compression (C). Sinon, courbe ' + noms.courbe + ' le long de chaque poutre.');
   else if (vue !== 'modele') t.push('Courbe ' + noms.courbe + ' le long de chaque poutre : la valeur ; le signe + ou − est écrit.');
   return t;
 }
@@ -139,4 +140,3 @@ export function etapeOssature(e, ouverte, vue) {
   return 'resultats';
 }
 export function nomCharge(c) { return CHARGES_OSSATURE[c.type]; }
-export { noeudOss };

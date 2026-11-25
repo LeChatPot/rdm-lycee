@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RDM Lycée – Ossatures</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="ossature">
+<header>
+  <nav id="menus" aria-label="Menus"></nav>
+  <span id="titre"></span>
+</header>
+<div id="barre" role="toolbar" aria-label="Fichier et résultats"></div>
+<main>
+  <div id="gauche" role="toolbar" aria-label="Démarche"></div>
+  <div id="palette" hidden></div>
+  <section id="centre">
+    <div id="outil" role="status"></div>
+    <div id="zone">
+      <div id="zoneDessin"><svg id="dessin" tabindex="0" role="application" aria-label="Dessin de l'ossature. Flèches gauche et droite : changer de nœud. Flèches haut et bas : changer d'élément. Entrée : utiliser l'outil ou ouvrir le menu. Plus et moins : zoom."></svg></div>
+      <aside id="panneau" tabindex="0" aria-label="Description du dessin et des résultats" hidden></aside>
+    </div>
+    <div id="message" role="status" hidden></div>
+  </section>
+</main>
+<footer id="etat"></footer>
+<div id="menu" role="menu" hidden></div>
+<div id="annonce" aria-live="polite"></div>
+<dialog id="boite" aria-labelledby="titreBoite"></dialog>
+<div id="impression"></div>
+<input id="fichier" type="file" accept=".json" hidden>
+<script id="ossature" src="ossature.bundle.js"></script>
+</body>
+</html>

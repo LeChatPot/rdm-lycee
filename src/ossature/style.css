@@ -1,0 +1,22 @@
+
+/* page Ossatures */
+.grille { stroke: var(--discret); stroke-opacity: .16; fill: none; }
+.poutre.fine { stroke-width: 2; stroke-opacity: .75; } .barre.origine .poutre { stroke: var(--noeud); }
+.rotuleBout { fill: var(--nuit); stroke: var(--liaison); stroke-width: 2.2; }
+svg .numeroPoutre { fill: var(--clair); } .cadrePoutre { fill: none; stroke: var(--discret); }
+.priseCharge { stroke: transparent; stroke-width: 18; } .reac { stroke: var(--reaction); stroke-width: 2.4; fill: none; }
+.courbe.seconde { stroke-dasharray: 7 4; } svg .valeurDiag { fill: var(--clair); }
+.ossature .aire, .ossature .courbe, .reac, .barreN { stroke: var(--courbe); fill: none; pointer-events: none; } .barreN.compression { stroke: var(--charge); stroke-dasharray: 9 5; }
+.mouvement { pointer-events: none; }
+.barreN { stroke: var(--courbe); fill: none; pointer-events: none; } .barreN.compression { stroke: var(--charge); stroke-dasharray: 9 5; }
+.mouvement { stroke: var(--charge); stroke-width: 2.4; stroke-dasharray: 8 6; } svg .valeurMouvement { fill: var(--charge); font-weight: 600; }
+.fantome { fill: none; stroke: var(--noeud); stroke-width: 2; stroke-dasharray: 3 2; } #fantome { pointer-events: none; }
+#zoneChargement { margin-left: auto; padding: 0 .6rem; } #zoneChargement + #titre { margin-left: 0; }
+#zoneChargement { display: flex; align-items: center; gap: .4rem; } #chargement { max-width: 14rem; padding: .25rem; }
+.tableCas { border-collapse: collapse; width: 100%; margin-bottom: .5rem; } .tableCas caption { text-align: left; font-weight: 600; padding: .4rem 0; } .tableCas td { border: 1px solid var(--bord); padding: .25rem .5rem; } .tableCas input:not([type=radio]) { width: 100%; padding: .25rem; } #ajouterCas, #ajouterCombinaison { margin-bottom: .8rem; }
+.defile { overflow-x: auto; } .resultatsPoutre { border-collapse: collapse; width: 100%; margin-bottom: .8rem; } .resultatsPoutre th, .resultatsPoutre td { border: 1px solid var(--bord); padding: .25rem .5rem; text-align: right; white-space: nowrap; } .resultatsPoutre th:first-child { text-align: left; } .resultatsPoutre thead th { background: var(--neutre); }
+.montants { border: 1px solid var(--bord); padding: .4rem .7rem; margin: .3rem 0 .6rem; } .montants summary { cursor: pointer; }
+.bibliotheque small { color: var(--gris); }
+body.ossature:not(.facile) #gauche button { padding: .4rem 2px; }
+@media (max-width: 760px) { .ossature header { flex-wrap: wrap; } .ossature #menus { flex: 1 0 100%; display: flex; overflow-x: auto; } .ossature #menus button { white-space: nowrap; } }
+@media print { .grille { display: none; } }

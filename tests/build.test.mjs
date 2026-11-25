@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { construire, construireThermique, construirePont, construireOuverture, regrouperMoteur } from '../scripts/build.mjs';
+import { construire, construireThermique, construirePont, construireOssatures, construireOuverture, regrouperMoteur } from '../scripts/build.mjs';
 import M from '../src/moteur/index.js';
 
 test('le moteur regroupé donne les mêmes résultats que les modules ES', () => {
@@ -35,11 +35,20 @@ test('la page dist/index.html est autonome (aucune ressource externe)', () => {
   assert.doesNotMatch(html, /(src|href)="https?:\/\//i, 'aucune ressource en ligne');
 });
 
-test('pages Thermique et Pont thermique : aucun nom déclaré deux fois', () => {
-  for (const html of [construireThermique(), construirePont()]) {
+test('pages Thermique, Pont thermique et Ossatures : aucun nom déclaré deux fois', () => {
+  for (const html of [construireThermique(), construirePont(), construireOssatures()]) {
     const noms = [...html.matchAll(/^(?:function|const|let|var|class) ([A-Za-z_$][\w$]*)/gm)].map(m => m[1]), doubles = noms.filter((n, i) => noms.indexOf(n) !== i);
     assert.deepEqual(doubles, []);
   }
+});
+
+test('la page dist/ossatures.html est autonome (aucune ressource externe)', () => {
+  const html = construireOssatures();
+  assert.match(html, /<script id="ossature">\n\(function/);
+  assert.doesNotMatch(html, /<script[^>]+src=/i);
+  assert.doesNotMatch(html, /<link[^>]+rel="stylesheet"/i);
+  assert.doesNotMatch(html, /(src|href)="https?:\/\//i);
+  new vm.Script(html.match(/<script id="ossature">([\s\S]*)<\/script>/)[1]);
 });
 
 test('la page dist/pont_thermique.html est autonome (aucune ressource externe)', () => {
