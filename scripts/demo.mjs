@@ -1,0 +1,129 @@
+// Démonstration commentée des trois pages, dans Chrome : npm run demo
+// (npm run demo -- repetition : sans affichage, pour la contrôler). F8 : pause.
+import { chromium } from 'playwright-core';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+const visible = process.argv[2] !== 'repetition', T = visible ? 1 : 0.01;
+const nav = await chromium.launch({ channel: 'chrome', headless: !visible, args: visible ? ['--start-maximized', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] : [] });
+const ctx = await nav.newContext(visible ? { viewport: null } : { viewport: { width: 1366, height: 768 } });
+const page = await ctx.newPage(), erreurs = [];
+page.on('pageerror', e => erreurs.push(String(e))); page.on('dialog', d => d.accept());
+let pause = false;
+await page.exposeFunction('demoPause', async () => { pause = !pause; return pause; });
+async function att(s) { let t = s * 1000 * T; do { await page.waitForTimeout(Math.min(150, Math.max(1, t))); if (!pause) t -= 150; } while (t > 0 || pause); }
+async function ouvrir(f, adresse) {
+  await page.goto(pathToFileURL(join(dist, f)).href + (adresse || ''));
+  await page.evaluate(() => { localStorage.clear(); });
+  await page.reload();
+  await page.evaluate(() => {
+    const l = document.createElement('div'); l.id = 'demoLegende'; l.popover = 'manual';
+    l.style.cssText = 'position:fixed;inset:auto 24px 84px auto;margin:0;max-width:430px;background:#fff;color:#1c2733;border:3px solid #c98a00;padding:12px 16px;font:17px/1.4 Segoe UI,sans-serif;pointer-events:none;z-index:9999';
+    const p = document.createElement('div'); p.id = 'demoPointeur'; p.popover = 'manual';
+    p.style.cssText = 'position:fixed;inset:auto;margin:0;width:22px;height:22px;border:3px solid #ff8c00;border-radius:50%;background:rgba(255,140,0,.35);padding:0;pointer-events:none;transform:translate(-50%,-50%)';
+    document.body.append(l, p);
+    document.addEventListener('mousemove', e => { p.style.left = e.clientX + 'px'; p.style.top = e.clientY + 'px'; }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'F8') { e.preventDefault(); window.demoPause().then(x => { l.style.borderColor = x ? '#b3261e' : '#c98a00'; }); } }, true);
+  });
+}
+const dessus = () => page.evaluate(() => { for (const id of ['demoLegende', 'demoPointeur']) { const q = document.getElementById(id); if (!q) continue; if (q.matches(':popover-open')) q.hidePopover(); if (id === 'demoPointeur' || q.textContent) q.showPopover(); } });
+async function dire(t, s) { await page.evaluate(x => { const l = document.getElementById('demoLegende'); l.textContent = x; }, t); await dessus(); await att(s || 3); }
+async function aller(x, y) { await page.mouse.move(x, y, { steps: visible ? 25 : 1 }); await att(0.3); }
+async function pointer(e) { await e.scrollIntoViewIfNeeded(); const b = await e.boundingBox(); await aller(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.up(); await dessus(); await att(0.8); }
+const clic = (s, i = 0) => pointer(page.locator(s).nth(i));
+async function noeud(k) { const b = await page.locator('#dessin .noeud .point').nth(k - 1).boundingBox(); await aller(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.up(); await dessus(); await att(0.8); }
+async function taper(nom, v, z = page) { const c = z.locator(`#boite [name="${nom}"]`); await c.focus(); await c.selectText(); await page.keyboard.type(v, { delay: 100 * T }); await att(0.5); }
+const ok = () => clic('#boite [data-action=ok]'), fermer = () => clic('#boite [data-action=fermer]');
+const bilan = async n => console.log(n + ' : ' + (await page.innerText('#message')).replace(/[\u00a0\u202f\s]+/g, ' '));
+const bas = async () => { await page.evaluate(d => document.querySelector('#boite .corps').scrollTo({ top: 99999, behavior: d ? 'smooth' : 'auto' }), visible); await att(2.5); };
+
+// ================= 1. Flexion
+await ouvrir('index.html');
+await dire('Démonstration complète : les trois pages, puis la lecture facilitée. Touche F8 : pause ou reprise (cadre rouge = pause). Sinon, regarde.', 6);
+await dire('PAGE 1 – FLEXION. On fait une poutre de 4 m sur deux appuis.', 3);
+await clic('#b-nouvelle'); await dire('Nombre de nœuds, puis abscisses. La virgule est acceptée.', 2.5); await taper('titre', 'Poutre'); await taper('x1', '4'); await ok();
+await clic('#g-materiau'); await dire('Matériau : acier S235 proposé. Le bois, le béton et l\'aluminium sont aussi là.', 3); await ok();
+await clic('#g-section'); await clic('[data-profil="IPE 200"]'); await dire('Section : IPE 200 dans la bibliothèque.', 2); await ok();
+await clic('#g-liaisons'); await clic('[data-outil=appui]'); await dire('L\'outil actif est affiché en jaune, avec ce qu\'il attend.', 2.5); await noeud(1); await noeud(2);
+await clic('#g-charges'); await clic('[data-outil=uniforme]'); await dire('Comme dans RDM 7 : la valeur d\'abord…', 2.5); await taper('p1', '-6000'); await ok();
+await dire('… puis le clic sur le nœud d\'origine. L\'outil rappelle la valeur.', 3); await noeud(1);
+await dire('La charge s\'affiche tout de suite, et le calcul est déjà fait : −4,902 mm, L/816.', 4.5); await bilan('Flexion');
+await clic('[data-outil=uniforme]'); await taper('p1', '-8000'); await ok(); await noeud(1);
+await dire('La même charge reposée : elle est remplacée, jamais doublée.', 4); await bilan('Sans cumul');
+await page.keyboard.press('Escape'); await clic('#b-annuler'); await dire('Annuler : on revient à −6000 N/m.', 2.5);
+for (const [v, t] of [['deformee', 'La déformée.'], ['T', 'L\'effort tranchant.'], ['Mf', 'Le moment fléchissant : 12 000 N·m, c\'est pL²/8.'], ['sInf', 'La contrainte en fibre inférieure.']]) { await clic('#b-vue-' + v); await dire(t, 2.5); }
+await clic('#b-editer'); await dire('Éditer : la notice, imprimable, avec le rapport L/flèche.', 2.5); await bas(); await fermer();
+await clic('[data-menu="Affichage"]'); await clic('#menu button:has-text("Comparer deux études")'); await att(1.5);
+await dire('Deux études côte à côte. Je change la section de l\'étude B.', 3.5);
+const fb = page.frameLocator('iframe[title="Étude B"]');
+await pointer(fb.locator('#g-section')); await pointer(fb.locator('[data-profil="IPE 240"]')); await pointer(fb.locator('#boite [data-action=ok]')); await att(0.8);
+await dire('En haut, les écarts : la flèche baisse de moitié avec un IPE 240.', 5); console.log('Comparaison : ' + (await page.innerText('#comparaison')).replace(/\s+/g, ' '));
+await clic('#quitter-comparaison'); await dire('On quitte : l\'étude A est gardée.', 2.5);
+await clic('[data-menu="Fichier"]'); await dire('Menu Fichier : exemples, et fichiers .fle de RDM 7 dans les deux sens.', 4); await clic('#menu button:has-text("Exemples")'); await clic('#boite button:has-text("manuel")'); await clic('#b-vue-Mf'); await dire('Exemple 1 du manuel RDM 7 : mêmes réactions que le manuel.', 4); await bilan('Exemple 1');
+await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('[data-exemple^="Poutre continue"]'); await clic('#b-vue-iso'); await dire('Nouveau : la carte des contraintes. Rouge et bleu, avec les valeurs extrêmes écrites.', 4.5); await bilan('Carte');
+await clic('#g-section'); await dire('Nouveau : une section différente par tronçon. Je choisis de quel nœud à quel nœud.', 3.5); await page.selectOption('[name=de]', { index: 1 }); await page.selectOption('[name=a]', { index: 3 }); await clic('[data-forme=rect]'); await taper('h', '90'); await ok(); await clic('#b-vue-modele'); await dire('Chaque partie est nommée sur le dessin.', 3.5); await clic('#b-vue-iso'); await dire('La carte suit : moins de contrainte là où la poutre est plus haute.', 4);
+await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('[data-exemple^="Poutre sur deux"]'); await clic('[data-menu="Optimiser"]'); await clic('#menu button:has-text("Optimiser")'); await taper('sigma', '100'); await clic('[data-action=calculer]'); await dire('Nouveau : Optimiser. Le plus petit profilé qui convient, et pourquoi celui d\'avant ne convient pas.', 5); await ok(); await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('#boite button:has-text("manuel")'); await clic('#b-vue-Mf');
+await clic('#g-section'); await clic('[data-forme=T]'); await dire('Section en T : aile en bas comme dans RDM 7, case à cocher pour la retourner.', 3); await clic('#boite [name=rot]'); await att(1.5); await clic('#boite [data-action=annuler]');
+await clic('#g-liaisons'); await clic('[data-outil=supprimer_liaison]'); await dire('Et si l\'élève se trompe ? Je supprime des liaisons.', 2.5); await noeud(1); await noeud(6); await noeud(2); await noeud(3); await dire('Le message dit ce qui manque, aucun résultat faux n\'est affiché.', 4); await bilan('Erreur'); await page.keyboard.press('Escape');
+
+// ================= 2. Thermique
+await ouvrir('thermique.html');
+await dire('PAGE 2 – THERMIQUE. On construit un mur, de l\'intérieur vers l\'extérieur.', 4);
+await clic('#b-ambiances'); await dire('Ambiances : températures, humidité, type de paroi. Rsi et Rse sont ceux des Règles Th-Bat.', 3.5); await taper('Te', '-5'); await ok();
+for (const [m, e, t] of [['Plaque de plâtre', '13', 'Chaque matériau vient des Règles Th-Bat 2026 ; le paragraphe est affiché.'], ['Laine de roche (40 à 100 kg/m³)', '140', ''], ['Béton plein (2300 à 2600 kg/m³)', '200', '']]) { await clic('#ajouter-A'); await clic(`[data-materiau="${m}"]`); await taper('e', e); if (t) await dire(t, 3); await ok(); }
+await dire('R, U, densité de flux et températures, à jour en permanence : U = 0,274.', 4); await bilan('Mur');
+await clic('#ajouter-A'); await clic('[data-materiau=parR]'); await taper('e', '15'); await dire('Lame d\'air : R est proposée d\'après l\'épaisseur (0,17). L\'élève peut la remplacer.', 4); await clic('#boite [data-action=annuler]');
+await clic('#b-exemples'); await dire('Des exemples prêts à ouvrir.', 2); await clic('[data-exemple="1"]'); await dire('Isolation intérieure ou extérieure, côte à côte : même isolation, mais béton froid ou chaud.', 5); await bilan('A / B');
+await clic('#onglet-humidite'); await dire('Humidité : pression de vapeur en bleu, saturation en rouge.', 4); await bilan('Humidité');
+await clic('#onglet-confort'); await dire('Confort d\'été : déphasage et amortissement. L\'inertie intérieure passe de 17 à 294.', 5); await bilan('Confort');
+await clic('#onglet-comparaison'); await dire('Nouveau : le tableau A / B. La meilleure valeur est encadrée et marquée « meilleur ».', 5);
+await clic('#onglet-carbone'); await dire('Carbone : l\'élève saisit la valeur lue sur la fiche INIES. Je clique sur la couche.', 3.5);
+for (const [k, i, v] of [[0, 0, '10'], [0, 1, '20'], [0, 2, '30'], [1, 0, '30'], [1, 1, '20'], [1, 2, '15']]) { await pointer(page.locator('table.couches').nth(k).locator('tr').nth(i)); await clic('#menu button:has-text("Modifier")'); await page.evaluate(() => { document.querySelector('.plus').open = true; }); await taper('carbone', v); if (!k && !i) await dire('Valeurs inventées, juste pour la démonstration.', 2.5); await ok(); }
+await dire('Total par paroi et comparaison.', 3.5); await bilan('Carbone');
+await clic('#b-exemples'); await clic('[data-exemple="2"]'); await clic('#onglet-temperature'); await dire('Ossature bois : les montants sont comptés. Indicatif.', 4);
+await clic('#onglet-humidite'); await dire('Sans pare-vapeur, condensation dans la paroi A ; avec pare-vapeur, rien dans la B.', 5); await bilan('Ossature');
+await clic('#b-editer'); await dire('La notice détaille chaque calcul et ses sources.', 2.5); await bas(); await fermer();
+
+// ================= 3. Pont thermique
+await ouvrir('pont_thermique.html');
+await dire('PAGE 3 – PONT THERMIQUE, page refaite. On choisit une liaison type.', 4);
+await clic('[data-liaison=plancher]'); await dire('Un plancher dans un mur isolé par l\'intérieur. La coupe, le flux et ψ sont déjà là : 0,884.', 5); await bilan('Plancher');
+await clic('[data-cle="e-0-mur-1"]'); await dire('Je tape une épaisseur dans la liste. Le dessin et ψ suivent la frappe.', 3); await page.keyboard.type('200', { delay: 250 * T }); await att(2.5); await page.keyboard.press('Enter'); await bilan('Isolant 200'); await dire('200 mm d\'isolant ne suffisent pas : la chaleur passe par le béton du plancher.', 4);
+await clic('#b-annuler'); await clic('#onglet-isothermes'); await dire('Les isothermes.', 3);
+await clic('#onglet-flux'); await dire('Où ça fuit : les flèches suivent la chaleur. 62 % des pertes passent par la liaison.', 5); await bilan('Flux');
+await clic('#b-ambiances'); await taper('HRi', '75'); await ok(); await clic('#onglet-humidite'); await dire('Humidité : en rouge, la surface où l\'eau se dépose ; la limite d\'humidité est donnée.', 5); await bilan('Humidité');
+await clic('#onglet-psi'); await dire('Le calcul de ψ, pas à pas, avec les nombres de la coupe.', 6);
+await clic('#onglet-coupe'); await clic('#b-comparer'); await dire('Comparer deux solutions : B est la copie de A, isolant à l\'extérieur. Même échelle.', 5);
+for (const [v, t] of [['isothermes', 'Isothermes côte à côte.'], ['flux', 'A fuit par le plancher, B presque pas.'], ['humidite', 'A mouille, B reste sèche.'], ['comparaison', 'Le tableau désigne la meilleure solution, critère par critère.']]) { await clic('#onglet-' + v); await dire(t, 4); } await bilan('A / B');
+await clic('#b-comparer'); await clic('#onglet-coupe'); await clic('[data-reprendre="0-mur"]'); await dire('Reprendre une paroi : mur type, mur de la page Thermique, ou fichier.', 4); await clic('[data-mur="4"]'); await dire('Un mur en béton non isolé, par exemple.', 3); await clic('#b-annuler');
+for (const [t, s] of [['toiture', 'Une toiture-terrasse.'], ['angle', 'Un angle de mur.'], ['fenetre', 'Une fenêtre : on règle aussi son retrait.']]) { await clic('#b-liaisons'); await clic('[data-liaison=' + t + ']'); await dire(s, 3.5); await bilan(t); }
+await clic('#b-libre2'); await dire('Le dessin libre reste là pour les cas particuliers.', 3.5);
+await clic('#b-editer'); await dire('La notice : données, ψ détaillé, sources.', 2.5); await bas(); await fermer();
+
+// ================= 4. Lecture facilitée
+await ouvrir('index.html');
+await dire('LECTURE FACILITÉE. Menu Affichage : un seul choix.', 3.5);
+await clic('[data-menu="Affichage"]'); await att(1); await clic('#menu button:has-text("Lecture facilitée")'); await dire('Gros texte, contraste fort, traits épais, étapes numérotées, consigne toujours au même endroit.', 5);
+await clic('#b-nouvelle'); await taper('x1', '4'); await ok();
+await clic('#g-section'); await clic('[data-profil="IPE 200"]'); await ok();
+await clic('#g-liaisons'); await clic('[data-outil=appui]'); await dire('Le panneau Description suit chaque geste.', 2.5); await noeud(1); await noeud(2);
+await clic('#g-charges'); await clic('[data-outil=uniforme]'); await taper('p1', '-6000'); await ok(); await noeud(1); await page.keyboard.press('Escape');
+await dire('Chaque symbole a son nom : A1, A2. La description dit tout en texte.', 5); await bilan('Lecture facilitée');
+const resultat = async n => { await clic('#b-voir'); await clic('#menu button:has(span:text-is("' + n + '"))'); };
+await resultat('Effort tranchant'); await dire('Effort tranchant : tirets, signes + et − écrits.', 4.5);
+await resultat('Moment fléchissant'); await dire('Moment : pointillés. Jamais la couleur seule.', 3.5);
+const cb = await page.evaluate(() => { const l = document.querySelector('.courbe'), q = l.getPointAtLength(l.getTotalLength() * 0.3).matrixTransform(l.getScreenCTM()); return [q.x, q.y]; });
+await aller(cb[0], cb[1]); await dire('Au survol, l\'infobulle nomme la couleur et l\'élément.', 4);
+await clic('#b-loupe'); await aller(cb[0] + 120, cb[1] - 10); await dire('Loupe : trois fois plus grand (touche L).', 4.5); await page.keyboard.press('l');
+await clic('#b-lire'); await dire('Lire : la voix du PC lit la consigne, la description et les résultats (touche V).', 9); await page.keyboard.press('v'); await bilan('Voix');
+await resultat('Modèle'); await dire('Maintenant sans souris : Tab, flèches, Entrée.', 3);
+await page.evaluate(() => document.querySelector('#dessin').focus()); for (const k of ['Home', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'Enter']) { await page.keyboard.press(k); await dessus(); await att(1.4); }
+await dire('Le menu du nœud s\'ouvre au clavier ; chaque geste est annoncé au lecteur d\'écran.', 4); await page.keyboard.press('Escape');
+await clic('[data-menu="Affichage"]'); await clic('#menu button:has-text("Réglages d")'); await dire('Réglages détaillés. Je passe en 200 %, fond sombre.', 3);
+for (const s of ['[name=taille][value="200"]', '[name=fond][value="sombre"]']) { await page.check(s); await dessus(); await att(1); } await ok();
+await resultat('Déformée'); await dire('200 % : rien n\'est coupé. À cette taille, Description prend la place du dessin.', 5); await clic('#b-description'); await att(4); await clic('#b-description');
+await clic('[data-menu="Affichage"]'); await clic('#menu button:has-text("Réglages par défaut")'); await dire('Réglages par défaut : l\'écran normal revient.', 3.5); await bilan('Retour');
+await dire('C\'est fini. La fenêtre reste ouverte : à toi de jouer.', 6);
+await page.evaluate(() => { document.getElementById('demoLegende').remove(); document.getElementById('demoPointeur').remove(); });
+console.log('Erreurs JavaScript :', erreurs.length, erreurs.join(' | ')); console.log('DEMONSTRATION TERMINEE');
+if (visible) await new Promise(q => nav.on('disconnected', q)); else await nav.close();
