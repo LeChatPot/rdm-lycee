@@ -35,6 +35,13 @@ test('la page dist/index.html est autonome (aucune ressource externe)', () => {
   assert.doesNotMatch(html, /(src|href)="https?:\/\//i, 'aucune ressource en ligne');
 });
 
+test('pages Thermique et Pont thermique : aucun nom déclaré deux fois', () => {
+  for (const html of [construireThermique(), construirePont()]) {
+    const noms = [...html.matchAll(/^(?:function|const|let|var|class) ([A-Za-z_$][\w$]*)/gm)].map(m => m[1]), doubles = noms.filter((n, i) => noms.indexOf(n) !== i);
+    assert.deepEqual(doubles, []);
+  }
+});
+
 test('la page dist/pont_thermique.html est autonome (aucune ressource externe)', () => {
   const html = construirePont();
   assert.match(html, /<script id="pont">\n\(function/);

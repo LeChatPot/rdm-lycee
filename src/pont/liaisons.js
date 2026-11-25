@@ -37,7 +37,7 @@ export function liaisonNeuve(type) {
   var l = { type: type, mur: mursTypes()[0].couches }, b = coucheBiblio('Béton plein', 0.2);
   if (type === 'plancher' || type === 'refend') l.dalle = [b];
   if (type === 'bas' || type === 'toiture') l.dalle = [b, coucheBiblio('Polyuréthane', 0.12)];
-  if (type === 'fenetre') { l.dormant = [{ nom: 'Dormant en bois', e: 0.07, lambda: 0.13 }]; l.retrait = 0.1; }
+  if (type === 'fenetre') { l.dormant = [{ nom: 'Dormant en bois', e: 0.07, lambda: 0.13 }]; l.retrait = 0.2; }
   return l;
 }
 /** Vérifie une couche saisie. */
@@ -82,9 +82,10 @@ function epaisseur(couches) { return couches.reduce(function (s, c) { return s +
 
 /** Blocs et zones d'air de la coupe. amb = { Ti, Te }. L'extérieur est à gauche. */
 export function blocsLiaison(l, amb) {
+  var liaison = l;
   var mur = l.mur, E = epaisseur(mur), blocs = [], kp = indicePorteuse(mur), xs = [], x = E;
   mur.forEach(function (c, i) { x -= c.e; xs[i] = Math.max(0, +x.toFixed(9)); }); // abscisse du bord extérieur de chaque couche
-  function bloc(c, x, y, l, h, role) { blocs.push({ nom: c.nom, lambda: c.lambda, x: x, y: y, l: l, h: h, role: role }); }
+  function bloc(c, x, y, l, h, role) { blocs.push({ nom: c.nom, lambda: c.lambda, x: x, y: y, l: l, h: h, role: role, couche: liaison[role].indexOf(c) }); }
   function air(type, x, y, l, h, Rs) { blocs.push({ nom: type === 'int' ? 'Air intérieur' : 'Air extérieur', air: type, T: type === 'int' ? amb.Ti : amb.Te, Rs: Rs === undefined ? (type === 'int' ? TYPES_PAROI.mur.Rsi : TYPES_PAROI.mur.Rse) : Rs, x: x, y: y, l: l, h: h }); }
   function murPlein(y, h) { mur.forEach(function (c, i) { bloc(c, xs[i], y, c.e, h, 'mur'); }); }
   var X = E + BRAS, S = l.dalle ? epaisseur(l.dalle) : 0;
@@ -115,6 +116,14 @@ export function blocsLiaison(l, amb) {
     if (E - r - f.e > 1e-9) air('int', r + f.e, BRAS, E - r - f.e, BRAS);
   }
   return blocs;
+}
+/** Nom de la paroi courante coupée par un bord de la coupe. */
+export function nomBord(l, bord) {
+  if (l.type === 'fenetre') return bord === 'haut' ? 'Fenêtre' : 'Mur';
+  if (l.type === 'bas') return bord === 'droite' ? 'Plancher bas' : 'Mur';
+  if (l.type === 'toiture') return bord === 'droite' ? 'Toiture' : 'Mur';
+  if (l.type === 'angle' || l.type === 'rentrant') return bord === 'droite' ? 'Mur 1' : 'Mur 2';
+  return (l.type === 'refend' ? 'Façade' : 'Mur') + (bord === 'haut' ? (l.type === 'refend' ? ', après le refend' : ' au-dessus') : (l.type === 'refend' ? ', avant le refend' : ' au-dessous'));
 }
 /** Partie de la coupe montrée à l'écran, autour de la liaison : [x0, x1, y0, y1]. */
 export function cadreLiaison(l) {

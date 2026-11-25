@@ -7,3 +7,24 @@
 .point { fill: #ffd24d; stroke: #0c1f3a; stroke-width: 1.5; }
 svg .nomBloc { font-size: 12px; paint-order: stroke; stroke: #0c1f3a; stroke-width: 3px; }
 @media print { .fondBloc { fill: #fff; } svg .isoTexte, svg .nomBloc { stroke: #fff; } .iso { stroke: #b34700 !important; } }
+
+#galerie { flex: 1; min-height: 0; overflow: auto; padding: 14px; background: var(--surface); }
+#galerie h2 { font-size: 1.1rem; margin: 0 0 .6rem; }
+.choixLiaison { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.choixLiaison button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; }
+.choixLiaison svg { width: 100%; height: 110px; background: var(--nuit); }
+.pont #listes { width: 350px; }
+.pont .solution { font-size: 1rem; margin: 2px 0 6px; padding: 4px 8px; background: var(--neutre); }
+.pont .epaisseurs { table-layout: auto; } .pont .epaisseurs tr { cursor: default; } .pont .epaisseurs td { padding: 2px 4px; } .pont .epaisseurs td:last-child { text-align: right; white-space: nowrap; }
+.epaisseurs .nomCouche { width: 100%; text-align: left; border: 0; background: none; padding: 4px 2px; text-decoration: underline; text-decoration-color: var(--bord); }
+.epaisseurs input { width: 62px; text-align: right; padding: 4px; } .epaisseurs input.fautif { border: 2px solid var(--erreur); }
+.pastille { display: inline-block; min-width: 20px; padding: 0 3px; text-align: center; border: 1px solid var(--texte); color: #111; }
+.pont .outils { display: flex; flex-wrap: wrap; gap: 4px; margin: -8px 0 12px; align-items: center; } .pont .outils button { padding: 3px 8px; } .pont .outils input { width: 62px; text-align: right; padding: 3px; }
+.pont #listes > .ligne { display: flex; gap: 4px; margin-bottom: 8px; } .pont #listes > .ligne button { flex: 1; }
+#detailPsi { flex: 1; min-height: 0; overflow: auto; padding: 14px; background: var(--surface); } #detailPsi .colonnes { display: flex; flex-wrap: wrap; gap: 24px; } #detailPsi section { flex: 1; min-width: 300px; }
+#detailPsi h2 { font-size: 1.1rem; margin: 0 0 .5rem; } #detailPsi ol { margin: 0; padding-left: 1.4rem; } #detailPsi li { margin-bottom: .6rem; } #detailPsi .formule { font-weight: 600; } #detailPsi .resultatPsi { border: 2px solid var(--accent); padding: .4rem .6rem; }
+.pont .isoler { white-space: nowrap; } .pont .isoler button { margin-left: 4px; }
+svg .titreSolution { font-size: 14px; font-weight: 600; } .flux { fill: #ffd24d; stroke: #0c1f3a; stroke-width: .5; }
+.rosee { stroke: #7cc4ff; stroke-width: 2.4; stroke-dasharray: 8 4; fill: none; } .condense { stroke: #ff5a4d; stroke-width: 7; stroke-linecap: round; } svg .condenseTexte { fill: #ffb3ab; font-weight: 600; font-size: 13px; paint-order: stroke; stroke: #0c1f3a; stroke-width: 4px; }
+@media (max-width: 760px) { .pont #listes { width: auto; } }
+@media print { .flux { fill: #111; } .rosee { stroke: #1a4f8a; } svg .condenseTexte { fill: #a3271c; stroke: #fff; } .condense { stroke: #a3271c; } }

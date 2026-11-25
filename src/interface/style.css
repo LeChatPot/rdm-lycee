@@ -1,6 +1,6 @@
 /* RDM Lycée – Flexion. Zone de dessin bleu nuit, comme RDM 7. */
 :root {
-  --fond: #e9edf2; --surface: #ffffff; --surface2: #f6f8fa; --bord: #b4bfcc; --texte: #1c2733; --gris: var(--gris); --inactif: #95a1ae; --accent: #3e5c76; --accentTexte: #ffffff; --accentClair: #d5dfe9;
+  --fond: #e9edf2; --surface: #ffffff; --surface2: #f6f8fa; --bord: #b4bfcc; --texte: #1c2733; --gris: #51606e; --inactif: #95a1ae; --accent: #3e5c76; --accentTexte: #ffffff; --accentClair: #d5dfe9;
   --consigne: #ffe9a8; --neutre: #dfe6ee; --ok: #dff2e5; --info: #e3ecf7; --attention: #ffe9a8; --erreurFond: #fbdcd7; --erreur: #a1231b; --focus: #1d6fc4;
   --nuit: #0b1e3a; --clair: #e8eef7; --discret: #b8c8de; --noeud: #ffd75e; --liaison: #d3bfff; --charge: #ffb066; --courbe: #7cc4ff; --reaction: #d3bfff;
 }

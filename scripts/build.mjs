@@ -59,7 +59,7 @@ export function construireThermique() {
 }
 /** Produit la page Pont thermique autonome (dist/pont_thermique.html). */
 export function construirePont() {
-  MODULES.pont = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../thermique/materiaux.js', '../thermique/paroi.js', 'calcul.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', '../interface/tableau_ab.js', 'app.js'];
+  MODULES.pont = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../thermique/materiaux.js', '../thermique/paroi.js', '../thermique/humidite.js', '../thermique/etude.js', 'calcul.js', 'liaisons.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', '../interface/tableau_ab.js', 'app.js'];
   const code = `(function () {\n'use strict';\n${assembler('pont')}\n})();\n`.replace("'use strict';", "'use strict';\nvar D = { nombreObligatoire: function (a, b, c) { return nombreObligatoire(a, b, c); } };");
   const css = lire('src', 'interface', 'style.css') + lire('src', 'thermique', 'style.css') + lire('src', 'pont', 'style.css');
   if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code pont');

@@ -5,6 +5,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 ## [Non publié]
 
 ### Ajouté
+- Pont thermique, page refaite : choix d'une liaison type (plancher, plancher bas, toiture, angles, refend, fenêtre), épaisseurs tapées dans la liste avec mise à jour immédiate, mur repris de la page Thermique, deux solutions A / B côte à côte, flèches du flux, zone de condensation, calcul de ψ pas à pas. Le dessin libre reste disponible ; les anciens fichiers s'ouvrent.
 - Flexion : sections différentes selon les tronçons, menu Optimiser (contrainte, flèche, pente), carte des contraintes, export du dessin en PNG.
 - Comparaison A / B sur les trois pages : tableau par critère, meilleure valeur encadrée et écrite, bilan en une phrase (Pont thermique : coupe de référence A).
 - Flexion : menu Affichage, préréglage « Lecture facilitée » (texte d'au moins 21 px, traits épais, contraste 7:1, motifs et noms en toutes lettres, étapes numérotées) et réglages détaillés (taille, contraste, fond, traits de repère, une seule information à la fois), mémorisés ou donnés dans l'adresse (`?mode=facile`).
