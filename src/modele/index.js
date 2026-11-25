@@ -22,8 +22,9 @@ import { comparerCriteres, texteEcart, bilanCriteres } from './criteres.js';
 import { creerPlan, positionsAutour, traitRappel } from './placement.js';
 import {
   nomLiaison, codeLiaison, decrireNoeud, decrireModele, decrireResultat, tableauxResultat, zonesDeSigne, legende, phraseCharge,
-  bulleLiaison, bulleCharge, bulleNoeud, bulleCourbe, annoncer, ETAPES, etapeEnCours, pourVoix
+  bulleLiaison, bulleCharge, bulleNoeud, bulleCourbe, annoncer, ETAPES, etapeEnCours
 } from './description.js';
+import { pourVoix } from './texte_voix.js';
 import { sauvegarder, relireSauvegarde, effacerSauvegarde } from './sauvegarde.js';
 
 const ModeleRDM = {

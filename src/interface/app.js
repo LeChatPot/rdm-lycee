@@ -10,7 +10,8 @@ import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteRe
 import { lireVoixHaute, arreterLecture, lectureEnCours } from './voix.js';
 import { loupeOuverte, basculerLoupe, copierDessin, viserLoupe } from './loupe.js';
 import { phrasesDescription, remplirPanneau, placePanneau } from './panneau.js';
-import { annoncerTexte, deplacerSelection, decrireObjet, pointObjet, objetsDessin, memeObjet, montrerBulle, cacherBulle, clavierMenu } from './clavier.js';
+import { deplacerSelection, decrireObjet, pointObjet, objetsDessin, memeObjet } from './clavier.js';
+import { annoncerTexte, montrerBulle, cacherBulle, clavierMenu } from './aide_clavier.js';
 import {
   boiteNouvelleEtude, boiteAbscisses, boiteNoeud, boiteMateriau, boiteSection, boiteOptimiser, boiteLiaison,
   boiteForce, boiteRepartie, boitePesanteur, boiteValeur, boiteValeurLiaison, boiteValeurForce, boiteValeurRepartie

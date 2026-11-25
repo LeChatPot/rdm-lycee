@@ -472,34 +472,3 @@ export function lireSurvol(ctx, px, py) {
   $('#guideTexte').textContent = texte;
   $('#guideFond').setAttribute('x', geo.W - 14 - l); $('#guideFond').setAttribute('width', l);
 }
-
-/** Croquis d'une section droite (boîte « Section droite »). */
-export function croquisSection(s, def, car) {
-  s.innerHTML = '';
-  s.setAttribute('viewBox', '0 0 180 180');
-  const h = car.h * 1e3;
-  let b = def.b || def.c || def.D || 0, formes = [], rond = null;
-  if (def.type === 'profil') { const p = M.PROFILES[def.nom]; b = p[1]; formes = iForme(p[0], p[1], p[3], p[1], p[3], p[2]); }
-  else if (def.type === 'I') formes = iForme(h, b, def.tf, b, def.tf, def.tw);
-  else if (def.type === 'I_inegales') { b = Math.max(def.bs, def.bi); formes = iForme(h, def.bs, def.tfs, def.bi, def.tfi, def.tw); }
-  else if (def.type === 'T') formes = def.aile === 'bas' ? [[-def.tw / 2, 0, def.tw, h - def.tf], [-b / 2, h - def.tf, b, def.tf]] : [[-b / 2, 0, b, def.tf], [-def.tw / 2, def.tf, def.tw, h - def.tf]];
-  else if (def.type === 'U') formes = [[-b / 2, 0, def.tw, h], [b / 2 - def.tw, 0, def.tw, h], [-b / 2, h - def.tf, b, def.tf]];
-  else if (def.type === 'rond' || def.type === 'rond_creux') rond = def;
-  else if (def.type === 'quelconque') { texteSvg(s, 90, 95, 'section quelconque', { class: 'cotes', 'text-anchor': 'middle' }); return; }
-  else formes = [[-b / 2, 0, b, h]];
-  const k = 120 / Math.max(h, b), ox = 90, oy = 90 - h * k / 2;
-  if (rond) {
-    svg('circle', { cx: 90, cy: 90, r: def.D * k / 2, class: 'matiere' }, s);
-    if (def.type === 'rond_creux') svg('circle', { cx: 90, cy: 90, r: (def.D - 2 * def.t) * k / 2, class: 'vide' }, s);
-  } else {
-    formes.forEach(([x, y, w, t]) => svg('rect', { x: ox + x * k, y: oy + y * k, width: w * k, height: t * k, class: 'matiere' }, s));
-    if (def.type === 'rect_creux' || def.type === 'carre_creux') svg('rect', { x: ox + (-b / 2 + def.t) * k, y: oy + def.t * k, width: (b - 2 * def.t) * k, height: (h - 2 * def.t) * k, class: 'vide' }, s);
-  }
-  const yG = oy + car.vsup * 1e3 * k;
-  svg('line', { x1: 8, y1: yG, x2: 172, y2: yG, class: 'axeSection' }, s);
-  svg('line', { x1: 90, y1: 8, x2: 90, y2: 172, class: 'axeSection' }, s);
-  texteSvg(s, 168, yG - 4, 'z', { class: 'cotes', 'text-anchor': 'end' }); texteSvg(s, 95, 16, 'y', { class: 'cotes' });
-}
-function iForme(h, bs, ts, bi, ti, tw) {
-  return [[-bs / 2, 0, bs, ts], [-tw / 2, ts, tw, h - ts - ti], [-bi / 2, h - ti, bi, ti]];
-}

@@ -8,6 +8,7 @@ import D from '../src/modele/index.js';
 import * as R from '../src/modele/reglages.js';
 import * as P from '../src/modele/placement.js';
 import * as T from '../src/modele/description.js';
+import { pourVoix } from '../src/modele/texte_voix.js';
 
 const sansNbsp = l => [].concat(l).join(' ').replace(/[  ]/g, ' ');
 function poutre(L, profil, p) {
@@ -157,7 +158,7 @@ test('étapes et lecture à voix haute', () => {
   const e = D.etudeVide(); assert.equal(T.etapeEnCours(e, null, 'modele'), 'noeuds');
   const p = poutre(4, 'IPE 200', -6000); assert.equal(T.etapeEnCours(p, null, 'modele'), 'resultats'); assert.equal(T.etapeEnCours(p, 'charges', 'modele'), 'charges');
   p.charges = []; assert.equal(T.etapeEnCours(p, null, 'modele'), 'charges'); p.liaisons = []; assert.equal(T.etapeEnCours(p, null, 'modele'), 'liaisons'); p.section = null; assert.equal(T.etapeEnCours(p, null, 'modele'), 'section');
-  assert.equal(T.pourVoix('Charge répartie de 8,11 kN/m vers le bas.'), 'Charge répartie de 8,11 kilonewtons par mètre vers le bas.');
-  assert.equal(T.pourVoix('minimum −24 kN à x = 0 m'), 'minimum moins 24 kilonewtons à x égale 0 mètres');
-  assert.equal(T.pourVoix('35 357,19 N·m et 15,7 mm, 109 MPa, L/375, 0,488 °'), '35357,19 newtons mètres et 15,7 millimètres, 109 mégapascals, L sur 375, 0,488 degrés');
+  assert.equal(pourVoix('Charge répartie de 8,11 kN/m vers le bas.'), 'Charge répartie de 8,11 kilonewtons par mètre vers le bas.');
+  assert.equal(pourVoix('minimum −24 kN à x = 0 m'), 'minimum moins 24 kilonewtons à x égale 0 mètres');
+  assert.equal(pourVoix('35 357,19 N·m et 15,7 mm, 109 MPa, L/375, 0,488 °'), '35357,19 newtons mètres et 15,7 millimètres, 109 mégapascals, L sur 375, 0,488 degrés');
 });
