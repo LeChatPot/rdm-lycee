@@ -16,6 +16,7 @@ import {
 import { resoudreOssature } from './resolution.js';
 import { annoncerOssature, etapeOssature, ETAPES_OSSATURE, phraseNoeud, phraseChargeOss, bulleNoeudOss, bullePoutre, texteLiaisonOss, nomCharge } from './description.js';
 import { noticeOssature } from './notice.js';
+import { ecrirePor, octetsPor, lirePor } from './fichier_por.js';
 import { VUES_OSS, geo, X, Y, surGrille, dessinerOssature } from './dessin.js';
 import { boiteNouvelleOss, boiteExemplesOss, boiteNoeudOss, boiteNoeudSurPoutre, boiteSectionOss, boiteMateriauOss, boiteValeurLiaisonOss, boiteModifierLiaison, boiteForceOss, boiteTravee, boiteRepartieOss, boiteTemperature, boiteModifierCharge, boiteCas, boiteResultatPoutre, boiteComparaisonOss } from './boites.js';
 
@@ -165,7 +166,7 @@ const BARRE = [
   ['voir', 'Voir', ev => { ev.stopPropagation(); ouvrirMenu(2, $('#b-voir')); }, 'Choisir le résultat à afficher'], ['description', 'Description', basculerPanneau, 'Décrire le dessin et les résultats en texte'], ['lire', 'Lire', lireTout, 'Lire à voix haute (touche V)'], ['loupe', 'Loupe', loupe, 'Loupe (touche L)']
 ];
 const MENUS = [
-  ['Fichier', () => [['Nouvelle étude', () => boiteNouvelleOss(app)], ['Ouvrir…', ouvrir], ['Exemples…', () => boiteExemplesOss(app)], ['Reprendre la dernière étude', reprendre], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Exporter le dessin (PNG)', exporterDessin], ['Imprimer', imprimerDessin, 'Ctrl+P'], ['Éditer la notice', editerNotice]]],
+  ['Fichier', () => [['Nouvelle étude', () => boiteNouvelleOss(app)], ['Ouvrir…', ouvrir], ['Exemples…', () => boiteExemplesOss(app)], ['Reprendre la dernière étude', reprendre], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Enregistrer pour RDM 7 (.por)', enregistrerPor], ['Exporter le dessin (PNG)', exporterDessin], ['Imprimer', imprimerDessin, 'Ctrl+P'], ['Éditer la notice', editerNotice]]],
   ['Modéliser', () => DEMARCHE.slice(0, 6).map(d => [d[1], d[2]]).concat([['Cas de charges et combinaisons…', () => { if (pret()) boiteCas(app); }]])],
   ['Résultats', () => ['modele'].concat(Object.keys(VUES_OSS)).map(v => [v === 'modele' ? 'Modèle' : VUES_OSS[v].nom, vue(v), '', app.vue === v]).concat([['Résultats d\'une poutre…', poutreResultats], [app.etude.reference ? 'Comparer avec la solution A' : 'Garder comme solution A', comparerAB]], app.etude.reference ? [['Oublier la solution A', () => app.essayer(e => garderReferenceOss(e, null))]] : [])],
   ['Unités', () => [].concat(...Object.entries({ longueur: 'Longueurs', force: 'Forces', pente: 'Rotations' }).map(([g, nom]) => Object.entries(D.UNITES[g]).map(([k, u]) => [nom + ' en ' + u.nom, () => app.essayer(e => { e.unites[g] = k; }), '', app.etude.unites[g] === k])))],
@@ -485,6 +486,22 @@ function telecharger(contenu, type, nom) {
   app.signaler((type === 'image/png' ? 'Dessin enregistré : ' : 'Étude enregistrée : ') + nom + ' (dossier Téléchargements).', 'info');
 }
 function enregistrer() { if (pret()) { telecharger(versFichierOss(app.etude), 'application/json', nomFichier() + '-ossature.json'); app.enregistre = true; } }
+function enregistrerPor() {
+  if (!pretPoutres()) return;
+  try {
+    const nom = nomFichier() + '.por', r = ecrirePor(app.etude, nom, new Date().toLocaleDateString('fr-FR'), new Date().toLocaleTimeString('fr-FR').replace(/:/g, '/'));
+    telecharger(octetsPor(r.texte), 'application/octet-stream', nom);
+    if (r.avertissements.length) app.signaler('Étude enregistrée : ' + nom + '. Attention : ' + r.avertissements.join(' ; ') + '.', 'attention');
+  } catch (err) { app.signaler(err.message); }
+}
+function ouvrirFichier(f) {
+  f.arrayBuffer().then(b => {
+    if (!/\.por$/i.test(f.name)) { app.remplacer(depuisFichierOss(new TextDecoder().decode(b))); return; }
+    const r = lirePor(new TextDecoder('windows-1252').decode(b)); // fichier de RDM 7
+    app.remplacer(r.etude);
+    if (r.avertissements.length) app.signaler('Étude RDM 7 ouverte. Attention : ' + r.avertissements.join(' ; ') + '.', 'attention');
+  }).catch(err => app.signaler(err.message));
+}
 function ouvrir() { $('#fichier').value = ''; $('#fichier').click(); }
 function exporterDessin() {
   if (!pret()) return;
@@ -549,7 +566,7 @@ zoneSvg.addEventListener('contextmenu', ev => {
 });
 document.addEventListener('click', ev => { if (!ev.target.closest('#menu')) fermerMenus(); });
 document.addEventListener('keydown', clavier);
-$('#fichier').addEventListener('change', () => { const f = $('#fichier').files[0]; if (f) f.text().then(t => app.remplacer(depuisFichierOss(t))).catch(err => app.signaler(err.message)); });
+$('#fichier').addEventListener('change', () => { const f = $('#fichier').files[0]; if (f) ouvrirFichier(f); });
 window.addEventListener('resize', () => afficher());
 window.addEventListener('afterprint', () => { $('#impression').innerHTML = ''; });
 window.addEventListener('beforeunload', ev => { if (!app.enregistre) ev.preventDefault(); });
