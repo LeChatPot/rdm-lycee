@@ -5,6 +5,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 ## [Non publié]
 
 ### Ajouté
+- Éléments finis : coefficient de concentration Kt (contrainte nominale proposée ou tapée), directions principales, cercle de Mohr et facettes principales au point cliqué, décrits en texte.
 - Page **Éléments finis** (`dist/elements_finis.html`) : pièce plane ou de révolution, liaisons et charges posées sur les côtés, pression, poids propre, rotation, température ; maillage resserré tout seul, déformée, cartes, coupe, précision estimée ; exercices ELA 1 à 7 du manuel RDM 7.
 - Sections : dessin coté ; depuis Flexion (Valeur en un point) et Ossatures (clic sur une poutre), le bouton « Contraintes dans la section » ouvre la page Sections avec la section, N, Ty et Mfz.
 - Page **Sections** (`dist/sections.html`) : forme toute prête, profilé du commerce ou tracé libre ; points, rayons et trous à la souris ou dans la liste ; A, G, Iz, Iy, axes principaux, Wel, Wpl, torsion, gauchissement, aires cisaillées ; cartes de σ, τ et Von Mises ; calcul de Iz à la main (Huygens) ; comparaison A / B. Dans Flexion et Ossatures : « Mes sections ».
