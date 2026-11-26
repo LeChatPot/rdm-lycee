@@ -61,6 +61,18 @@ test('déplacement imposé, échauffement uniforme, force répartie en révoluti
   const f = neuve('rectangle', { L: 100, H: 50 }); E.poserBlocage(f, '0-3s', 'x'); E.poserBlocage(f, '0-1s', 'x'); E.poserBlocage(f, '0-p0', 'xy'); f.dT = 30; R = E.resoudrePlaque(f); pres(val(R, 50, 25).sx, -210000 * 12e-6 * 30, 'σ = −E·α·ΔT', 1e-6);
   const t = neuve('tube'); E.poserBlocage(t, '0-0s', 'y'); E.poserCharge(t, 'repartie', '0-2s', { Fx: 0, Fy: -1e6 }); R = E.resoudrePlaque(t); pres(R.reactions[0].Ry, 1e6, 'Ry', 1e-6);
 });
+test('cercle de Mohr : centre, rayon, directions principales', () => {
+  let m = E.mohrEf({ sx: 60, sy: 20, txy: 15, sz: 0, angle: Math.atan2(30, 40) / 2 }); pres(m.c, 40, 'centre', 1e-12); pres(m.R, 25, 'rayon', 1e-12); pres(m.s1, 65, 'σ1', 1e-12); pres(m.s2, 15, 'σ2', 1e-12); pres(m.theta, 18.4349488, 'θ', 1e-8); pres(m.tMax, 32.5, 'τmax', 1e-12);
+  m = E.mohrEf({ sx: 0, sy: 0, txy: -10, sz: 0, angle: Math.atan2(-20, 0) / 2 }); pres(m.s1, 10, 'cisaillement pur σ1', 1e-12); pres(m.theta, -45, 'θ', 1e-12);
+  const g = { sx: 100, sy: 0, txy: 0, sz: 30, angle: 0 }; assert.match(E.texteMohr({ type: 'DP' }, g), /troisième direction \(30 MPa\) : 50 MPa/); assert.doesNotMatch(E.texteMohr({ type: 'CP' }, g), /troisième/);
+});
+test('Kt : plaque percée (Kirsch : 3) et contrainte nominale', () => {
+  const e = ex('Plaque percée'); E.choisirFormeEf(e, 'quart', { L: 2000, H: 2000, R: 20 }); e.finesse = 'fine'; const R = E.resoudrePlaque(e), k = E.ktEf(e, R);
+  assert.equal(k.snom, 10); assert.equal(k.auto, true); pres(k.kt, 3, 'Kt', 5e-3); const n = R.m.noeuds[k.i]; assert.ok(Math.hypot(n.x, n.y - 20) < 1, 'au bord du trou, sur l\'axe');
+  E.definirEf(e, 'snom', 20); pres(E.ktEf(e, R).kt, 1.5, 'σnom donnée', 5e-3); assert.throws(() => E.definirEf(e, 'snom', 0), /nominale/); assert.equal(E.depuisFichierEf(E.versFichierEf(e)).snom, 20);
+  const c = ex('Poutre console'); assert.equal(E.snomAuto(c), null, 'effort tranchant : pas de contrainte nominale proposée'); E.poserCharge(c, 'repartie', '0-1s', { Fx: 2000, Fy: -1000 }); pres(E.snomAuto(c), 2000 / (40 * 10), 'traction sur la section du côté', 1e-12); assert.equal(E.snomAuto(ex('Disque')), null); assert.equal(E.ktEf(ex('Disque'), E.resoudrePlaque(ex('Disque'))).kt, null);
+  const d = E.directionsEf(R, 200, { x0: 0, x1: 2000, y0: 0, y1: 2000 }); assert.ok(d.length > 80 && d.every(q => isFinite(q.s1))); const loin = d.find(q => q.x > 1500 && q.y > 1500); pres(loin.s1, 10, 'loin du trou : σ1 = σ', 0.01); assert.ok(Math.abs(Math.sin(loin.angle)) < 0.05, 'σ1 horizontale loin du trou');
+});
 test('coupe, fichier, textes', () => {
   const e = ex('Poutre console'), R = E.resoudrePlaque(e), c = E.coupeEf(R, { x: 150, y: -10 }, { x: 150, y: 50 }, 60); assert.equal(c[0].g, null); assert.ok(c[30].g); pres(c[30].y, 20, 'milieu', 1e-9); assert.ok(E.coupeEf(R, { x: 150, y: 0 }, { x: 150, y: 40 }, 20).every(q => q.g), 'les bords sont dans la coupe');
   E.EXEMPLES_EF.forEach(q => { const a = q.creer(), b = E.depuisFichierEf(E.versFichierEf(a)), s = z => JSON.stringify({ ...z, compteur: 0, blocages: z.blocages.map(w => ({ ...w, id: 0 })), charges: z.charges.map(w => ({ ...w, id: 0 })) }); assert.equal(s(b), s(a), q.nom); });

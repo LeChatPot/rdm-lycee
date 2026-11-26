@@ -32,7 +32,7 @@ export function materiauEf(code) {
   return { code: code, nom: m.nom, E: m.E / 1e6, nu: q[0], rho: m.rho, alpha: q[1], sigmaE: m.fk / 1e6, resistance: m.nomResistance, source: m.source + ' ; ν et α : ' + { A: 'NF EN 1999-1-1 § 3.2.5', C: 'NF EN 1992-1-1 § 3.1.3', S: 'NF EN 1993-1-1 § 3.2.6' }[code[0]] };
 }
 export function plaqueVide() {
-  return { format: FORMAT_EF, version: 1, titre: '', type: 'CP', epaisseur: 10, materiau: materiauEf('S235'), forme: null, contours: [], points: [], blocages: [], charges: [], poids: false, rotation: 0, T0: 20, dT: 0, finesse: 'normale', reference: null, compteur: 0 };
+  return { format: FORMAT_EF, version: 1, titre: '', type: 'CP', epaisseur: 10, materiau: materiauEf('S235'), forme: null, contours: [], points: [], blocages: [], charges: [], poids: false, rotation: 0, T0: 20, dT: 0, snom: null, finesse: 'normale', reference: null, compteur: 0 };
 }
 function P(l, trou) { var c = { type: 'poly', pts: l.map(function (p) { return { x: p[0], y: p[1], r: p[2] || 0 }; }) }; if (trou) c.trou = true; return c; }
 function R(x, y, b, h) { return P([[x, y], [x + b, y], [x + b, y + h], [x, y + h]]); }
@@ -169,6 +169,7 @@ export function definirEf(e, k, v) {
     if (e.materiau.code) e.materiau = { code: '', nom: e.materiau.nom + ' (modifié)', E: e.materiau.E, nu: e.materiau.nu, rho: e.materiau.rho, alpha: e.materiau.alpha, sigmaE: e.materiau.sigmaE, resistance: e.materiau.resistance };
     e.materiau[k] = v; return;
   }
+  if (k === 'snom') { if (!(v > 0)) throw new Error('La contrainte nominale doit être plus grande que 0.'); e.snom = v; return; }
   if (['epaisseur', 'rotation', 'T0', 'dT'].indexOf(k) < 0) throw new Error('Donnée inconnue.');
   e[k] = v;
 }
@@ -270,6 +271,37 @@ export function valeursPiece(R0, x, y) { var o = valeurEn(R0.m, R0.r, x, y, R0.T
 /** Valeurs le long d'un segment : [{ d, x, y, g }] (g null hors de la pièce). */
 export function coupeEf(R0, a, b, n) { var l = [], L = Math.hypot(b.x - a.x, b.y - a.y); for (var i = 0; i <= n; i++) { var t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; l.push({ d: t * L, x: x, y: y, g: valeursPiece(R0, x, y) || valeursPiece(R0, x + (0.5 - t) * 1e-5 * (b.x - a.x), y + (0.5 - t) * 1e-5 * (b.y - a.y)) }); } return l; }
 
+/** Cercle de Mohr d'un état de contraintes (grandeurs d'un point) : centre, rayon, contraintes principales,
+ *  angle de σ1 avec l'axe x (degrés, de −90 à 90), cisaillement maximal dans le plan et dans l'espace. */
+export function mohrEf(g) {
+  var c = (g.sx + g.sy) / 2, R = Math.hypot((g.sx - g.sy) / 2, g.txy), l = [c + R, c - R, g.sz].sort(function (a, b) { return b - a; });
+  return { c: c, R: R, s1: c + R, s2: c - R, s3: g.sz, theta: g.angle * 180 / Math.PI, tPlan: R, tMax: (l[0] - l[2]) / 2, extremes: l };
+}
+/** Contrainte nominale proposée : la plus grande pression posée, ou la part de la force répartie perpendiculaire au côté, divisée par la section du côté (plaque mince).
+ *  Une force le long du côté (cisaillement, flexion) ne donne rien : la contrainte nominale se calcule alors à la main. */
+export function snomAuto(e) {
+  var l = e.charges.map(function (c) { if (c.type === 'pression') return Math.abs(c.p); if (c.type === 'repartie' && e.type === 'CP') { var s = supportEf(e, c.sur); if (!s || s.aretes.length !== 1 || s.aretes[0].t !== 'l') return 0; var a = s.aretes[0], dx = a.b.x - a.a.x, dy = a.b.y - a.a.y, L = Math.hypot(dx, dy); return Math.abs(((c.Fx || 0) * dy - (c.Fy || 0) * dx) / L) / (s.L * e.epaisseur); } return 0; });
+  var m = Math.max.apply(null, l.concat([0]));
+  return m > 0 ? m : null;
+}
+/** Coefficient de concentration de contraintes : Kt = plus grande contrainte principale (en valeur absolue, hors points singuliers) / contrainte nominale. */
+export function ktEf(e, R0) {
+  if (!R0 || !R0.ok || R0.nulle) return null;
+  var snom = e.snom || snomAuto(e), a = R0.hors.s1, b = R0.hors.s2, t = Math.abs(a.max) >= Math.abs(b.min), smax = t ? a.max : b.min, i = t ? a.imax : b.imin;
+  if (!snom) return { kt: null, smax: smax, i: i, snom: null, auto: !e.snom };
+  return { kt: Math.abs(smax) / snom, smax: smax, i: i, snom: snom, auto: !e.snom };
+}
+/** Directions principales sur une grille de pas « pas » (mm) : [{ x, y, s1, s2, angle (rad) }]. */
+export function directionsEf(R0, pas, cadre) {
+  var l = [];
+  for (var x = cadre.x0 + pas / 2; x < cadre.x1; x += pas) for (var y = cadre.y0 + pas / 2; y < cadre.y1; y += pas) { var g = valeursPiece(R0, x, y); if (g) l.push({ x: x, y: y, s1: g.s1, s2: g.s2, angle: g.angle }); }
+  return l;
+}
+export function texteMohr(e, g) {
+  var m = mohrEf(g), f = function (v) { return frCourt(Math.abs(v) < 1e-9 * (Math.abs(m.c) + m.R + 1e-12) ? 0 : v, 4); }, x = e.type === 'AXI' ? 'r' : 'x';
+  return 'Cercle de Mohr : centre ' + f(m.c) + ' MPa, rayon ' + f(m.R) + ' MPa. σ1 = ' + f(m.s1) + ' MPa, à ' + frCourt(m.theta, 3) + ' ° de l\'axe ' + x + ' ; σ2 = ' + f(m.s2) + ' MPa, perpendiculaire. Cisaillement maximal dans le plan : ' + f(m.tPlan) + ' MPa' + (e.type === 'CP' ? '.' : ' ; avec la troisième direction (' + f(m.s3) + ' MPa) : ' + f(m.tMax) + ' MPa.');
+}
+
 /* ---------------- textes ---------------- */
 function mmE(v) { return fr(+v.toPrecision(6)); }
 export function texteCharge(e, c) {
@@ -348,6 +380,7 @@ export function depuisFichierEf(t) {
     (o.charges || []).forEach(function (c) { poserCharge(e, c.type, String(c.sur), c); });
     e.poids = !!o.poids; e.rotation = num(o.rotation || 0); e.T0 = num(o.T0 === undefined ? 20 : o.T0); e.dT = num(o.dT || 0);
     if (FINESSES[o.finesse]) e.finesse = o.finesse;
+    if (o.snom !== null && o.snom !== undefined) definirEf(e, 'snom', num(o.snom));
     if (o.reference) garderReferenceEf(e, o.reference);
   } catch (err) { throw new Error('Le fichier est abîmé : ' + err.message); }
   return e;

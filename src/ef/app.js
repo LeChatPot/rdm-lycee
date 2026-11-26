@@ -18,14 +18,14 @@ import { ouInserer, pointsDe } from '../section/etude.js';
 import {
   plaqueVide, FORMES_EF, TYPES_EF, MATERIAUX_EF, materiauEf, BLOCAGES_EF, CHARGES_EF, FINESSES, EXEMPLES_EF, choisirFormeEf, tracerLibreEf, ajouterPointEf, modifierPointEf, supprimerPointEf, ajouterTrouEf, supprimerTrouEf,
   ajouterPointLibre, deplacerPointLibre, supprimerPointLibre, supports, supportEf, nomSupport, poserBlocage, poserCharge, supprimerCharge, definirEf, garderReferenceEf, resoudrePlaque, grandeursEf, valeursPiece, coupeEf, verifierPiece,
-  decrirePlaque, lignesPlaque, phrasePlaque, annoncerPlaque, texteCharge, texteBlocage, versFichierEf, depuisFichierEf
+  decrirePlaque, lignesPlaque, phrasePlaque, mohrEf, texteMohr, ktEf, snomAuto, directionsEf, annoncerPlaque, texteCharge, texteBlocage, versFichierEf, depuisFichierEf
 } from './etude.js';
 
 const CLE_EF = 'rdm-lycee-elements-finis', historique = creerHistorique(plaqueVide());
 const VUES = [['modele', 'Modèle'], ['deformee', 'Déformée'], ['carte', 'Carte'], ['coupe', 'Coupe'], ['comparaison', 'Comparaison A / B']];
 const ETAPES = [['forme', '1. Forme'], ['materiau', '2. Matériau'], ['liaisons', '3. Liaisons'], ['charges', '4. Charges'], ['maillage', '5. Maillage']];
 const geo = { k: 1, ox: 0, oy: 0, W: 1, H: 1, pas: 10 };
-let et = historique.courant(), res = null, vueE = 'modele', etape = 'forme', grandeur = 'vm', outil = null, message = null, choisi = null, glisse = null, auClavier = false, garde = true, attente = 0, calculEnCours = false, menuOuvert = null, origineMenu = null, traceEnCours = false, voirMaillage = false, coupe = null, sonde = null, zoom = { z: 1, x: 0, y: 0 };
+let et = historique.courant(), res = null, vueE = 'modele', etape = 'forme', grandeur = 'vm', outil = null, message = null, choisi = null, glisse = null, auClavier = false, garde = true, attente = 0, calculEnCours = false, menuOuvert = null, origineMenu = null, traceEnCours = false, voirMaillage = false, coupe = null, sonde = null, zoom = { z: 1, x: 0, y: 0 }, voirDirections = false;
 const valeurs = { v: 0, p: 10, Fx: 0, Fy: -1000, T: 100 };
 
 function stockage() { try { return window.localStorage; } catch (err) { return null; } }
@@ -71,7 +71,7 @@ function saisie(cle, v, nom, op, pas) {
     if (i.value === init) { revenir(); return; }
     const avant = historique.courant();
     try { historique.modifier(q => op(q, n)); } catch (err) { refuse(i, err.message); return; }
-    init = i.value; message = null; et = historique.courant(); calculer(); afficherCentre(); afficherResultats(); garder(); annoncerTexte(annoncerPlaque(avant, et) || nom + ' : ' + i.value); if (avant.materiau.code !== et.materiau.code) afficher();
+    init = i.value; message = null; et = historique.courant(); calculer(); afficherCentre(); afficherResultats(); garder(); annoncerTexte(annoncerPlaque(avant, et) || nom + ' : ' + i.value); if (avant.materiau.code !== et.materiau.code || vueE !== 'modele') afficher();
   };
   const suivre = i => { clearTimeout(t); t = setTimeout(() => { const n = lireNombre(i.value); if (n !== null && isFinite(n) && i.isConnected) apercu(q => op(q, n)); }, 150); };
   return html('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: init, 'aria-label': nom, 'data-cle': cle, oninput: ev => suivre(ev.currentTarget), onchange: ev => valider(ev.currentTarget), onfocus: ev => ev.currentTarget.select(),
@@ -133,12 +133,21 @@ function listeMaillage(z) {
     html('p', { class: 'aide' }, 'Triangles à 6 nœuds. Le logiciel resserre le maillage tout seul là où la contrainte varie vite, puis recalcule. La précision estimée est dans les résultats.'));
   if (bon()) z.append(html('p', {}, fr(res.R.m.tri.length) + ' triangles, ' + fr(res.R.m.noeuds.length) + ' nœuds. Précision estimée : ' + (res.R.nulle ? 'sans objet' : frCourt(100 * res.R.precision, 2) + ' %') + '.'));
 }
+/** Concentration de contraintes : contrainte nominale (proposée ou tapée) et Kt. */
+function champSnom(v) { const i = saisie('snom', v || 0, 'Contrainte nominale en mégapascals', (q, w) => definirEf(q, 'snom', w), 1); if (!v) i.value = ''; return i; }
+function blocKt() {
+  const k = ktEf(et, res.R), auto = snomAuto(et), d = html('div', { id: 'blocKt' }, html('h2', {}, 'Concentration de contraintes'), ligne('Contrainte nominale σnom', champSnom(et.snom || auto), 'MPa'));
+  if (!k) return d;
+  d.append(html('p', { id: 'kt' }, k.kt ? html('strong', {}, 'Kt = ' + frCourt(k.kt, 3)) : 'Tape la contrainte nominale pour avoir Kt.', k.kt ? ' = ' + frCourt(Math.abs(k.smax), 4) + ' / ' + frCourt(k.snom, 4) + ' MPa' : ''), html('p', { class: 'aide' }, 'Kt = plus grande contrainte principale / contrainte nominale, celle qu\'il y aurait sans le trou ou l\'entaille.' + (k.auto && auto ? ' Proposée : ' + (et.charges.some(c => c.type === 'pression') ? 'la pression posée.' : 'la force répartie divisée par la section du côté.') : '')));
+  if (et.snom) d.append(html('button', { type: 'button', id: 'snomAuto', onclick: () => essayer(q => { q.snom = null; }) }, 'Reprendre la valeur proposée'));
+  return d;
+}
 function listeCarte(z) {
   if (!bon()) return;
   const g = grandeursEf(et, res.R.T);
   if (!g[grandeur]) grandeur = 'vm';
   z.append(html('h2', {}, 'Afficher'), html('div', { class: 'choixCarte' }, Object.keys(g).map(k => html('button', { type: 'button', 'data-grandeur': k, class: k === grandeur ? 'actif' : '', 'aria-pressed': k === grandeur, onclick: () => { grandeur = k; afficher(); } }, g[k][0]))));
-  if (vueE === 'carte') { z.append(html('label', { class: 'ligneChamp' }, html('span', {}, 'Voir le maillage'), html('input', { type: 'checkbox', id: 'voirMaillage', checked: voirMaillage, onchange: ev => { voirMaillage = ev.currentTarget.checked; afficherCentre(); } })), html('div', { class: 'ligneBoutons' }, html('button', { type: 'button', id: 'voirMax', onclick: voirMaximum }, 'Voir le maximum de près')), html('p', { class: 'aide' }, 'Clique dans la pièce : les valeurs du point s\'affichent en bas.')); return; }
+  if (vueE === 'carte') { z.append(html('label', { class: 'ligneChamp' }, html('span', {}, 'Voir le maillage'), html('input', { type: 'checkbox', id: 'voirMaillage', checked: voirMaillage, onchange: ev => { voirMaillage = ev.currentTarget.checked; afficherCentre(); } })), html('label', { class: 'ligneChamp' }, html('span', {}, 'Directions principales'), html('input', { type: 'checkbox', id: 'voirDirections', checked: voirDirections, onchange: ev => { voirDirections = ev.currentTarget.checked; afficherCentre(); } })), html('div', { class: 'ligneBoutons' }, html('button', { type: 'button', id: 'voirMax', onclick: voirMaximum }, 'Voir le maximum de près')), blocKt(), html('p', { class: 'aide' }, 'Clique dans la pièce : les valeurs du point s\'affichent en bas.')); return; }
   const b = enveloppe(et), champC = (k, q) => ligne(k === 'a' ? 'Départ ' + q : 'Arrivée ' + q, html('input', { type: 'text', inputmode: 'decimal', value: pourChamp(+coupe[k][q].toPrecision(6)), 'data-cle': 'coupe-' + k + q, 'aria-label': (k === 'a' ? 'Départ ' : 'Arrivée ') + q + ' en millimètres', onfocus: ev => ev.currentTarget.select(), onchange: ev => { const n = lireNombre(ev.currentTarget.value); if (n === null) { signaler('Écris un nombre.'); return; } coupe[k][q] = n; message = null; afficherCentre(); } }), 'mm');
   z.append(html('h2', {}, 'Ligne de coupe'), champC('a', 'x'), champC('a', 'y'), champC('b', 'x'), champC('b', 'y'), html('div', { class: 'ligneBoutons' }, html('button', { type: 'button', id: 'coupeV', onclick: () => { const x = (b.x0 + b.x1) / 2; coupe = { a: { x, y: b.y0 }, b: { x, y: b.y1 } }; afficher(); } }, 'Verticale au milieu'), html('button', { type: 'button', id: 'coupeH', onclick: () => { const y = (b.y0 + b.y1) / 2; coupe = { a: { x: b.x0, y }, b: { x: b.x1, y } }; afficher(); } }, 'Horizontale au milieu')), html('p', { class: 'aide' }, 'Les deux bouts de la ligne se déplacent aussi à la souris.'));
 }
@@ -237,6 +246,21 @@ function afficherMessage() {
 }
 function texteSonde() { const g = valeursPiece(res.R, sonde.x, sonde.y), n = grandeursEf(et, res.R.T); if (!g) return 'Ce point n\'est pas dans la pièce.'; return 'Point (' + fr(+sonde.x.toFixed(2)) + ' ; ' + fr(+sonde.y.toFixed(2)) + ') : ' + ['vm', 'sx', 'sy', 'txy'].concat(n.sz ? ['sz'] : [], ['dep'], n.T ? ['T'] : []).map(k => n[k][0].split(' (')[0] + ' ' + frCourt(g[k], 4) + ' ' + n[k][1]).join(' ; ') + '.'; }
 function texteCoupe() { const gr = grandeursEf(et, res.R.T)[grandeur], l = coupeEf(res.R, coupe.a, coupe.b, 120).filter(q => q.g); if (!l.length || !gr) return 'La ligne de coupe ne traverse pas la pièce.'; const tri = l.slice().sort((a, b) => a.g[grandeur] - b.g[grandeur]), a = tri[0], b = tri[tri.length - 1], f = v => frCourt(Math.abs(v) < 1e-9 ? 0 : v, 4) + ' ' + gr[1], ou = q => ' à ' + frCourt(q.d, 4) + ' mm de A'; return 'De A vers B, ' + gr[0] + ' : ' + f(l[0].g[grandeur]) + ' au début, ' + f(l[l.length - 1].g[grandeur]) + ' à la fin ; minimum ' + f(a.g[grandeur]) + ou(a) + ', maximum ' + f(b.g[grandeur]) + ou(b) + '.'; }
+function lignesKt() { const k = ktEf(et, res.R); return k && k.kt ? [['Coefficient de concentration Kt', frCourt(k.kt, 3), 'σ max / σnom = ' + frCourt(Math.abs(k.smax), 4) + ' / ' + frCourt(k.snom, 4) + ' MPa']] : []; }
+/** Point choisi : contraintes, cercle de Mohr dessiné et décrit. */
+function blocPoint() {
+  const g = valeursPiece(res.R, sonde.x, sonde.y);
+  if (!g) return '';
+  const m = mohrEf(g), n = grandeursEf(et, res.R.T), f = v => frCourt(Math.abs(v) < 1e-9 * (Math.abs(m.c) + m.R + 1e-12) ? 0 : v, 4), r = et.type === 'AXI' ? 'r' : 'x', s = svg('svg', { id: 'mohr', viewBox: '0 0 260 190', role: 'img', 'aria-label': texteMohr(et, g) });
+  const lo = Math.min(m.extremes[2], 0), hi = Math.max(m.extremes[0], 0), t = Math.max(m.tMax, (hi - lo) / 8, 1e-12), k = Math.min(220 / ((hi - lo) || 1), 70 / t), ox = 20 - k * lo, oy = 100, X2 = v => ox + k * v, Y2 = v => oy - k * v;
+  svg('line', { x1: 8, y1: oy, x2: 252, y2: oy, class: 'axeMohr' }, s); svg('line', { x1: X2(0), y1: 14, x2: X2(0), y2: 186, class: 'axeMohr' }, s); texteSvg(s, 250, oy - 6, 'σ', { 'text-anchor': 'end', class: 'texteMohr' }); texteSvg(s, X2(0) + 6, 22, 'τ', { class: 'texteMohr' });
+  if (et.type !== 'CP') [[m.s1, m.s3], [m.s2, m.s3]].forEach(([a, b]) => svg('circle', { cx: X2((a + b) / 2), cy: oy, r: k * Math.abs(a - b) / 2, class: 'cercleMohr autre' }, s));
+  svg('circle', { cx: X2(m.c), cy: oy, r: k * m.R, class: 'cercleMohr' }, s);
+  svg('line', { x1: X2(g.sx), y1: Y2(g.txy), x2: X2(g.sy), y2: Y2(-g.txy), class: 'diametreMohr' }, s);
+  [[g.sx, g.txy, 'X'], [g.sy, -g.txy, 'Y']].forEach(([a, b, q]) => { svg('circle', { cx: X2(a), cy: Y2(b), r: 3.5, class: 'pointMohr' }, s); texteSvg(s, X2(a) + (a >= m.c ? 6 : -6), Y2(b) + (b >= 0 ? -6 : 14), q, { class: 'texteMohr', 'text-anchor': a >= m.c ? 'start' : 'end' }); });
+  [[m.s1, 'σ1'], [m.s2, 'σ2']].forEach(([a, q]) => { svg('circle', { cx: X2(a), cy: oy, r: 3.5, class: 'principalMohr' }, s); texteSvg(s, X2(a), oy + 16, q, { class: 'texteMohr', 'text-anchor': 'middle' }); });
+  return html('div', { id: 'blocPoint' }, html('h3', {}, 'Point (' + fr(+sonde.x.toFixed(2)) + ' ; ' + fr(+sonde.y.toFixed(2)) + ')'), html('table', {}, html('tbody', {}, [[n.sx[0], f(g.sx) + ' MPa'], [n.sy[0], f(g.sy) + ' MPa'], [n.txy[0], f(g.txy) + ' MPa']].concat(n.sz ? [[n.sz[0], f(g.sz) + ' MPa']] : [], [['σ1 ; σ2', f(m.s1) + ' ; ' + f(m.s2) + ' MPa'], ['Direction de σ1', frCourt(m.theta, 3) + ' ° de l\'axe ' + r], ['Von Mises', f(g.vm) + ' MPa']]).map(l => html('tr', {}, html('th', { scope: 'row' }, l[0]), html('td', {}, l[1]))))), s, html('p', { class: 'aide' }, texteMohr(et, g) + ' X : face perpendiculaire à ' + r + ' ; Y : face perpendiculaire à ' + (et.type === 'AXI' ? 'z' : 'y') + '.'), html('h2', {}, 'Toute la pièce'));
+}
 function afficherResultats() {
   const z = $('#resultats');
   z.hidden = vide() || vueE === 'comparaison';
@@ -244,7 +268,7 @@ function afficherResultats() {
   z.replaceChildren(html('h2', {}, 'Résultats'));
   if (calculEnCours || !res) z.append(html('p', { class: 'aide' }, 'Calcul…'));
   else if (!res.R.ok) z.append(html('p', {}, res.R.message), res.R.mouvements && res.R.mouvements.length > 1 ? html('ul', {}, res.R.mouvements.map(q => html('li', {}, q))) : '');
-  else z.append(html('table', {}, html('tbody', {}, lignesPlaque(et, res.R).map(l => html('tr', {}, html('th', { scope: 'row' }, l[0], l[2] ? html('em', {}, ' ' + l[2]) : ''), html('td', {}, l[1]))))), html('p', { class: 'aide' }, 'Hypothèses : ' + TYPES_EF[et.type].court + ', matériau élastique et isotrope, petits déplacements.'));
+  else z.append(sonde && vueE === 'carte' ? blocPoint() : '', html('table', {}, html('tbody', {}, lignesKt().concat(lignesPlaque(et, res.R)).map(l => html('tr', {}, html('th', { scope: 'row' }, l[0], l[2] ? html('em', {}, ' ' + l[2]) : ''), html('td', {}, l[1]))))), html('p', { class: 'aide' }, 'Hypothèses : ' + TYPES_EF[et.type].court + ', matériau élastique et isotrope, petits déplacements.'));
   if (affichage.reg.facile) z.append(html('h2', {}, 'Description'), html('ul', {}, decrirePlaque(et).map(t => html('li', {}, t))));
 }
 function galerie() {
@@ -409,12 +433,32 @@ function dessinerCarte(g) {
   if (/MPa/.test(gr[1]) && R.ext[grandeur] && (Math.abs(R.ext[grandeur].max) > 1.02 * m || Math.abs(R.ext[grandeur].min) > 1.02 * m)) R.sing.forEach(p => svg('circle', { cx: X(p.x), cy: Y(p.y), r: geo.k * R.rayon, class: 'angleVif' }, g));
   const marque = (k, val, nom) => { const x = X(R.m.noeuds[k].x), y = Y(R.m.noeuds[k].y); svg('circle', { cx: x, cy: y, r: 4.5, class: 'extreme' }, g); plan.rect([x - 5, y - 5, x + 5, y + 5]); etiquette(g, nom + ' ' + frCourt(val, 4) + ' ' + gr[1], x, y, { classe: 'valeurExtreme', ecart: 10, cotes: x < geo.W / 2 ? 'dhbg' : 'ghbd' }); };
   marque(e.imax, e.max, 'maximum'); if (signe || bas) marque(e.imin, e.min, 'minimum');
-  if (sonde) svg('path', { d: `M${X(sonde.x) - 9},${Y(sonde.y)}h18M${X(sonde.x)},${Y(sonde.y) - 9}v18`, class: 'sonde' }, g);
+  if (voirDirections && !R.nulle) dessinerDirections(g);
+  if (sonde) facettes(g);
 }
 function dessinerCoupe(g) {
   svg('line', { x1: X(coupe.a.x), y1: Y(coupe.a.y), x2: X(coupe.b.x), y2: Y(coupe.b.y), class: 'ligneCoupe' }, g);
   [['a', 'A'], ['b', 'B']].forEach(([k, t]) => { const x = X(coupe[k].x), y = Y(coupe[k].y), q = svg('g', { class: 'noeud', 'data-coupe': k, 'data-bulle': 'Bout ' + t + ' de la coupe' }, g); svg('circle', { cx: x, cy: y, r: 6, class: 'point' }, q); svg('circle', { cx: x, cy: y, r: 14, class: 'prise' }, q); plan.rect([x - 6, y - 6, x + 6, y + 6]); });
   [['a', 'A'], ['b', 'B']].forEach(([k, t]) => etiquette(g, t, X(coupe[k].x), Y(coupe[k].y), { classe: 'numero' }));
+}
+/** Directions principales : trait plein pour la traction, tirets pour la compression, longueur selon la valeur. */
+function dessinerDirections(g) {
+  const p = 34 / geo.k, b = { x0: (0 - geo.ox) / geo.k, x1: (geo.W - geo.ox) / geo.k, y0: (geo.oy - geo.H) / geo.k, y1: geo.oy / geo.k }, c = geo.cadre, l = directionsEf(res.R, p, { x0: Math.max(b.x0, c.x0), x1: Math.min(b.x1, c.x1), y0: Math.max(b.y0, c.y0), y1: Math.min(b.y1, c.y1) }), m = Math.max(...l.map(q => Math.max(Math.abs(q.s1), Math.abs(q.s2))), 1e-12);
+  let t = '', d = '';
+  l.forEach(q => [[q.s1, q.angle], [q.s2, q.angle + Math.PI / 2]].forEach(([s, a]) => { const L = 14 * Math.abs(s) / m; if (L < 1.5) return; const dx = L * Math.cos(a), dy = -L * Math.sin(a), x = X(q.x), y = Y(q.y), seg = 'M' + (x - dx).toFixed(1) + ',' + (y - dy).toFixed(1) + 'L' + (x + dx).toFixed(1) + ',' + (y + dy).toFixed(1); if (s >= 0) t += seg; else d += seg; }));
+  svg('path', { d: t, class: 'dirTraction' }, g); svg('path', { d, class: 'dirCompression' }, g);
+  texteSvg(g, geo.W - 12, geo.H - 28, 'trait plein : traction ; tirets : compression', { class: 'discret', 'text-anchor': 'end' }); plan.rect([geo.W - 300, geo.H - 44, geo.W, geo.H - 20]);
+}
+/** Petit carré tourné selon les directions principales au point choisi, flèches sortantes en traction. */
+function facettes(g) {
+  const v = valeursPiece(res.R, sonde.x, sonde.y), x = X(sonde.x), y = Y(sonde.y);
+  svg('path', { d: `M${x - 9},${y}h18M${x},${y - 9}v18`, class: 'sonde' }, g);
+  if (!v || res.R.nulle) return;
+  const m = mohrEf(v), a = -m.theta, h = svg('g', { transform: `translate(${x} ${y}) rotate(${a})` }, g);
+  svg('rect', { x: -11, y: -11, width: 22, height: 22, class: 'facette' }, h);
+  [[m.s1, 0], [m.s2, 90]].forEach(([s, r]) => { if (Math.abs(s) < 1e-9 * (Math.abs(m.c) + m.R)) return; const q = svg('g', { transform: `rotate(${-r})` }, h); [1, -1].forEach(c => { const p = s > 0 ? [c * 13, c * 30] : [c * 30, c * 13]; fleche(q, p[0], 0, p[1], 0, 'flecheFacette'); }); });
+  plan.rect([x - 34, y - 34, x + 34, y + 34]);
+  etiquette(g, 'σ1 = ' + frCourt(m.s1, 4), x + 34 * Math.cos(m.theta * Math.PI / 180), y - 34 * Math.sin(m.theta * Math.PI / 180), { classe: 'valeurExtreme', petit: true });
 }
 /** Graphe de la grandeur le long de la coupe. */
 function dessinerGraphe() {
@@ -443,7 +487,7 @@ function zoomer(f, px, py) {
   afficherCentre();
 }
 function toutVoir() { zoom = { z: 1, x: 0, y: 0 }; if (!vide()) afficherCentre(); }
-function voirMaximum() { const e = res.R.hors[grandeur] || res.R.hors.vm, i = Math.abs(e.max) >= Math.abs(e.min) ? e.imax : e.imin, n = res.R.m.noeuds[i]; zoom = { z: 6, x: n.x, y: n.y }; sonde = { x: n.x, y: n.y }; if (!valeursPiece(res.R, n.x, n.y)) sonde = null; message = null; afficherCentre(); }
+function voirMaximum() { const e = res.R.hors[grandeur] || res.R.hors.vm, i = Math.abs(e.max) >= Math.abs(e.min) ? e.imax : e.imin, n = res.R.m.noeuds[i]; zoom = { z: 6, x: n.x, y: n.y }; sonde = { x: n.x, y: n.y }; if (!valeursPiece(res.R, n.x, n.y)) sonde = null; message = null; afficherCentre(); afficherResultats(); }
 
 /* ---------------- comparaison, boîtes, fichier ---------------- */
 const critereB = () => ({ vm: res.R.nulle ? 0 : res.R.hors.vm.max, dep: res.R.ext.dep.max, masse: res.R.masse });
@@ -490,7 +534,7 @@ function contenuNotice() {
   const R = res.R, m = et.materiau, petit = 1e-6 * (Math.abs(R.somme.Fx) + Math.abs(R.somme.Fy) + Math.abs(R.somme.Rx) + Math.abs(R.somme.Ry) + 1e-6), n = v => frCourt(Math.abs(v) < petit ? 0 : v, 5);
   return html('div', { class: 'notice' }, html('h1', {}, 'Notice – Éléments finis'), html('p', {}, (et.titre ? 'Étude : ' + et.titre + '. ' : '') + 'Date : ' + new Date().toLocaleDateString('fr-FR') + '. Longueurs en mm.'), html('section', {}, html('h2', {}, 'Modèle'), decrirePlaque(et).map(t => html('p', {}, t)), html('p', {}, 'Matériau : ρ = ' + fr(m.rho) + ' kg/m³, α = ' + fr(m.alpha) + ' × 10⁻⁶/°C, limite ' + fr(m.sigmaE) + ' MPa. ' + (m.source ? 'Source : ' + m.source + '.' : 'Valeurs données par l\'utilisateur.'))),
     html('section', {}, html('h2', {}, 'Équilibre'), html('p', {}, (et.type === 'AXI' ? '' : 'Horizontal : charges ' + n(R.somme.Fx) + ' N, liaisons ' + n(R.somme.Rx) + ' N, somme ' + n(R.somme.Fx + R.somme.Rx) + ' N. ') + 'Vertical : charges ' + n(R.somme.Fy) + ' N, liaisons ' + n(R.somme.Ry) + ' N, somme ' + n(R.somme.Fy + R.somme.Ry) + ' N.' + (et.type === 'AXI' ? ' Forces sur le tour complet.' : (et.type === 'DP' ? ' Forces pour une tranche de 1 mm.' : '')))),
-    html('section', {}, html('h2', {}, 'Résultats'), html('p', {}, phrasePlaque(et, R)), html('table', {}, html('tbody', {}, lignesPlaque(et, R).map(l => html('tr', {}, l.map(t => html('td', {}, t))))))),
+    html('section', {}, html('h2', {}, 'Résultats'), html('p', {}, phrasePlaque(et, R) + (lignesKt().length ? ' Kt = ' + lignesKt()[0][1] + ' (' + lignesKt()[0][2] + ').' : '') + (sonde && valeursPiece(R, sonde.x, sonde.y) ? ' Au point (' + fr(+sonde.x.toFixed(2)) + ' ; ' + fr(+sonde.y.toFixed(2)) + ') : ' + texteMohr(et, valeursPiece(R, sonde.x, sonde.y)) : '')), html('table', {}, html('tbody', {}, lignesPlaque(et, R).map(l => html('tr', {}, l.map(t => html('td', {}, t))))))),
     html('p', { class: 'aide' }, 'Hypothèses : ' + TYPES_EF[et.type].court + ', matériau élastique linéaire isotrope, petits déplacements. Méthode des éléments finis, triangles à 6 nœuds, contraintes lissées aux nœuds. Près d\'une force ou d\'un appui ponctuel, d\'un angle rentrant vif ou du bout d\'un encastrement, la contrainte théorique est infinie : ces zones ne comptent pas dans les maxima.'));
 }
 function editer() {
@@ -523,7 +567,7 @@ function appliquer(sur) {
 function clic(ev) {
   if (glisse) return;
   const [px, py] = position(ev), [x, y] = reel(px, py), t = ev.target.closest && ev.target.closest('[data-sur]');
-  if (vueE === 'carte' && bon()) { sonde = { x, y }; if (!valeursPiece(res.R, x, y)) sonde = null; message = null; afficherCentre(); return; }
+  if (vueE === 'carte' && bon()) { sonde = { x, y }; if (!valeursPiece(res.R, x, y)) sonde = null; message = null; afficherCentre(); afficherResultats(); return; }
   if (vueE !== 'modele') return;
   if (outil && outil.t === 'point') {
     const [gx, gy] = surGrille(px, py), c = et.contours[0];
@@ -593,7 +637,7 @@ function clavier(ev) {
 }
 /** Flèches : passer d'un côté ou d'un point à l'autre ; Entrée : poser l'outil actif ; Maj + flèches : déplacer le point. */
 function clavierDessin(ev) {
-  if (vueE === 'carte' && bon() && /^Arrow/.test(ev.key)) { const b = geo.cadre, p = geo.pas, s = sonde || { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key], n = { x: s.x + d[0] * p, y: s.y + d[1] * p }; sonde = n; message = null; afficherCentre(); annoncerTexte(texteSonde()); return true; }
+  if (vueE === 'carte' && bon() && /^Arrow/.test(ev.key)) { const b = geo.cadre, p = geo.pas, s = sonde || { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key], n = { x: s.x + d[0] * p, y: s.y + d[1] * p }; sonde = n; message = null; afficherCentre(); afficherResultats(); annoncerTexte(texteSonde()); return true; }
   const l = supports(et);
   if (!l.length || vueE !== 'modele') return false;
   const i = l.findIndex(s => s.cle === choisi), s = l[i];
