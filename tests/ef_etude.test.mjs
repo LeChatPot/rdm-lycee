@@ -8,7 +8,7 @@ const neuve = (f, p) => { const e = E.plaqueVide(); E.choisirFormeEf(e, f, p); r
 const val = (R, x, y) => E.valeursPiece(R, x, y);
 
 test('formes : toutes valables, côtés nommés, dimensions impossibles refusées', () => {
-  Object.keys(E.FORMES_EF).forEach(k => { const e = neuve(k); assert.equal(E.verifierPiece(e), '', k); const s = E.supports(e); assert.ok(s.filter(q => q.genre === 'cote').length >= 4, k); assert.equal(new Set(s.map(q => q.cle)).size, s.length); s.forEach(q => assert.ok(q.nom)); });
+  Object.keys(E.FORMES_EF).forEach(k => { const e = neuve(k); assert.equal(E.verifierPiece(e), '', k); const s = E.supports(e); assert.ok(s.filter(q => q.genre === 'cote').length >= (k === 'disque' ? 3 : 4), k); assert.equal(new Set(s.map(q => q.cle)).size, s.length); s.forEach(q => assert.ok(q.nom)); });
   assert.throws(() => neuve('quart', { R: 500 }), /Dimensions impossibles/); assert.throws(() => neuve('rectangle', { L: 0 }), /plus grande que 0/); assert.throws(() => neuve('epaulement', { h: 90 }), /plus petite/);
   const p = neuve('percee'); assert.equal(E.nomSupport(p, '1-0c'), 'bord du trou 1'); assert.equal(E.nomSupport(p, '0-1s'), 'côté 2–3'); assert.equal(E.nomSupport(neuve('equerre'), '0-3a'), 'arrondi du point 4');
 });
@@ -79,4 +79,36 @@ test('coupe, fichier, textes', () => {
   assert.throws(() => E.depuisFichierEf('{}'), /éléments finis/); assert.throws(() => E.depuisFichierEf('zz'), /lisible/); const f = JSON.parse(E.versFichierEf(e)); f.epaisseur = -1; assert.throws(() => E.depuisFichierEf(JSON.stringify(f)), /abîmé/);
   assert.ok(E.decrirePlaque(e).some(t => /encastré/.test(t)) && E.decrirePlaque(e).some(t => /Fy = −1 000 N/.test(t.replace(/[  ]/g, ' ')))); const l = E.lignesPlaque(e, R); assert.ok(l.some(q => /Action de liaison/.test(q[0]))); l.forEach(q => assert.ok(q.length === 3 && !/undefined|NaN/.test(q.join(' ')), q.join(' ')));
   const g = JSON.parse(JSON.stringify(e)); E.poserCharge(g, 'pression', '0-2s', { p: 1 }); assert.match(E.annoncerPlaque(e, g), /Charge posée : Pression/); assert.ok(!('sz' in E.grandeursEf(e)) && E.grandeursEf(ex('Tube')).sz);
+});
+
+// ---- thermique et plaques dans l'étude (références : tests/ef_thermique.test.mjs et tests/ef_plaque.test.mjs) ----
+test('familles : liaisons et charges propres à chaque type, rien ne passe d’une famille à l’autre', () => {
+  const e = neuve('rectangle'); E.poserBlocage(e, '0-3s', 'xy'); E.definirEf(e, 'type', 'TH');
+  assert.equal(e.blocages.length, 0, 'les liaisons de l’élasticité partent'); assert.throws(() => E.poserBlocage(e, '0-3s', 'xy'), /ne va pas/); assert.throws(() => E.poserCharge(e, 'pression', '0-1s', { p: 1 }), /ne va pas/);
+  assert.equal(E.manqueEf(e), 'Impose une température ou pose une convection sur un côté.');
+  E.poserBlocage(e, '0-3s', 'T', 20); E.poserBlocage(e, '0-3s', 'T', 25); assert.equal(e.blocages.length, 1); assert.equal(e.blocages[0].v, 25, 'remplacée, pas cumulée');
+  assert.throws(() => E.poserCharge(e, 'convection', '0-1s', { h: 0, Tf: 20 }), /plus grand que 0/); E.poserCharge(e, 'convection', '0-1s', { h: 25, Tf: 0 }); assert.equal(E.manqueEf(e), '');
+  assert.match(E.texteBlocage(e, e.blocages[0]), /température imposée 25 °C/); assert.match(E.decrirePlaque(e).join(' '), /Températures imposées.*Échanges : Convection h = 25/);
+  E.definirEf(e, 'type', 'PLA'); assert.equal(e.charges.length + e.blocages.length, 0); assert.throws(() => E.poserBlocage(e, '0-3s', 'T', 0), /ne va pas/);
+  const d = neuve('disque'); E.definirEf(d, 'type', 'PLA'); assert.throws(() => E.poserBlocage(d, '0-2a', 'sym'), /côté droit/); E.poserBlocage(d, '0-0s', 'sym');
+  assert.throws(() => E.definirTransitoire(e, { pas: 0 }), /entier/); assert.throws(() => E.definirTransitoire(e, { duree: -1 }), /durée/);
+  const t = neuve('tube'); assert.equal(t.type, 'AXI'); const u = E.plaqueVide(); E.definirEf(u, 'type', 'TH'); E.choisirFormeEf(u, 'tube'); assert.equal(u.type, 'THA', 'un tube en thermique est de révolution');
+});
+test('thermique dans l’étude : exemples du manuel et bilan', () => {
+  const l = ex('Pièce en L'), R = E.resoudrePlaque(l); assert.ok(R.ok);
+  pres(val(R, 400, 400).T, 6.667, 'TS L1, TC (maillage de la page : 0,5 %)', 5e-3); pres(val(R, 800, 400).T, 9.009, 'TS L1, TB', 5e-3);
+  const b = E.lignesPlaque(l, R).find(q => q[0] === 'Bilan'); assert.equal(b[1], '0 W');
+  const t = ex('Tube chauffé'), T = E.resoudrePlaque(t), Rt = 1 / (0.1 * 120) + Math.log(3) / 100 + 1 / (0.3 * 50);
+  pres(val(T, 100, 10).T, 100 - 80 / Rt / 0.1 / 120, 'tube, T intérieure'); pres(T.entrees.find(z => z.sur === '0-3s').W / T.entrees.find(z => z.sur === '0-3s').S, 80 / Rt / 0.1, 'densité de flux reçue (W/m²)');
+  const c = ex('Choc thermique'), C = E.resoudrePlaque(c); assert.equal(C.instants.length, 61); pres(val(C, 25, 1).T, 96.51, 'TT L1 à 60 s');
+  E.instantEf(C, 20); pres(C.temps, 20, 'instant'); pres(val(C, 25, 1).T, 66.92, 'TT L1 à 20 s'); assert.match(E.phrasePlaque(c, C), /^À 20 s/);
+  const a = ex('Angle de mur'), A = E.resoudrePlaque(a), q = A.entrees.find(z => z.sur === '0-2s');
+  assert.ok(A.ext.T.min > 0 && A.ext.T.max < 20); assert.ok(q.W > 0 && q.S > 0, 'la chaleur entre côté intérieur');
+});
+test('plaque dans l’étude : PLA 1, dalle, réactions des coins partagées, fichier', () => {
+  const p = ex('Plaque circulaire'), R = E.resoudrePlaque(p); pres(R.ext.w.min, -0.8531, 'PLA 1 (maillage de la page : 0,1 %)'); pres(R.somme.Rz, -R.somme.Fz, 'équilibre', 1e-9);
+  const d = ex('Dalle'), D = E.resoudrePlaque(d), r = D.reactions.map(q => q.Rz); r.forEach(v => pres(v, r[0], 'quatre côtés égaux (symétrie)', 2e-3)); pres(r.reduce((s, v) => s + v, 0), 4000 * 4000 * (2.5e-3 + 2500 * 10 * 160 * 1e-9), 'charge + poids propre', 1e-9);
+  const f = E.depuisFichierEf(E.versFichierEf(d)); assert.equal(f.type, 'PLA'); assert.equal(f.q, -2.5); assert.equal(f.blocages.length, 4);
+  const c = E.depuisFichierEf(E.versFichierEf(ex('Choc thermique'))); assert.deepEqual(c.transitoire, { duree: 60, pas: 60, Ti: 20 }); assert.equal(c.thermo.lambda, 50); assert.equal(c.blocages[0].d, 'T');
+  const g = E.grandeursEf(d); assert.deepEqual(Object.keys(g), ['w', 's', 'Mxx', 'Myy', 'Mxy', 'M1', 'M2']); assert.equal(E.ktEf(d, D), null, 'pas de Kt pour une plaque');
 });

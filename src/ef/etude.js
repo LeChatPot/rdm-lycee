@@ -4,6 +4,8 @@
    descriptions, exemples du manuel RDM 7. Chaque opération modifie
    l'étude reçue ou lève une erreur en français. Sans DOM.
    Longueurs en mm, forces en N, contraintes et pressions en MPa.
+   Trois familles de calcul : élasticité (CP, DP, AXI), thermique (TH, THA)
+   et plaque en flexion (PLA). Températures en °C, flux en W et W/m².
    ---------------------------------------------------------------------
    Repères (« sur ») : « 0-2s » côté qui part du point 2 du contour 0,
    « 0-2a » arrondi du point 2, « 1-0c » cercle, « 0-p2 » point 2,
@@ -14,14 +16,26 @@ import { fr, frCourt } from '../modele/nombres.js';
 import { aretes, pointArete, longueurArete, ligneBrisee, dansLigne, verifierSection, caracteristiques, anglesVifs } from '../section/geometrie.js';
 import { ajouterPoint, modifierPoint, supprimerPoint, supprimerTrou } from '../section/etude.js';
 import { mailler } from '../section/maillage.js';
-import { calculerElasticite, conduction, forcesBord, grandeurs, affiner, valeurEn } from './elasticite.js';
+import { calculerElasticite, conduction, forcesBord, grandeurs, affiner, valeurEn, localiser } from './elasticite.js';
+import { calculerThermique, flux } from './thermique.js';
+import { calculerFlexion, momentsPrincipaux } from './plaque.js';
+import { CONDUCTIVITES, SOURCE_LAMBDA } from '../thermique/materiaux.js';
 
 export const FORMAT_EF = 'rdm-lycee-plaque', G_EF = 10;
 export const TYPES_EF = {
-  CP: { nom: 'Plaque mince (contraintes planes)', court: 'contraintes planes', aide: 'Pièce mince chargée dans son plan : gousset, plaque percée, voile.' },
-  DP: { nom: 'Pièce très longue (déformations planes)', court: 'déformations planes', aide: 'Tranche de 1 mm d\'un ouvrage long : mur, barrage, tunnel.' },
-  AXI: { nom: 'Pièce de révolution', court: 'révolution', aide: 'Tube, disque, réservoir : dessine la moitié de la coupe, à droite de l\'axe vertical.' }
+  CP: { nom: 'Plaque mince (contraintes planes)', court: 'contraintes planes', aide: 'Pièce mince chargée dans son plan : gousset, plaque percée, voile.', famille: 'ela' },
+  DP: { nom: 'Pièce très longue (déformations planes)', court: 'déformations planes', aide: 'Tranche de 1 mm d\'un ouvrage long : mur, barrage, tunnel.', famille: 'ela' },
+  AXI: { nom: 'Pièce de révolution', court: 'révolution', aide: 'Tube, disque, réservoir : dessine la moitié de la coupe, à droite de l\'axe vertical.', famille: 'ela' },
+  TH: { nom: 'Thermique, pièce plane', court: 'conduction de la chaleur, pièce plane', aide: 'La chaleur traverse une pièce d\'épaisseur donnée : tranche de mur, angle de mur, ailette. Pour un mur, prends 1000 mm d\'épaisseur (1 m de mur).', famille: 'th' },
+  THA: { nom: 'Thermique, pièce de révolution', court: 'conduction de la chaleur, révolution', aide: 'Tube, cylindre, réservoir : dessine la moitié de la coupe, à droite de l\'axe vertical.', famille: 'th' },
+  PLA: { nom: 'Plaque en flexion', court: 'plaque mince en flexion (Kirchhoff)', aide: 'Plaque chargée perpendiculairement à son plan, vue de dessus : dalle, plancher, tablette, couvercle.', famille: 'pla' }
 };
+export const FAMILLES_EF = [['ela', 'Élasticité'], ['th', 'Thermique'], ['pla', 'Plaque en flexion']];
+export function familleEf(type) { return TYPES_EF[type].famille; }
+export function revolutionEf(type) { return type === 'AXI' || type === 'THA'; }
+/** Matériaux pour la thermique : conductivité λ, masse volumique ρ et capacité Cp des Règles Th-Bat, comme la page Thermique. */
+export const THERMO_EF = CONDUCTIVITES.map(function (c) { return c.nom; });
+export function thermoEf(nom) { var c = CONDUCTIVITES.find(function (q) { return q.nom === nom; }); if (!c) throw new Error('Matériau inconnu : ' + nom); return { code: c.nom, nom: c.nom, lambda: c.lambda, rho: c.rho || 0, cp: c.cp, source: SOURCE_LAMBDA + ', § ' + c.par }; }
 /** ν et α : acier NF EN 1993-1-1 § 3.2.6 ; béton (non fissuré) NF EN 1992-1-1 § 3.1.3 (4) et (5) ; aluminium NF EN 1999-1-1 § 3.2.5.
  *  Le bois et les panneaux n'y sont pas : ils ne sont pas isotropes. */
 const POISSON_EF = { S235: [0.3, 12], S275: [0.3, 12], S355: [0.3, 12], ALU: [0.3, 23], C25: [0.2, 10] };
@@ -32,7 +46,7 @@ export function materiauEf(code) {
   return { code: code, nom: m.nom, E: m.E / 1e6, nu: q[0], rho: m.rho, alpha: q[1], sigmaE: m.fk / 1e6, resistance: m.nomResistance, source: m.source + ' ; ν et α : ' + { A: 'NF EN 1999-1-1 § 3.2.5', C: 'NF EN 1992-1-1 § 3.1.3', S: 'NF EN 1993-1-1 § 3.2.6' }[code[0]] };
 }
 export function plaqueVide() {
-  return { format: FORMAT_EF, version: 1, titre: '', type: 'CP', epaisseur: 10, materiau: materiauEf('S235'), forme: null, contours: [], points: [], blocages: [], charges: [], poids: false, rotation: 0, T0: 20, dT: 0, snom: null, finesse: 'normale', reference: null, compteur: 0 };
+  return { format: FORMAT_EF, version: 1, titre: '', type: 'CP', epaisseur: 10, materiau: materiauEf('S235'), forme: null, contours: [], points: [], blocages: [], charges: [], poids: false, rotation: 0, T0: 20, dT: 0, snom: null, thermo: thermoEf('Acier'), Q: 0, transitoire: null, q: 0, finesse: 'normale', reference: null, compteur: 0 };
 }
 function P(l, trou) { var c = { type: 'poly', pts: l.map(function (p) { return { x: p[0], y: p[1], r: p[2] || 0 }; }) }; if (trou) c.trou = true; return c; }
 function R(x, y, b, h) { return P([[x, y], [x + b, y], [x + b, y + h], [x, y + h]]); }
@@ -47,10 +61,11 @@ export const FORMES_EF = {
   gousset: { nom: 'Gousset', params: [['L', 'Longueur L', 250], ['H', 'Hauteur H', 250], ['h', 'Hauteur au bout h', 60]], creer: function (p) { if (p.h >= p.H) throw new Error('La hauteur au bout doit être plus petite que H.'); return [P([[0, 0], [p.L, p.H - p.h], [p.L, p.H], [0, p.H]])]; } },
   cadre: { nom: 'Cadre', params: [['L', 'Largeur L', 200], ['H', 'Hauteur H', 200], ['t', 'Épaisseur de paroi t', 30], ['r', 'Rayon intérieur r', 10, true]], creer: function (p) { return [R(0, 0, p.L, p.H), P([[p.t, p.t, p.r], [p.L - p.t, p.t, p.r], [p.L - p.t, p.H - p.t, p.r], [p.t, p.H - p.t, p.r]], true)]; } },
   couronne: { nom: 'Quart de couronne', params: [['Ri', 'Rayon intérieur Ri', 100], ['Re', 'Rayon extérieur Re', 200]], creer: function (p) { if (p.Ri >= p.Re) throw new Error('Ri doit être plus petit que Re.'); return [P([[p.Ri, 0], [p.Re, 0], [p.Re, p.Re, p.Re], [0, p.Re], [0, p.Ri], [p.Ri, p.Ri, p.Ri]])]; } },
+  disque: { nom: 'Quart de disque', params: [['R', 'Rayon R', 1000]], creer: function (p) { return [P([[0, 0], [p.R, 0], [p.R, p.R, p.R], [0, p.R]])]; } },
   tube: { nom: 'Coupe d\'un tube ou d\'un disque', params: [['Ri', 'Rayon intérieur Ri', 100, true], ['Re', 'Rayon extérieur Re', 200], ['H', 'Hauteur H', 60]], creer: function (p) { if (p.Ri >= p.Re) throw new Error('Ri doit être plus petit que Re.'); return [R(p.Ri, 0, p.Re - p.Ri, p.H)]; }, type: 'AXI' }
 };
 const piece = function (m) { return m.replace(/la section/g, 'la pièce').replace(/La section/g, 'La pièce'); };
-export function verifierPiece(e) { var m = verifierSection(e); if (m) return piece(m); if (e.type === 'AXI' && e.contours.some(function (c) { return (c.type === 'cercle' ? [{ x: c.x - c.r }] : c.pts).some(function (p) { return p.x < -1e-9; }); })) return 'Pièce de révolution : tous les points doivent être à droite de l\'axe (x positif).'; return ''; }
+export function verifierPiece(e) { var m = verifierSection(e); if (m) return piece(m); if (revolutionEf(e.type) && e.contours.some(function (c) { return (c.type === 'cercle' ? [{ x: c.x - c.r }] : c.pts).some(function (p) { return p.x < -1e-9; }); })) return 'Pièce de révolution : tous les points doivent être à droite de l\'axe (x positif).'; return ''; }
 export function choisirFormeEf(e, cle, params) {
   var f = FORMES_EF[cle], v = {}, neuve = !e.forme || e.forme.cle !== cle;
   if (!f) throw new Error('Forme inconnue.');
@@ -58,7 +73,7 @@ export function choisirFormeEf(e, cle, params) {
   var c = f.creer(v), m = verifierSection({ contours: c });
   if (m) throw new Error('Dimensions impossibles. ' + piece(m));
   e.contours = c; e.forme = { cle: cle, params: v };
-  if (neuve) { e.blocages = []; e.charges = []; e.points = []; e.type = f.type || 'CP'; } else nettoyer(e);
+  if (neuve) { e.blocages = []; e.charges = []; e.points = []; if (f.type) e.type = familleEf(e.type) === 'th' ? 'THA' : f.type; else if (revolutionEf(e.type)) e.type = e.type === 'THA' ? 'TH' : 'CP'; } else nettoyer(e);
 }
 export function tracerLibreEf(e) { e.contours = [{ type: 'poly', pts: [] }]; e.forme = null; e.blocages = []; e.charges = []; e.points = []; }
 /** Liaisons et charges dont le support n'existe plus : retirées. */
@@ -126,18 +141,28 @@ export function supportEf(e, cle) { return supports(e).find(function (s) { retur
 export function nomSupport(e, cle) { var s = supportEf(e, cle); return s ? s.nom : '?'; }
 
 /* ---------------- liaisons et charges ---------------- */
-export const BLOCAGES_EF = { x: ['Glissière : bloque l\'horizontale', 'u bloqué'], y: ['Glissière : bloque la verticale', 'v bloqué'], xy: ['Encastrement : bloque tout', 'encastré'] };
+export const BLOCAGES_EF = { x: ['Glissière : bloque l\'horizontale', 'u bloqué', 'ela'], y: ['Glissière : bloque la verticale', 'v bloqué', 'ela'], xy: ['Encastrement : bloque tout', 'encastré', 'ela'], T: ['Température imposée', 'température imposée', 'th'], w: ['Appui simple : flèche nulle', 'appuyé', 'pla'], enc: ['Encastrement : flèche et pentes nulles', 'encastré', 'pla'], sym: ['Symétrie : pente nulle à travers le côté', 'symétrie', 'pla'] };
+/** Côté droit horizontal (« y ») ou vertical (« x »), sinon null. */
+function axeCote(s) { if (s.genre !== 'cote' || s.aretes.some(function (a) { return a.t !== 'l'; })) return null; var a = s.aretes[0], dx = Math.abs(a.b.x - a.a.x), dy = Math.abs(a.b.y - a.a.y); return dy < 1e-9 * (dx + dy) ? 'y' : (dx < 1e-9 * (dx + dy) ? 'x' : null); }
 export const CHARGES_EF = {
   pression: { nom: 'Pression', sur: 'cote', champs: [['p', 'Pression p', 'MPa']], aide: 'Positive : elle pousse sur la pièce. Négative : elle tire.' },
   repartie: { nom: 'Force répartie sur un côté', sur: 'cote', champs: [['Fx', 'Fx sur tout le côté', 'N'], ['Fy', 'Fy sur tout le côté', 'N']], aide: 'Force totale, partagée également le long du côté. Fy négatif : vers le bas.' },
   force: { nom: 'Force en un point', sur: 'point', champs: [['Fx', 'Fx', 'N'], ['Fy', 'Fy', 'N']], aide: 'Fy négatif : vers le bas. Sous une force ponctuelle, la contrainte théorique est infinie.' },
-  temperature: { nom: 'Température d\'un côté', sur: 'cote', champs: [['T', 'Température', '°C']], aide: 'La température se calcule dans toute la pièce (régime permanent).' }
+  temperature: { nom: 'Température d\'un côté', sur: 'cote', champs: [['T', 'Température', '°C']], aide: 'La température se calcule dans toute la pièce (régime permanent).' },
+  convection: { nom: 'Convection (air)', sur: 'cote', champs: [['h', 'Coefficient d\'échange h', 'W/(m²·K)'], ['Tf', 'Température de l\'air Tf', '°C']], aide: 'φ = h (Tf − T). Mur : h = 7,69 à l\'intérieur et 25 à l\'extérieur (NF EN ISO 6946 : Rsi = 0,13 et Rse = 0,04 m²·K/W).', famille: 'th' },
+  flux: { nom: 'Flux imposé', sur: 'cote', champs: [['q', 'Densité de flux q', 'W/m²']], aide: 'Positif : la chaleur entre dans la pièce. Un côté sans condition est isolé (flux nul).', famille: 'th' },
+  source: { nom: 'Source en un point', sur: 'point', champs: [['P', 'Puissance P', 'W']], aide: 'Pièce plane : pour toute l\'épaisseur. Révolution : pour tout le tour.', famille: 'th' },
+  forceZ: { nom: 'Force en un point', sur: 'point', champs: [['Fz', 'Fz', 'N']], aide: 'Négative : vers le bas. Sous une force ponctuelle, le moment théorique est infini.', famille: 'pla' },
+  ligneZ: { nom: 'Force répartie sur un côté', sur: 'cote', champs: [['Fz', 'Fz sur tout le côté', 'N']], aide: 'Force totale, partagée également le long du côté. Négative : vers le bas.', famille: 'pla' }
 };
+Object.keys(CHARGES_EF).forEach(function (k) { CHARGES_EF[k].famille = CHARGES_EF[k].famille || 'ela'; });
 /** Pose une liaison ; celle du même support est remplacée. v : déplacement imposé (mm), 0 par défaut. */
 export function poserBlocage(e, sur, d, v) {
   if (!supportEf(e, sur)) throw new Error('Ce côté ou ce point n\'existe pas.');
   if (!BLOCAGES_EF[d]) throw new Error('Liaison inconnue.');
+  if (BLOCAGES_EF[d][2] !== familleEf(e.type)) throw new Error('Cette liaison ne va pas avec ce type de problème.');
   if (v !== undefined && !isFinite(v)) throw new Error('Il manque une valeur.');
+  if (d === 'sym' && !axeCote(supportEf(e, sur))) throw new Error('Symétrie : choisis un côté droit, horizontal ou vertical.');
   var a = e.blocages.find(function (q) { return q.sur === sur; });
   if (a) { a.d = d; a.v = v || 0; return false; }
   e.compteur += 1; e.blocages.push({ id: e.compteur, sur: sur, d: d, v: v || 0 });
@@ -147,10 +172,12 @@ export function poserCharge(e, type, sur, v) {
   var t = CHARGES_EF[type], s = supportEf(e, sur);
   if (!t) throw new Error('Charge inconnue.');
   if (!s) throw new Error('Ce côté ou ce point n\'existe pas.');
+  if (t.famille !== familleEf(e.type)) throw new Error('Cette charge ne va pas avec ce type de problème.');
   if (s.genre !== t.sur) throw new Error(t.sur === 'cote' ? 'Cette charge se pose sur un côté.' : 'Cette charge se pose sur un point.');
   var n = {};
   t.champs.forEach(function (c) { var x = v[c[0]]; if (typeof x !== 'number' || !isFinite(x)) throw new Error('Il manque une valeur : ' + c[1] + '.'); n[c[0]] = x; });
   if (type !== 'temperature' && Object.keys(n).every(function (k) { return n[k] === 0; })) throw new Error('La charge est nulle : écris une valeur.');
+  if (type === 'convection' && !(n.h > 0)) throw new Error('Le coefficient d\'échange h doit être plus grand que 0.');
   if (e.type === 'AXI' && (type === 'force' || type === 'repartie') && n.Fx) throw new Error('Pièce de révolution : une force horizontale n\'a pas de sens, utilise une pression.');
   var a = e.charges.find(function (q) { return q.sur === sur && q.type === type; });
   if (a) { Object.assign(a, n); return false; }
@@ -159,7 +186,13 @@ export function poserCharge(e, type, sur, v) {
 }
 export function supprimerCharge(e, id) { e.charges = e.charges.filter(function (q) { return q.id !== id; }); e.blocages = e.blocages.filter(function (q) { return q.id !== id; }); }
 export function definirEf(e, k, v) {
-  if (k === 'type') { if (!TYPES_EF[v]) throw new Error('Type inconnu.'); e.type = v; if (v === 'AXI') e.charges = e.charges.filter(function (q) { return !q.Fx; }); else e.rotation = 0; return; }
+  if (k === 'type') {
+    if (!TYPES_EF[v]) throw new Error('Type inconnu.');
+    e.type = v;
+    e.blocages = e.blocages.filter(function (q) { return BLOCAGES_EF[q.d][2] === TYPES_EF[v].famille; }); e.charges = e.charges.filter(function (q) { return CHARGES_EF[q.type].famille === TYPES_EF[v].famille; });
+    if (v === 'AXI') e.charges = e.charges.filter(function (q) { return !q.Fx; }); else e.rotation = 0;
+    return;
+  }
   if (typeof v !== 'number' || !isFinite(v)) throw new Error('Il manque une valeur.');
   if (k === 'epaisseur' && !(v > 0)) throw new Error('L\'épaisseur doit être plus grande que 0.');
   if (['E', 'rho', 'nu', 'alpha', 'sigmaE'].indexOf(k) >= 0) {
@@ -169,17 +202,39 @@ export function definirEf(e, k, v) {
     if (e.materiau.code) e.materiau = { code: '', nom: e.materiau.nom + ' (modifié)', E: e.materiau.E, nu: e.materiau.nu, rho: e.materiau.rho, alpha: e.materiau.alpha, sigmaE: e.materiau.sigmaE, resistance: e.materiau.resistance };
     e.materiau[k] = v; return;
   }
+  if (k === 'lambda' || k === 'rhoTh' || k === 'cp') {
+    if (k === 'lambda' ? !(v > 0) : v < 0) throw new Error(k === 'lambda' ? 'La conductivité doit être plus grande que 0.' : 'La valeur doit être positive.');
+    if (e.thermo.code) e.thermo = { code: '', nom: e.thermo.nom + ' (modifié)', lambda: e.thermo.lambda, rho: e.thermo.rho, cp: e.thermo.cp };
+    e.thermo[k === 'rhoTh' ? 'rho' : k] = v; return;
+  }
+  if (k === 'Q' || k === 'q') { e[k] = v; return; }
   if (k === 'snom') { if (!(v > 0)) throw new Error('La contrainte nominale doit être plus grande que 0.'); e.snom = v; return; }
   if (['epaisseur', 'rotation', 'T0', 'dT'].indexOf(k) < 0) throw new Error('Donnée inconnue.');
   e[k] = v;
+}
+/** Régime transitoire : { duree (s), pas, Ti (°C) }, ou null pour le régime permanent. */
+export function definirTransitoire(e, o) {
+  if (!o) { e.transitoire = null; return; }
+  var t = Object.assign({ duree: 600, pas: 60, Ti: 20 }, e.transitoire || {}, o);
+  if (!(t.duree > 0)) throw new Error('La durée doit être plus grande que 0.');
+  if (!(t.pas >= 1 && t.pas <= 1000 && Math.round(t.pas) === t.pas)) throw new Error('Le nombre de pas de temps doit être un entier de 1 à 1000.');
+  if (!isFinite(t.Ti)) throw new Error('Il manque la température de départ.');
+  e.transitoire = { duree: t.duree, pas: t.pas, Ti: t.Ti };
 }
 export function garderReferenceEf(e, r) { e.reference = r ? { titre: String(r.titre || 'pièce A'), vm: +r.vm, dep: +r.dep, masse: +r.masse, sigmaE: r.sigmaE > 0 ? +r.sigmaE : null } : null; }
 
 /* ---------------- calcul ---------------- */
 export function manqueEf(e) {
   if (!e.contours.length || (e.contours[0].pts && !e.contours[0].pts.length)) return 'Choisis une forme.';
-  var m = verifierPiece(e);
+  var m = verifierPiece(e), fa = familleEf(e.type);
   if (m) return m;
+  if (fa === 'th') {
+    if (!e.blocages.length && !e.charges.some(function (c) { return c.type === 'convection'; }) && !e.transitoire) return 'Impose une température ou pose une convection sur un côté.';
+    if (!(e.thermo.lambda > 0)) return 'Donne la conductivité λ du matériau.';
+    if (e.transitoire && !(e.thermo.rho > 0 && e.thermo.cp > 0)) return 'Régime transitoire : donne la masse volumique et la capacité thermique du matériau.';
+    return '';
+  }
+  if (fa === 'pla') { if (!e.blocages.length) return 'Pose un appui sur un côté ou un point.'; if (!e.charges.length && !e.q && !e.poids) return 'Pose une charge.'; return ''; }
   if (!e.blocages.length) return 'Pose une liaison sur un côté ou un point.';
   if (!e.charges.length && !e.poids && !e.rotation && !e.dT) return 'Pose une charge.';
   if ((e.dT || e.charges.some(function (c) { return c.type === 'temperature'; })) && !(e.materiau.alpha > 0)) return 'Donne la dilatation α du matériau.';
@@ -188,12 +243,13 @@ export function manqueEf(e) {
 /** Points où la contrainte théorique est infinie : force ou appui ponctuel, angle rentrant vif, bout d'un encastrement. */
 export function singularites(e) {
   var l = anglesVifs(e).map(function (p) { return { x: p.x, y: p.y, nom: 'angle rentrant vif' }; });
-  e.charges.forEach(function (c) { if (c.type === 'force') { var s = supportEf(e, c.sur); if (s) l.push({ x: s.x, y: s.y, nom: 'force ponctuelle' }); } });
+  e.charges.forEach(function (c) { if (c.type === 'force' || c.type === 'forceZ' || c.type === 'source') { var s = supportEf(e, c.sur); if (s) l.push({ x: s.x, y: s.y, nom: c.type === 'source' ? 'source ponctuelle' : 'force ponctuelle' }); } });
   e.blocages.forEach(function (b) {
     var s = supportEf(e, b.sur);
     if (!s) return;
     if (s.genre === 'point') l.push({ x: s.x, y: s.y, nom: 'appui ponctuel' });
-    else if (b.d === 'xy' && s.cle[s.cle.length - 1] !== 'c') { var a = s.aretes[0], z = s.aretes[s.aretes.length - 1]; [pointArete(a, 0), pointArete(z, 1)].forEach(function (p) { l.push({ x: p.x, y: p.y, nom: 'bout d\'encastrement' }); }); }
+    else if (familleEf(e.type) === 'th') return;
+    else if ((b.d === 'xy' || b.d === 'enc') && s.cle[s.cle.length - 1] !== 'c') { var a = s.aretes[0], z = s.aretes[s.aretes.length - 1]; [pointArete(a, 0), pointArete(z, 1)].forEach(function (p) { l.push({ x: p.x, y: p.y, nom: 'bout d\'encastrement' }); }); }
   });
   return l;
 }
@@ -226,6 +282,8 @@ export const FINESSES = { rapide: ['Rapide', 250, 0.05, 0.1, 1], normale: ['Norm
 export function resoudrePlaque(e) {
   var q = manqueEf(e);
   if (q) return { ok: false, manque: true, message: q };
+  if (familleEf(e.type) === 'th') return resoudreTh(e);
+  if (familleEf(e.type) === 'pla') return resoudrePla(e);
   var f = FINESSES[e.finesse] || FINESSES.normale, c = caracteristiques(e), sing = singularites(e), rayon = 0.35 * Math.min(2 * c.A / c.perimetre, Math.sqrt(c.A)), raffine = [], m, p, r, h0 = Math.sqrt(c.A / f[1] * 2.31);
   for (var k = 0; k <= f[4]; k++) {
     var m2 = mailler(e, f[1], c.A, { fixes: e.points, raffine: raffine });
@@ -256,10 +314,80 @@ export function resoudrePlaque(e) {
   var vol = e.type === 'AXI' ? 2 * Math.PI * c.A * c.x : c.A * (e.type === 'DP' ? 1 : e.epaisseur);
   return { ok: true, m: m, r: r, p: p, T: T, champs: champs, ext: ext, hors: hors, sing: sing, rayon: rayon, reactions: e.blocages.map(function (b) { return { id: b.id, sur: b.sur, Rx: (par[b.id] || [0, 0])[0], Ry: (par[b.id] || [0, 0])[1] }; }), somme: { Fx: F[0], Fy: F[1], Rx: S[0], Ry: S[1] }, masse: vol * e.materiau.rho * 1e-9, c: c, precision: r.erreur, nulle: contrainteNulle(e, m, r, c) };
 }
+/** Plus grande et plus petite valeur de chaque champ, partout (ext) et loin des points singuliers (hors). */
+function extremes(champs, loin, partout) {
+  var ext = {}, hors = {};
+  Object.keys(champs).forEach(function (g) {
+    var un = function (bon) { var a = -1, b = -1; champs[g].forEach(function (v, i) { if (!bon(i)) return; if (a < 0 || v > champs[g][a]) a = i; if (b < 0 || v < champs[g][b]) b = i; }); return a < 0 ? null : { max: champs[g][a], min: champs[g][b], imax: a, imin: b }; };
+    ext[g] = un(function () { return true; }); hors[g] = (partout.indexOf(g) < 0 && un(function (i) { return loin[i]; })) || ext[g];
+  });
+  return { ext: ext, hors: hors };
+}
+function loinDe(m, sing, rayon) { return m.noeuds.map(function (n) { return sing.every(function (s) { return Math.hypot(n.x - s.x, n.y - s.y) > rayon; }); }); }
+function noeudsDe(e, m, cle) { var s = supportEf(e, cle); return s.genre === 'cote' ? surCote(m, cle) : [plusPres(m, s.x, s.y)]; }
+/** Thermique : maillage (sans affinage automatique), températures, flux, chaleur reçue par chaque côté. */
+function resoudreTh(e) {
+  var f = FINESSES[e.finesse] || FINESSES.normale, c = caracteristiques(e), sing = singularites(e), rayon = 0.35 * Math.min(2 * c.A / c.perimetre, Math.sqrt(c.A));
+  var m = mailler(e, 2 * f[1], c.A, { fixes: e.points, raffine: sing.map(function (s) { return { x: s.x, y: s.y, coef: 4 }; }) });
+  if (!m) return { ok: false, message: 'Le maillage n\'a pas abouti : simplifie la forme.' };
+  var T = e.thermo, p = { type: e.type, maillage: m, lambda: T.lambda, t: e.epaisseur, rhoc: (T.rho || 0) * (T.cp || 0), Q: e.Q || 0, imposees: [], bords: [], sources: [], transitoire: e.transitoire ? { duree: e.transitoire.duree, pas: e.transitoire.pas, Ti: e.transitoire.Ti } : null };
+  e.blocages.forEach(function (b) { noeudsDe(e, m, b.sur).forEach(function (i) { p.imposees.push({ n: i, T: b.v || 0 }); }); });
+  e.charges.forEach(function (q) {
+    if (q.type === 'source') { p.sources.push({ n: noeudsDe(e, m, q.sur)[0], P: q.P }); return; }
+    m.bord.forEach(function (b) { if (b.cle === q.sur) p.bords.push({ b: b, h: q.type === 'convection' ? q.h : 0, Tf: q.type === 'convection' ? q.Tf : 0, q: q.type === 'flux' ? q.q : 0 }); });
+  });
+  var r = calculerThermique(p);
+  if (!r.ok) return { ok: false, message: r.message, mouvements: [] };
+  // chaleur reçue par chaque côté (W) et par m² de côté
+  var par = {}, vu = new Set(), N = m.noeuds;
+  r.entrees.forEach(function (z) { par[z.b.cle] = (par[z.b.cle] || 0) + z.W; });
+  if (r.recu) e.blocages.forEach(function (b) { var W = 0; noeudsDe(e, m, b.sur).forEach(function (i) { if (!vu.has(i)) { vu.add(i); W += r.recu[i]; } }); par[b.sur] = (par[b.sur] || 0) + W; });
+  var aire = function (cle) { var S = 0; m.bord.forEach(function (b) { if (b.cle !== cle) return; var A = N[b.a], B = N[b.b], l = Math.hypot(B.x - A.x, B.y - A.y) * 1e-3; S += l * (e.type === 'THA' ? 2 * Math.PI * (A.x + B.x) / 2 * 1e-3 : e.epaisseur * 1e-3); }); return S; };
+  var entrees = Object.keys(par).map(function (k) { var s = supportEf(e, k); return { sur: k, W: par[k], S: s && s.genre === 'cote' ? aire(k) : 0 }; });
+  var R0 = { ok: true, famille: 'th', m: m, p: p, r: r, sing: sing, rayon: rayon, c: c, entrees: entrees, source: r.source, instants: r.histoire.map(function (h) { return h.t; }), instant: r.histoire.length - 1, nulle: false, precision: null };
+  instantEf(R0, R0.instant);
+  var vol = e.type === 'THA' ? 2 * Math.PI * c.A * c.x : c.A * e.epaisseur;
+  R0.masse = vol * (T.rho || 0) * 1e-9;
+  return R0;
+}
+/** Thermique transitoire : résultats à l'instant numéro k. */
+export function instantEf(R0, k) {
+  var h = R0.r.histoire[Math.max(0, Math.min(R0.r.histoire.length - 1, k))], fl = flux(R0.p, R0.m, h.T), champs = { T: Array.from(h.T), q: Array.from(fl.qx, function (v, i) { return Math.hypot(v, fl.qy[i]); }), qx: Array.from(fl.qx), qy: Array.from(fl.qy) }, x = extremes(champs, loinDe(R0.m, R0.sing, R0.rayon), ['T']);
+  R0.instant = R0.r.histoire.indexOf(h); R0.temps = h.t; R0.champs = champs; R0.ext = x.ext; R0.hors = x.hors; R0.T = h.T;
+  return R0;
+}
+/** Plaque en flexion : maillage resserré sous les forces ponctuelles, flèche, moments, réactions. */
+function resoudrePla(e) {
+  var f = FINESSES[e.finesse] || FINESSES.normale, c = caracteristiques(e), sing = singularites(e), rayon = 0.35 * Math.min(2 * c.A / c.perimetre, Math.sqrt(c.A)), M = e.materiau;
+  var m = mailler(e, f[1], c.A, { fixes: e.points, raffine: sing.filter(function (s) { return s.nom !== 'angle rentrant vif'; }).map(function (s) { return { x: s.x, y: s.y, coef: 4 }; }) });
+  if (!m) return { ok: false, message: 'Le maillage n\'a pas abouti : simplifie la forme.' };
+  var n = m.noeuds.length, p = { maillage: m, E: M.E, nu: M.nu, t: e.epaisseur, q: (e.q || 0) * 1e-3 - (e.poids ? (M.rho || 0) * G_EF * e.epaisseur * 1e-9 : 0), F: new Float64Array(3 * n), blocages: [] };
+  e.blocages.forEach(function (b) {
+    var s = supportEf(e, b.sur), ds = b.d === 'w' ? [0] : (b.d === 'enc' ? [0, 1, 2] : [axeCote(s) === 'x' ? 1 : 2]);
+    noeudsDe(e, m, b.sur).forEach(function (i) { ds.forEach(function (d) { p.blocages.push({ n: i, d: d, id: b.id }); }); });
+  });
+  e.charges.forEach(function (q) {
+    if (q.type === 'forceZ') { p.F[3 * noeudsDe(e, m, q.sur)[0]] += q.Fz; return; }
+    var s = supportEf(e, q.sur), fl = q.Fz / s.L;
+    m.bord.forEach(function (b) { if (b.cle !== q.sur) return; [[b.a, b.m], [b.m, b.b]].forEach(function (z) { var l = Math.hypot(m.noeuds[z[1]].x - m.noeuds[z[0]].x, m.noeuds[z[1]].y - m.noeuds[z[0]].y); p.F[3 * z[0]] += fl * l / 2; p.F[3 * z[1]] += fl * l / 2; }); });
+  });
+  var r = calculerFlexion(p);
+  if (!r.ok) return { ok: false, message: r.message, mouvements: [] };
+  var pr = r.M.map(momentsPrincipaux), champs = { w: Array.from(r.w), s: pr.map(function (z) { return 6 * Math.max(Math.abs(z.M1), Math.abs(z.M2)) / (e.epaisseur * e.epaisseur); }), Mxx: r.M.map(function (z) { return z[0]; }), Myy: r.M.map(function (z) { return z[1]; }), Mxy: r.M.map(function (z) { return z[2]; }), M1: pr.map(function (z) { return z.M1; }), M2: pr.map(function (z) { return z.M2; }) };
+  var x = extremes(champs, loinDe(m, sing, rayon), ['w']), par = {}, Fz = 0, Rz = 0;
+  // un nœud commun à deux appuis (coin) : sa réaction est partagée entre eux
+  var qui = {};
+  p.blocages.forEach(function (q) { if (q.d === 0) (qui[q.n] = qui[q.n] || []).push(q.id); });
+  r.reactions.forEach(function (z) { if (z.d !== 0) return; qui[z.n].forEach(function (id) { par[id] = (par[id] || 0) + z.R / qui[z.n].length; }); Rz += z.R; });
+  for (var i = 0; i < n; i++) Fz += r.F[3 * i];
+  return { ok: true, famille: 'pla', m: m, p: p, r: r, champs: champs, ext: x.ext, hors: x.hors, sing: sing, rayon: rayon, c: c, reactions: e.blocages.map(function (b) { return { id: b.id, sur: b.sur, Rz: par[b.id] || 0 }; }), somme: { Fz: Fz, Rz: Rz }, masse: c.A * e.epaisseur * (M.rho || 0) * 1e-9, D: r.D, nulle: false, precision: null };
+}
 /** Pièce libre de se déformer (dilatation) : les contraintes ne sont que des arrondis de calcul. */
 function contrainteNulle(e, m, r, c) { var d = 0, s = 0; r.u.forEach(function (v) { d = Math.max(d, Math.abs(v)); }); r.sig.forEach(function (q) { s = Math.max(s, Math.abs(q[0]), Math.abs(q[1]), Math.abs(q[2]), Math.abs(q[3])); }); return s < 1e-6 * e.materiau.E * d / Math.sqrt(c.A); }
 /** Grandeurs affichables. En révolution, x devient r (rayon) et la direction perpendiculaire θ. */
 export function grandeursEf(e, T) {
+  if (familleEf(e.type) === 'th') { var r = e.type === 'THA'; return { T: ['Température', '°C'], q: ['Densité de flux', 'W/m²'], qx: [r ? 'Flux radial φr' : 'Flux horizontal φx', 'W/m²'], qy: ['Flux vertical φy', 'W/m²'] }; }
+  if (familleEf(e.type) === 'pla') return { w: ['Flèche w', 'mm'], s: ['Contrainte en surface σ', 'MPa'], Mxx: ['Moment Mxx', 'N·mm/mm'], Myy: ['Moment Myy', 'N·mm/mm'], Mxy: ['Moment de torsion Mxy', 'N·mm/mm'], M1: ['Moment principal M1', 'N·mm/mm'], M2: ['Moment principal M2', 'N·mm/mm'] };
   var a = e.type === 'AXI', l = { vm: ['Von Mises', 'MPa'], s1: ['Contrainte principale σ1', 'MPa'], s2: ['Contrainte principale σ2', 'MPa'], sx: [a ? 'σrr (radiale)' : 'σxx (horizontale)', 'MPa'], sy: [a ? 'σzz (verticale)' : 'σyy (verticale)', 'MPa'], txy: [a ? 'τrz (cisaillement)' : 'τxy (cisaillement)', 'MPa'] };
   if (e.type !== 'CP') l.sz = [a ? 'σθθ (tour)' : 'σzz (dans la longueur)', 'MPa'];
   l.dep = ['Déplacement', 'mm']; l.u = [a ? 'Déplacement radial u' : 'Déplacement horizontal u', 'mm']; l.v = ['Déplacement vertical v', 'mm'];
@@ -267,7 +395,9 @@ export function grandeursEf(e, T) {
   return l;
 }
 /** Grandeur en un point, null hors de la pièce. */
-export function valeursPiece(R0, x, y) { var o = valeurEn(R0.m, R0.r, x, y, R0.T); if (!o) return null; var g = grandeurs(o.s); g.u = o.u; g.v = o.v; g.dep = Math.hypot(o.u, o.v); if (R0.T) g.T = o.T; return g; }
+export function valeursPiece(R0, x, y) {
+  if (R0.famille) { var z = localiser(R0.m, x, y); if (!z) return null; var t = R0.m.tri[z.k], v = {}; Object.keys(R0.champs).forEach(function (k) { var s = 0; for (var i = 0; i < 6; i++) s += z.N[i] * R0.champs[k][t[i]]; v[k] = s; }); return v; }
+  var o = valeurEn(R0.m, R0.r, x, y, R0.T); if (!o) return null; var g = grandeurs(o.s); g.u = o.u; g.v = o.v; g.dep = Math.hypot(o.u, o.v); if (R0.T) g.T = o.T; return g; }
 /** Valeurs le long d'un segment : [{ d, x, y, g }] (g null hors de la pièce). */
 export function coupeEf(R0, a, b, n) { var l = [], L = Math.hypot(b.x - a.x, b.y - a.y); for (var i = 0; i <= n; i++) { var t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; l.push({ d: t * L, x: x, y: y, g: valeursPiece(R0, x, y) || valeursPiece(R0, x + (0.5 - t) * 1e-5 * (b.x - a.x), y + (0.5 - t) * 1e-5 * (b.y - a.y)) }); } return l; }
 
@@ -286,7 +416,7 @@ export function snomAuto(e) {
 }
 /** Coefficient de concentration de contraintes : Kt = plus grande contrainte principale (en valeur absolue, hors points singuliers) / contrainte nominale. */
 export function ktEf(e, R0) {
-  if (!R0 || !R0.ok || R0.nulle) return null;
+  if (!R0 || !R0.ok || R0.nulle || R0.famille) return null;
   var snom = e.snom || snomAuto(e), a = R0.hors.s1, b = R0.hors.s2, t = Math.abs(a.max) >= Math.abs(b.min), smax = t ? a.max : b.min, i = t ? a.imax : b.imin;
   if (!snom) return { kt: null, smax: smax, i: i, snom: null, auto: !e.snom };
   return { kt: Math.abs(smax) / snom, smax: smax, i: i, snom: snom, auto: !e.snom };
@@ -308,26 +438,36 @@ export function texteCharge(e, c) {
   var ou = nomSupport(e, c.sur);
   if (c.type === 'pression') return 'Pression ' + fr(c.p) + ' MPa, ' + ou;
   if (c.type === 'temperature') return 'Température ' + fr(c.T) + ' °C, ' + ou;
+  if (c.type === 'convection') return 'Convection h = ' + fr(c.h) + ' W/(m²·K), air à ' + fr(c.Tf) + ' °C, ' + ou;
+  if (c.type === 'flux') return 'Flux ' + fr(c.q) + ' W/m², ' + ou;
+  if (c.type === 'source') return 'Source ' + fr(c.P) + ' W, ' + ou;
+  if (c.type === 'forceZ' || c.type === 'ligneZ') return (c.type === 'forceZ' ? 'Force ' : 'Force répartie ') + 'Fz = ' + fr(c.Fz) + ' N, ' + ou;
   return (c.type === 'force' ? 'Force ' : 'Force répartie ') + [c.Fx ? 'Fx = ' + fr(c.Fx) + ' N' : '', c.Fy ? 'Fy = ' + fr(c.Fy) + ' N' : ''].filter(Boolean).join(', ') + ', ' + ou;
 }
-export function texteBlocage(e, b) { return nomSupport(e, b.sur) + ' : ' + BLOCAGES_EF[b.d][1] + (b.v ? ', déplacement imposé ' + fr(b.v) + ' mm' : ''); }
+export function texteBlocage(e, b) { if (b.d === 'T') return nomSupport(e, b.sur) + ' : température imposée ' + fr(b.v || 0) + ' °C'; return nomSupport(e, b.sur) + ' : ' + BLOCAGES_EF[b.d][1] + (b.v ? ', déplacement imposé ' + fr(b.v) + ' mm' : ''); }
 export function decrirePlaque(e) {
   if (!e.contours.length || (e.contours[0].pts && !e.contours[0].pts.length)) return ['Aucune pièce dessinée.'];
-  var t = [TYPES_EF[e.type].nom + (e.type === 'CP' ? ', épaisseur ' + fr(e.epaisseur) + ' mm' : '') + '. Matériau : ' + e.materiau.nom + ', E = ' + fr(e.materiau.E) + ' MPa, ν = ' + fr(e.materiau.nu) + '.'];
+  var fa = familleEf(e.type), th = e.thermo, t = [TYPES_EF[e.type].nom + (e.type === 'CP' || e.type === 'TH' || e.type === 'PLA' ? ', épaisseur ' + fr(e.epaisseur) + ' mm' : '') + '. Matériau : ' + (fa === 'th' ? th.nom + ', λ = ' + fr(th.lambda) + ' W/(m·K)' + (e.transitoire ? ', ρ = ' + fr(th.rho) + ' kg/m³, Cp = ' + fr(th.cp) + ' J/(kg·K)' : '') : e.materiau.nom + ', E = ' + fr(e.materiau.E) + ' MPa, ν = ' + fr(e.materiau.nu)) + '.'];
   if (e.forme) t.push(FORMES_EF[e.forme.cle].nom + ' : ' + FORMES_EF[e.forme.cle].params.map(function (q) { return q[1].replace(/ [a-zA-Z]\w?$/, '').toLowerCase() + ' ' + mmE(e.forme.params[q[0]]) + ' mm'; }).join(', ') + '.');
   else e.contours.forEach(function (c, k) { var nom = c.trou ? 'Trou ' + e.contours.slice(0, k + 1).filter(function (q) { return q.trou; }).length : 'Contour'; t.push(c.type === 'cercle' ? nom + ' : cercle de rayon ' + mmE(c.r) + ' mm, centre en (' + mmE(c.x) + ' ; ' + mmE(c.y) + ').' : nom + ' : ' + c.pts.length + ' points, ' + c.pts.map(function (p, i) { return (i + 1) + ' (' + mmE(p.x) + ' ; ' + mmE(p.y) + (p.r ? ', rayon ' + mmE(p.r) : '') + ')'; }).join(', ') + '.'); });
   if (e.points.length) t.push('Points intérieurs : ' + e.points.map(function (p) { return nomSupport(e, 'i-' + p.id).slice(-1) + ' (' + mmE(p.x) + ' ; ' + mmE(p.y) + ')'; }).join(', ') + '.');
-  t.push(e.blocages.length ? 'Liaisons : ' + e.blocages.map(function (b) { return texteBlocage(e, b); }).join(' ; ') + '.' : 'Aucune liaison.');
+  var nl = { ela: ['Liaisons', 'Aucune liaison.'], th: ['Températures imposées', 'Aucune température imposée.'], pla: ['Appuis', 'Aucun appui.'] }[fa];
+  t.push(e.blocages.length ? nl[0] + ' : ' + e.blocages.map(function (b) { return texteBlocage(e, b); }).join(' ; ') + '.' : nl[1]);
   var ch = e.charges.map(function (c) { return texteCharge(e, c); });
+  if (fa === 'th' && e.Q) ch.push('source dans la matière ' + fr(e.Q) + ' W/m³');
+  if (fa === 'pla' && e.q) ch.push('charge sur toute la plaque ' + fr(e.q) + ' kN/m²');
+  if (fa === 'th') ch.push(e.transitoire ? 'régime transitoire : ' + fr(e.transitoire.duree) + ' s en ' + fr(e.transitoire.pas) + ' pas, départ à ' + fr(e.transitoire.Ti) + ' °C' : 'régime permanent');
   if (e.poids) ch.push('poids propre (g = 10 m/s²)');
   if (e.rotation) ch.push('rotation ' + fr(e.rotation) + ' tr/min');
   if (e.dT) ch.push('échauffement uniforme ' + fr(e.dT) + ' °C');
-  t.push(ch.length ? 'Charges : ' + ch.join(' ; ') + '.' : 'Aucune charge.');
+  t.push(ch.length ? (fa === 'th' ? 'Échanges : ' : 'Charges : ') + ch.join(' ; ') + '.' : 'Aucune charge.');
   return t;
 }
 function oui(e, R0, i) { var n = R0.m.noeuds[i]; void e; return '(' + mmE(+n.x.toFixed(2)) + ' ; ' + mmE(+n.y.toFixed(2)) + ')'; }
 /** Résultats : [nom, valeur, aide]. */
 export function lignesPlaque(e, R0) {
+  if (R0.famille === 'th') return lignesTh(e, R0);
+  if (R0.famille === 'pla') return lignesPla(e, R0);
   if (R0.nulle) return [['Contraintes', 'nulles', 'la pièce se déforme librement'], ['Déplacement maximal', frCourt(R0.ext.dep.max, 4) + ' mm', 'au point ' + oui(e, R0, R0.ext.dep.imax)]].concat(R0.T ? [['Température', frCourt(R0.ext.T.min, 4) + ' à ' + frCourt(R0.ext.T.max, 4) + ' °C', '']] : [], [['Masse', frCourt(R0.masse, 4) + ' kg', ''], ['Maillage', fr(R0.m.tri.length) + ' triangles, ' + fr(R0.m.noeuds.length) + ' nœuds', 'triangles à 6 nœuds']]);
   var h = R0.hors.vm, M = e.materiau, g = grandeursEf(e, R0.T), n4 = function (v) { return frCourt(v, 4); }, l = [['Von Mises maximale', n4(h.max) + ' MPa', 'au point ' + oui(e, R0, h.imax)]];
   if (M.sigmaE > 0) l.push(['Part de la limite (' + fr(M.sigmaE) + ' MPa)', fr(Math.round(100 * h.max / M.sigmaE)) + ' %', h.max <= M.sigmaE ? 'la matière reste élastique' : 'la limite est dépassée']);
@@ -341,7 +481,45 @@ export function lignesPlaque(e, R0) {
   return l;
 }
 function zero(v, R0) { var s = Math.abs(R0.somme.Fx) + Math.abs(R0.somme.Fy) + Math.max.apply(null, R0.reactions.map(function (q) { return Math.abs(q.Rx) + Math.abs(q.Ry); }).concat([0])); return Math.abs(v) < 1e-7 * s ? 0 : v; }
+function wm2(W, S) { return S > 0 ? frCourt(W / S, 4) + ' W/m²' : ''; }
+function lignesTh(e, R0) {
+  var x = R0.ext, n4 = function (v) { return frCourt(Math.abs(v) < 1e-9 * (Math.abs(x.T.max) + Math.abs(x.T.min) + 1) ? 0 : v, 4); }, l = [];
+  if (e.transitoire) l.push(['Instant', fr(+R0.temps.toPrecision(6)) + ' s', 'sur ' + fr(e.transitoire.duree) + ' s']);
+  l.push(['Température', n4(x.T.min) + ' à ' + n4(x.T.max) + ' °C', 'minimum au point ' + oui(e, R0, x.T.imin) + ', maximum au point ' + oui(e, R0, x.T.imax)]);
+  l.push(['Densité de flux maximale', n4(R0.hors.q.max) + ' W/m²', 'au point ' + oui(e, R0, R0.hors.q.imax)]);
+  if (!e.transitoire) {
+    var tot = 0;
+    R0.entrees.forEach(function (z) { tot += z.W; l.push(['Chaleur reçue, ' + nomSupport(e, z.sur), n4(z.W) + ' W', z.S > 0 ? wm2(z.W, z.S) + (z.W < 0 ? ' (elle sort)' : '') : (z.W < 0 ? 'elle sort' : '')]); });
+    if (R0.source) { tot += R0.source; l.push(['Chaleur produite dans la pièce', n4(R0.source) + ' W', '']); }
+    l.push(['Bilan', n4(Math.abs(tot) < 1e-7 * (Math.abs(R0.source) + R0.entrees.reduce(function (s, z) { return s + Math.abs(z.W); }, 0)) ? 0 : tot) + ' W', 'régime permanent : ce qui entre ressort']);
+  }
+  l.push(['Maillage', fr(R0.m.tri.length) + ' triangles, ' + fr(R0.m.noeuds.length) + ' nœuds', 'triangles à 6 nœuds']);
+  return l;
+}
+function lignesPla(e, R0) {
+  var x = R0.hors, M = e.materiau, n4 = function (v) { return frCourt(v, 4); }, w = Math.abs(R0.ext.w.min) >= Math.abs(R0.ext.w.max) ? R0.ext.w.imin : R0.ext.w.imax, l = [['Flèche maximale', n4(R0.champs.w[w]) + ' mm', 'au point ' + oui(e, R0, w)]];
+  l.push(['Contrainte en surface maximale', n4(x.s.max) + ' MPa', 'σ = 6 M / t², au point ' + oui(e, R0, x.s.imax)]);
+  if (M.sigmaE > 0) l.push(['Part de la limite (' + fr(M.sigmaE) + ' MPa)', fr(Math.round(100 * x.s.max / M.sigmaE)) + ' %', x.s.max <= M.sigmaE ? 'la matière reste élastique' : 'la limite est dépassée']);
+  ['Mxx', 'Myy', 'Mxy'].forEach(function (k) { l.push([grandeursEf(e)[k][0], n4(x[k].min) + ' à ' + n4(x[k].max) + ' N·mm/mm', '']); });
+  var s = Math.abs(R0.somme.Fz) + 1e-12;
+  R0.reactions.forEach(function (q) { l.push(['Appui, ' + nomSupport(e, q.sur), 'Rz = ' + n4(Math.abs(q.Rz) < 1e-7 * s ? 0 : q.Rz) + ' N', 'sur la plaque']); });
+  l.push(['Équilibre vertical', 'charges ' + n4(R0.somme.Fz) + ' N, appuis ' + n4(R0.somme.Rz) + ' N', '']);
+  l.push(['Rigidité de plaque D', n4(R0.D * 1e-6) + ' kN·m', 'D = E t³ / (12 (1 − ν²))']);
+  l.push(['Masse', n4(R0.masse) + ' kg', '']);
+  l.push(['Maillage', fr(4 * R0.m.tri.length) + ' triangles DKT, ' + fr(R0.m.noeuds.length) + ' nœuds', 'Kirchhoff : plaque mince']);
+  return l;
+}
 export function phrasePlaque(e, R0) {
+  if (R0.famille === 'th') {
+    var x = R0.ext, f = function (v) { return frCourt(v, 4); }, t = (e.transitoire ? 'À ' + fr(+R0.temps.toPrecision(6)) + ' s : t' : 'T') + 'empérature de ' + f(x.T.min) + ' à ' + f(x.T.max) + ' °C.', ent = R0.entrees.filter(function (z) { return z.W > 0; }).reduce(function (s, z) { return s + z.W; }, 0);
+    if (!e.transitoire && ent > 0) t += ' Chaleur qui traverse la pièce : ' + f(ent) + ' W.';
+    return t;
+  }
+  if (R0.famille === 'pla') {
+    var w = Math.abs(R0.ext.w.min) >= Math.abs(R0.ext.w.max) ? R0.ext.w.imin : R0.ext.w.imax, h = R0.hors.s, t2 = 'Flèche maximale ' + frCourt(R0.champs.w[w], 4) + ' mm au point ' + oui(e, R0, w) + '. Contrainte en surface ' + frCourt(h.max, 4) + ' MPa' + (e.materiau.sigmaE > 0 ? ', ' + fr(Math.round(100 * h.max / e.materiau.sigmaE)) + ' % de la limite' : '') + '.';
+    if (R0.ext.s.max > 1.02 * h.max) t2 += ' Sous une force ou un appui ponctuel, le moment grimpe sans limite : non compté.';
+    return t2;
+  }
   if (R0.nulle) return 'La pièce se déforme librement : contraintes nulles. Déplacement maximal ' + frCourt(R0.ext.dep.max, 4) + ' mm.';
   var h = R0.hors.vm, t = 'Von Mises maximale ' + frCourt(h.max, 4) + ' MPa au point ' + oui(e, R0, h.imax) + (e.materiau.sigmaE > 0 ? ', ' + fr(Math.round(100 * h.max / e.materiau.sigmaE)) + ' % de la limite' : '') + '. Déplacement maximal ' + frCourt(R0.ext.dep.max, 4) + ' mm.';
   if (R0.ext.vm.max > 1.02 * h.max) { var n = R0.m.noeuds[R0.ext.vm.imax], s = R0.sing.slice().sort(function (a, b) { return Math.hypot(a.x - n.x, a.y - n.y) - Math.hypot(b.x - n.x, b.y - n.y); })[0]; t += ' Près d\'un point singulier (' + s.nom + '), la contrainte grimpe sans limite : non comptée.'; }
@@ -354,7 +532,7 @@ export function annoncerPlaque(a, b) {
   b.charges.forEach(function (q) { var o = a.charges.find(function (z) { return z.id === q.id; }); if (!o) t.push('Charge posée : ' + texteCharge(b, q)); else if (JSON.stringify(o) !== JSON.stringify(q)) t.push('Charge modifiée : ' + texteCharge(b, q)); });
   if (b.blocages.length < a.blocages.length) t.push('Liaison supprimée');
   if (b.charges.length < a.charges.length) t.push('Charge supprimée');
-  if (a.materiau.nom !== b.materiau.nom || a.epaisseur !== b.epaisseur || a.type !== b.type) t.push('Données modifiées');
+  if (a.materiau.nom !== b.materiau.nom || a.epaisseur !== b.epaisseur || a.type !== b.type || a.thermo.nom !== b.thermo.nom || JSON.stringify(a.transitoire) !== JSON.stringify(b.transitoire) || a.Q !== b.Q || a.q !== b.q) t.push('Données modifiées');
   return t.join('. ');
 }
 
@@ -374,7 +552,12 @@ export function depuisFichierEf(t) {
     var M = o.materiau;
     if (M.code && POISSON_EF[M.code]) e.materiau = materiauEf(M.code);
     else { e.materiau = { code: '', nom: String(M.nom || 'Matériau'), E: 1, nu: 0, rho: 0, alpha: 0, sigmaE: 0, resistance: String(M.resistance || '') }; ['E', 'nu', 'rho', 'alpha', 'sigmaE'].forEach(function (k) { definirEf(e, k, num(M[k] || 0)); }); }
-    if (o.forme && FORMES_EF[o.forme.cle]) { var f = plaqueVide(); choisirFormeEf(f, o.forme.cle, o.forme.params); if (JSON.stringify(f.contours) === JSON.stringify(e.contours)) e.forme = f.forme; }
+    var Th = o.thermo;
+    if (Th && Th.code && THERMO_EF.indexOf(Th.code) >= 0) e.thermo = thermoEf(Th.code);
+    else if (Th) { e.thermo = { code: '', nom: String(Th.nom || 'Matériau'), lambda: 1, rho: 0, cp: 0 }; definirEf(e, 'lambda', num(Th.lambda)); definirEf(e, 'rhoTh', num(Th.rho || 0)); definirEf(e, 'cp', num(Th.cp || 0)); }
+    e.Q = num(o.Q || 0); e.q = num(o.q || 0);
+    if (o.transitoire) definirTransitoire(e, { duree: num(o.transitoire.duree), pas: num(o.transitoire.pas), Ti: num(o.transitoire.Ti) });
+    if (o.forme && FORMES_EF[o.forme.cle]) { var f = plaqueVide(); f.type = e.type; choisirFormeEf(f, o.forme.cle, o.forme.params); if (JSON.stringify(f.contours) === JSON.stringify(e.contours)) e.forme = f.forme; }
     (o.points || []).forEach(function (p) { e.points.push({ id: num(p.id), x: num(p.x), y: num(p.y) }); e.compteur = Math.max(e.compteur, p.id); });
     (o.blocages || []).forEach(function (b) { poserBlocage(e, String(b.sur), b.d, num(b.v || 0)); });
     (o.charges || []).forEach(function (c) { poserCharge(e, c.type, String(c.sur), c); });
@@ -388,6 +571,7 @@ export function depuisFichierEf(t) {
 
 /* ---------------- exemples ---------------- */
 function exemple(titre, forme, params, suite) { return function () { var e = plaqueVide(); choisirFormeEf(e, forme, params); e.titre = titre; suite(e); return e; }; }
+function thermo(e, nom, lambda, rho, cp) { e.thermo = { code: '', nom: nom, lambda: lambda, rho: rho || 0, cp: cp || 0 }; }
 function mat(e, E, nu, rho, alpha) { e.materiau = { code: '', nom: 'Matériau du manuel', E: E, nu: nu, rho: rho || 7800, alpha: alpha || 12, sigmaE: 235, resistance: 'fy' }; }
 export const EXEMPLES_EF = [
   { nom: 'Poutre console', aide: 'Comparer avec la théorie des poutres : σ = M·v / I.', creer: exemple('Poutre console', 'rectangle', { L: 300, H: 40 }, function (e) { poserBlocage(e, '0-3s', 'xy'); poserCharge(e, 'repartie', '0-1s', { Fx: 0, Fy: -1000 }); }) },
@@ -398,5 +582,11 @@ export const EXEMPLES_EF = [
   { nom: 'Disque en rotation', aide: 'Manuel RDM 7, ELA 3 (révolution).', creer: exemple('Disque en rotation (ELA 3)', 'tube', { Ri: 10, Re: 100, H: 10 }, function (e) { mat(e, 200000, 0.3); poserBlocage(e, '0-0s', 'y'); e.rotation = 3000; }) },
   { nom: 'Tube sous gradient de température', aide: 'Manuel RDM 7, ELA 4 (révolution).', creer: exemple('Tube chauffé (ELA 4)', 'tube', { Ri: 20, Re: 80, H: 20 }, function (e) { mat(e, 100000, 0.3, 7800, 10); e.T0 = 0; poserBlocage(e, '0-0s', 'y'); poserBlocage(e, '0-2s', 'y'); poserCharge(e, 'temperature', '0-3s', { T: 100 }); poserCharge(e, 'temperature', '0-1s', { T: 0 }); }) },
   { nom: 'Réservoir sphérique sous pression', aide: 'Manuel RDM 7, ELA 5 (révolution).', creer: exemple('Réservoir sphérique (ELA 5)', 'couronne', {}, function (e) { e.type = 'AXI'; mat(e, 200000, 0.3); poserBlocage(e, '0-0s', 'y'); poserCharge(e, 'pression', '0-5a', { p: 100 }); }) },
-  { nom: 'Poutre chauffée', aide: 'Manuel RDM 7, ELA 7 : elle se courbe sans contrainte.', creer: exemple('Poutre chauffée (ELA 7)', 'rectangle', { L: 300, H: 30 }, function (e) { mat(e, 210000, 0.3, 7800, 13); e.T0 = 40; ajouterPointEf(e, 0, 0, 15, 4); poserBlocage(e, '0-3s', 'x'); poserBlocage(e, '0-4s', 'x'); poserBlocage(e, '0-p4', 'xy'); poserCharge(e, 'temperature', '0-2s', { T: 50 }); poserCharge(e, 'temperature', '0-0s', { T: 30 }); }) }
+  { nom: 'Poutre chauffée', aide: 'Manuel RDM 7, ELA 7 : elle se courbe sans contrainte.', creer: exemple('Poutre chauffée (ELA 7)', 'rectangle', { L: 300, H: 30 }, function (e) { mat(e, 210000, 0.3, 7800, 13); e.T0 = 40; ajouterPointEf(e, 0, 0, 15, 4); poserBlocage(e, '0-3s', 'x'); poserBlocage(e, '0-4s', 'x'); poserBlocage(e, '0-p4', 'xy'); poserCharge(e, 'temperature', '0-2s', { T: 50 }); poserCharge(e, 'temperature', '0-0s', { T: 30 }); }) },
+  { nom: 'Angle de mur en béton', aide: 'Thermique : au coin intérieur, le mur est plus froid (pont thermique).', famille: 'th', creer: exemple('Angle de mur en béton', 'equerre', { a: 1200, b: 1200, t: 200, r: 0 }, function (e) { e.type = 'TH'; e.epaisseur = 1000; e.thermo = thermoEf('Béton plein (2300 à 2600 kg/m³)'); poserCharge(e, 'convection', '0-2s', { h: 7.69, Tf: 20 }); poserCharge(e, 'convection', '0-3s', { h: 7.69, Tf: 20 }); poserCharge(e, 'convection', '0-0s', { h: 25, Tf: 0 }); poserCharge(e, 'convection', '0-5s', { h: 25, Tf: 0 }); }) },
+  { nom: 'Pièce en L, températures imposées', aide: 'Manuel RDM 7, TS L1 : 10 °C sur le grand côté, 0 °C au bout.', famille: 'th', creer: exemple('Pièce en L (TS L1)', 'equerre', { a: 800, b: 800, t: 400, r: 0 }, function (e) { e.type = 'TH'; e.epaisseur = 1; thermo(e, 'Matériau du manuel', 1); poserBlocage(e, '0-0s', 'T', 10); poserBlocage(e, '0-4s', 'T', 0); }) },
+  { nom: 'Tube chauffé, convection', aide: 'Comme TS L2 du manuel RDM 7, avec une seule couche (révolution).', famille: 'th', creer: exemple('Tube et convection (TS L2, une couche)', 'tube', { Ri: 100, Re: 300, H: 20 }, function (e) { e.type = 'THA'; thermo(e, 'Matériau du manuel', 100); poserCharge(e, 'convection', '0-3s', { h: 120, Tf: 100 }); poserCharge(e, 'convection', '0-1s', { h: 50, Tf: 20 }); }) },
+  { nom: 'Choc thermique', aide: 'Manuel RDM 7, TT L1 : plaque d\'acier de 50 mm dont les faces passent à 100 °C.', famille: 'th', creer: exemple('Choc thermique (TT L1)', 'rectangle', { L: 50, H: 2 }, function (e) { e.type = 'TH'; e.epaisseur = 1; thermo(e, 'Acier (valeurs de RDM 7)', 50, 7800, 450); poserBlocage(e, '0-3s', 'T', 100); poserBlocage(e, '0-1s', 'T', 100); definirTransitoire(e, { duree: 60, pas: 60, Ti: 20 }); }) },
+  { nom: 'Plaque circulaire encastrée', aide: 'Manuel RDM 7, PLA 1 : un quart de plaque, deux symétries.', famille: 'pla', creer: exemple('Plaque circulaire encastrée (PLA 1)', 'disque', { R: 1000 }, function (e) { e.type = 'PLA'; mat(e, 200000, 0.3); e.epaisseur = 10; poserBlocage(e, '0-0s', 'sym'); poserBlocage(e, '0-3s', 'sym'); poserBlocage(e, '0-2a', 'enc'); e.q = -1; }) },
+  { nom: 'Dalle carrée appuyée', aide: 'Dalle en béton de 4 m × 4 m, 16 cm, appuyée sur ses quatre côtés.', famille: 'pla', creer: exemple('Dalle carrée appuyée', 'rectangle', { L: 4000, H: 4000 }, function (e) { e.type = 'PLA'; e.materiau = materiauEf('C25'); e.epaisseur = 160; ['0-0s', '0-1s', '0-2s', '0-3s'].forEach(function (s) { poserBlocage(e, s, 'w'); }); e.q = -2.5; e.poids = true; }) }
 ];

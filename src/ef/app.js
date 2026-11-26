@@ -1,6 +1,7 @@
 /* =====================================================================
    Page Éléments finis – dessiner une pièce, poser liaisons et charges,
-   lire la déformée, les cartes de contraintes et une coupe.
+   lire la déformée, les cartes de contraintes et une coupe. Aussi :
+   thermique (températures, flux) et plaque en flexion (flèche, moments).
    ===================================================================== */
 import { $, html, svg, texteSvg } from '../interface/base.js';
 import { ouvrirBoite, champ } from '../interface/boite.js';
@@ -18,15 +19,19 @@ import { ouInserer, pointsDe } from '../section/etude.js';
 import {
   plaqueVide, FORMES_EF, TYPES_EF, MATERIAUX_EF, materiauEf, BLOCAGES_EF, CHARGES_EF, FINESSES, EXEMPLES_EF, choisirFormeEf, tracerLibreEf, ajouterPointEf, modifierPointEf, supprimerPointEf, ajouterTrouEf, supprimerTrouEf,
   ajouterPointLibre, deplacerPointLibre, supprimerPointLibre, supports, supportEf, nomSupport, poserBlocage, poserCharge, supprimerCharge, definirEf, garderReferenceEf, resoudrePlaque, grandeursEf, valeursPiece, coupeEf, verifierPiece,
-  decrirePlaque, lignesPlaque, phrasePlaque, mohrEf, texteMohr, ktEf, snomAuto, directionsEf, annoncerPlaque, texteCharge, texteBlocage, versFichierEf, depuisFichierEf
+  decrirePlaque, lignesPlaque, phrasePlaque, mohrEf, texteMohr, ktEf, snomAuto, directionsEf, annoncerPlaque, texteCharge, texteBlocage, versFichierEf, depuisFichierEf,
+  FAMILLES_EF, familleEf, revolutionEf, THERMO_EF, thermoEf, definirTransitoire, instantEf
 } from './etude.js';
 
 const CLE_EF = 'rdm-lycee-elements-finis', historique = creerHistorique(plaqueVide());
 const VUES = [['modele', 'Modèle'], ['deformee', 'Déformée'], ['carte', 'Carte'], ['coupe', 'Coupe'], ['comparaison', 'Comparaison A / B']];
 const ETAPES = [['forme', '1. Forme'], ['materiau', '2. Matériau'], ['liaisons', '3. Liaisons'], ['charges', '4. Charges'], ['maillage', '5. Maillage']];
+/** Étapes selon la famille : en thermique, on impose des températures puis des échanges ; une plaque a des appuis. */
+const etapes = () => ETAPES.map(([k, n]) => [k, ({ th: { liaisons: '3. Températures', charges: '4. Échanges' }, pla: { liaisons: '3. Appuis' } }[fam()] || {})[k] || n]);
+const fam = () => familleEf(et.type);
 const geo = { k: 1, ox: 0, oy: 0, W: 1, H: 1, pas: 10 };
 let et = historique.courant(), res = null, vueE = 'modele', etape = 'forme', grandeur = 'vm', outil = null, message = null, choisi = null, glisse = null, auClavier = false, garde = true, attente = 0, calculEnCours = false, menuOuvert = null, origineMenu = null, traceEnCours = false, voirMaillage = false, coupe = null, sonde = null, zoom = { z: 1, x: 0, y: 0 }, voirDirections = false;
-const valeurs = { v: 0, p: 10, Fx: 0, Fy: -1000, T: 100 };
+const valeurs = { v: 0, p: 10, Fx: 0, Fy: -1000, T: 100, Tb: 20, h: 25, Tf: 0, q: 100, P: 10, Fz: -1000 };
 
 function stockage() { try { return window.localStorage; } catch (err) { return null; } }
 function modifier(op) { const avant = et; historique.modifier(op); message = null; actualiser(); garder(); annoncerTexte(annoncerPlaque(avant, et)); }
@@ -37,7 +42,7 @@ function signaler(texte, genre, pose) { message = texte ? { texte, genre: genre 
 function remplacer(e) { modifier(q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, e); }); outil = null; choisi = null; sonde = null; coupe = null; zoom.z = 1; vueE = 'modele'; etape = 'forme'; afficher(); }
 const vide = () => !et.contours.length, bon = () => !!(res && res.R && res.R.ok);
 /** Ce qui change le calcul (ni le titre, ni la comparaison). */
-const cleC = e => JSON.stringify([e.type, e.epaisseur, e.materiau, e.contours, e.points, e.blocages, e.charges, e.poids, e.rotation, e.T0, e.dT, e.finesse]);
+const cleC = e => JSON.stringify([e.type, e.epaisseur, e.materiau, e.contours, e.points, e.blocages, e.charges, e.poids, e.rotation, e.T0, e.dT, e.finesse, e.thermo, e.Q, e.q, e.transitoire]);
 
 /* ---------------- calcul, juste après la saisie ---------------- */
 function calculer() {
@@ -71,7 +76,7 @@ function saisie(cle, v, nom, op, pas) {
     if (i.value === init) { revenir(); return; }
     const avant = historique.courant();
     try { historique.modifier(q => op(q, n)); } catch (err) { refuse(i, err.message); return; }
-    init = i.value; message = null; et = historique.courant(); calculer(); afficherCentre(); afficherResultats(); garder(); annoncerTexte(annoncerPlaque(avant, et) || nom + ' : ' + i.value); if (avant.materiau.code !== et.materiau.code || vueE !== 'modele') afficher();
+    init = i.value; message = null; et = historique.courant(); calculer(); afficherCentre(); afficherResultats(); garder(); annoncerTexte(annoncerPlaque(avant, et) || nom + ' : ' + i.value); if (avant.materiau.code !== et.materiau.code || avant.thermo.code !== et.thermo.code || vueE !== 'modele') afficher();
   };
   const suivre = i => { clearTimeout(t); t = setTimeout(() => { const n = lireNombre(i.value); if (n !== null && isFinite(n) && i.isConnected) apercu(q => op(q, n)); }, 150); };
   return html('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: init, 'aria-label': nom, 'data-cle': cle, oninput: ev => suivre(ev.currentTarget), onchange: ev => valider(ev.currentTarget), onfocus: ev => ev.currentTarget.select(),
@@ -90,7 +95,7 @@ function afficherListe() {
   z.innerHTML = '';
   if (vide()) { z.append(html('p', { class: 'aide' }, 'Choisis une forme ou un exemple, ou trace ta pièce point par point.')); return; }
   if (vueE === 'carte' || vueE === 'coupe') { listeCarte(z); return; }
-  z.append(html('div', { class: 'etapes', role: 'group', 'aria-label': 'Étapes' }, ETAPES.map(([k, n]) => html('button', { type: 'button', 'data-etape': k, class: k === etape ? 'actif' : '', 'aria-pressed': k === etape, onclick: () => { etape = k; outil = null; if (vueE !== 'modele') vueE = 'modele'; afficher(); } }, n))));
+  z.append(html('div', { class: 'etapes', role: 'group', 'aria-label': 'Étapes' }, etapes().map(([k, n]) => html('button', { type: 'button', 'data-etape': k, class: k === etape ? 'actif' : '', 'aria-pressed': k === etape, onclick: () => { etape = k; outil = null; if (vueE !== 'modele') vueE = 'modele'; afficher(); } }, n))));
   ({ forme: listeForme, materiau: listeMateriau, liaisons: listeLiaisons, charges: listeCharges, maillage: listeMaillage })[etape](z);
 }
 function listeForme(z) {
@@ -109,29 +114,58 @@ function listeForme(z) {
 }
 function listeMateriau(z) {
   const m = et.materiau, c = (k, nom, unite, pas) => ligne(nom, saisie('m-' + k, m[k], nom, (q, v) => definirEf(q, k, v), pas), unite);
-  z.append(html('h2', {}, 'Type de problème'), html('div', { class: 'choixCarte' }, Object.keys(TYPES_EF).map(k => html('button', { type: 'button', 'data-type': k, class: k === et.type ? 'actif' : '', 'aria-pressed': k === et.type, onclick: () => essayer(q => definirEf(q, 'type', k)) }, TYPES_EF[k].nom))), html('p', { class: 'aide' }, TYPES_EF[et.type].aide));
-  if (et.type === 'CP') z.append(ligne('Épaisseur', saisie('epaisseur', et.epaisseur, 'Épaisseur en millimètres', (q, v) => definirEf(q, 'epaisseur', v), 1), 'mm'));
+  z.append(html('h2', {}, 'Type de problème'));
+  FAMILLES_EF.forEach(([f, nf]) => z.append(html('h3', { class: 'famille' }, nf), html('div', { class: 'choixCarte' }, Object.keys(TYPES_EF).filter(k => TYPES_EF[k].famille === f).map(k => html('button', { type: 'button', 'data-type': k, class: k === et.type ? 'actif' : '', 'aria-pressed': k === et.type, onclick: () => essayer(q => definirEf(q, 'type', k)) }, TYPES_EF[k].nom)))));
+  z.append(html('p', { class: 'aide' }, TYPES_EF[et.type].aide));
+  if (et.type === 'CP' || et.type === 'TH' || et.type === 'PLA') z.append(ligne('Épaisseur', saisie('epaisseur', et.epaisseur, 'Épaisseur en millimètres', (q, v) => definirEf(q, 'epaisseur', v), 1), 'mm'));
+  if (fam() === 'th') { listeThermo(z); return; }
   z.append(html('h2', {}, 'Matériau'), html('label', { class: 'ligneChamp' }, html('span', {}, 'Bibliothèque'), html('select', { id: 'materiau', 'aria-label': 'Matériau', onchange: ev => { const v = ev.currentTarget.value; if (v) essayer(q => { q.materiau = materiauEf(v); }); } }, [html('option', { value: '', selected: !m.code }, m.code ? 'Choisir…' : m.nom)].concat(MATERIAUX_EF.map(k => html('option', { value: k, selected: m.code === k }, materiauEf(k).nom))))),
-    c('E', 'Module de Young E', 'MPa', 1000), c('nu', 'Coefficient de Poisson ν', '', 0.01), c('rho', 'Masse volumique ρ', 'kg/m³', 50), c('alpha', 'Dilatation α', '10⁻⁶/°C', 1), c('sigmaE', 'Limite élastique', 'MPa', 5), html('p', { class: 'aide' }, (m.source ? 'Source : ' + m.source + '. ' : 'Valeurs données par toi. ') + 'Matériau isotrope : le bois n\'est pas proposé.'));
+    c('E', 'Module de Young E', 'MPa', 1000), c('nu', 'Coefficient de Poisson ν', '', 0.01), c('rho', 'Masse volumique ρ', 'kg/m³', 50), fam() === 'pla' ? '' : c('alpha', 'Dilatation α', '10⁻⁶/°C', 1), c('sigmaE', 'Limite élastique', 'MPa', 5), html('p', { class: 'aide' }, (m.source ? 'Source : ' + m.source + '. ' : 'Valeurs données par toi. ') + 'Matériau isotrope : le bois n\'est pas proposé.'));
 }
+/** Matériau de la thermique : bibliothèque des Règles Th-Bat ou valeurs tapées. */
+function listeThermo(z) {
+  const m = et.thermo, c = (k, nom, unite, pas, v) => ligne(nom, saisie('t-' + k, v, nom, (q, x) => definirEf(q, k, x), pas), unite);
+  z.append(html('h2', {}, 'Matériau'), html('label', { class: 'ligneChamp' }, html('span', {}, 'Bibliothèque'), html('select', { id: 'thermo', 'aria-label': 'Matériau', onchange: ev => { const v = ev.currentTarget.value; if (v) essayer(q => { q.thermo = thermoEf(v); }); } }, [html('option', { value: '', selected: !m.code }, m.code ? 'Choisir…' : m.nom)].concat(THERMO_EF.map(k => html('option', { value: k, selected: m.code === k }, k))))),
+    c('lambda', 'Conductivité λ', 'W/(m·K)', 0.01, m.lambda), c('rhoTh', 'Masse volumique ρ', 'kg/m³', 50, m.rho), c('cp', 'Capacité thermique Cp', 'J/(kg·K)', 50, m.cp),
+    html('p', { class: 'aide' }, (m.source ? 'Source : ' + m.source + '. ' : 'Valeurs données par toi. ') + 'ρ et Cp ne servent qu\'en régime transitoire.'));
+}
+const AIDE_LIAISONS = { ela: 'Choisis la liaison, puis clique sur un côté ou un point. Symétrie : glissière sur le côté du plan de symétrie.', th: 'Tape la température, puis clique sur un côté ou un point. Un côté sans rien est isolé : la chaleur ne le traverse pas.', pla: 'La plaque est vue de dessus. Choisis l\'appui, puis clique sur un côté ou un point. Symétrie : sur le côté coupé d\'une demi-plaque ou d\'un quart de plaque.' };
 function listeLiaisons(z) {
-  z.append(html('h2', {}, 'Poser une liaison'), html('div', { class: 'choixCarte' }, ['xy', 'x', 'y'].map(d => boutonOutil({ t: 'blocage', d }, BLOCAGES_EF[d][0]))), saisieOutil('v', 'Déplacement imposé (0 : bloqué)', 'mm'), html('p', { class: 'aide' }, 'Choisis la liaison, puis clique sur un côté ou un point. Symétrie : glissière sur le côté du plan de symétrie.'));
-  if (et.blocages.length) z.append(html('h2', {}, 'Liaisons posées'), html('ul', { class: 'poses' }, et.blocages.map(b => html('li', {}, html('span', {}, texteBlocage(et, b)), retirer(texteBlocage(et, b), () => essayer(q => supprimerCharge(q, b.id)))))));
+  const f = fam(), titre = { ela: ['Poser une liaison', 'Liaisons posées'], th: ['Imposer une température', 'Températures imposées'], pla: ['Poser un appui', 'Appuis posés'] }[f];
+  z.append(html('h2', {}, titre[0]), html('div', { class: 'choixCarte' }, Object.keys(BLOCAGES_EF).filter(d => BLOCAGES_EF[d][2] === f).map(d => boutonOutil({ t: 'blocage', d }, BLOCAGES_EF[d][0]))), f === 'ela' ? saisieOutil('v', 'Déplacement imposé (0 : bloqué)', 'mm') : (f === 'th' ? saisieOutil('Tb', 'Température', '°C') : ''), html('p', { class: 'aide' }, AIDE_LIAISONS[f]));
+  if (et.blocages.length) z.append(html('h2', {}, titre[1]), html('ul', { class: 'poses' }, et.blocages.map(b => html('li', {}, html('span', {}, texteBlocage(et, b)), retirer(texteBlocage(et, b), () => essayer(q => supprimerCharge(q, b.id)))))));
 }
 function listeCharges(z) {
   const o = outil && outil.t === 'charge' ? CHARGES_EF[outil.d] : null;
-  z.append(html('h2', {}, 'Poser une charge'), html('div', { class: 'choixCarte' }, Object.keys(CHARGES_EF).map(k => boutonOutil({ t: 'charge', d: k }, CHARGES_EF[k].nom))));
+  z.append(html('h2', {}, fam() === 'th' ? 'Poser un échange de chaleur' : 'Poser une charge'), html('div', { class: 'choixCarte' }, Object.keys(CHARGES_EF).filter(k => CHARGES_EF[k].famille === fam()).map(k => boutonOutil({ t: 'charge', d: k }, CHARGES_EF[k].nom))));
   if (o) z.append(...o.champs.filter(c => et.type !== 'AXI' || c[0] !== 'Fx').map(c => saisieOutil(c[0], c[1], c[2])), html('p', { class: 'aide' }, o.aide));
+  if (fam() === 'th') { listeEchanges(z); return; }
+  if (fam() === 'pla') {
+    z.append(ligne('Charge sur toute la plaque', saisie('q', et.q, 'Charge sur toute la plaque en kilonewtons par mètre carré, négative vers le bas', (q, v) => definirEf(q, 'q', v), 0.5), 'kN/m²'), html('p', { class: 'aide' }, 'Négative : vers le bas. 1 kN/m² = 100 kg par mètre carré.'), html('label', { class: 'ligneChamp' }, html('span', {}, 'Poids propre (g = 10 m/s²)'), html('input', { type: 'checkbox', id: 'poids', checked: et.poids, onchange: ev => { const v = ev.currentTarget.checked; essayer(q => { q.poids = v; }); } })));
+    posees(z); return;
+  }
   z.append(html('label', { class: 'ligneChamp' }, html('span', {}, 'Poids propre (g = 10 m/s²)'), html('input', { type: 'checkbox', id: 'poids', checked: et.poids, onchange: ev => { const v = ev.currentTarget.checked; essayer(q => { q.poids = v; }); } })));
   if (et.type === 'AXI') z.append(ligne('Vitesse de rotation', saisie('rotation', et.rotation, 'Vitesse de rotation en tours par minute', (q, v) => definirEf(q, 'rotation', v), 100), 'tr/min'));
   z.append(ligne('Échauffement uniforme', saisie('dT', et.dT, 'Échauffement uniforme en degrés', (q, v) => definirEf(q, 'dT', v), 5), '°C'));
   if (et.charges.some(c => c.type === 'temperature')) z.append(ligne('Température sans contrainte', saisie('T0', et.T0, 'Température de référence', (q, v) => definirEf(q, 'T0', v), 5), '°C'));
-  if (et.charges.length) z.append(html('h2', {}, 'Charges posées'), html('ul', { class: 'poses' }, et.charges.map(c => html('li', {}, html('div', {}, html('span', {}, CHARGES_EF[c.type].nom + ', ' + nomSupport(et, c.sur)), CHARGES_EF[c.type].champs.filter(q => et.type !== 'AXI' || q[0] !== 'Fx').map(q => ligne(q[0], saisie('c' + c.id + '-' + q[0], c[q[0]], q[1] + ', ' + nomSupport(et, c.sur), (e, v) => poserCharge(e, c.type, c.sur, Object.assign({}, c, { [q[0]]: v })), 10), q[2]))), retirer(texteCharge(et, c), () => essayer(q => supprimerCharge(q, c.id)))))));
+  posees(z);
+}
+function posees(z) {
+  if (et.charges.length) z.append(html('h2', {}, fam() === 'th' ? 'Échanges posés' : 'Charges posées'), html('ul', { class: 'poses' }, et.charges.map(c => html('li', {}, html('div', {}, html('span', {}, CHARGES_EF[c.type].nom + ', ' + nomSupport(et, c.sur)), CHARGES_EF[c.type].champs.filter(q => et.type !== 'AXI' || q[0] !== 'Fx').map(q => ligne(q[0], saisie('c' + c.id + '-' + q[0], c[q[0]], q[1] + ', ' + nomSupport(et, c.sur), (e, v) => poserCharge(e, c.type, c.sur, Object.assign({}, c, { [q[0]]: v })), 10), q[2]))), retirer(texteCharge(et, c), () => essayer(q => supprimerCharge(q, c.id)))))));
+}
+/** Thermique : source dans la matière, régime permanent ou transitoire. */
+function listeEchanges(z) {
+  const tr = et.transitoire;
+  z.append(ligne('Source dans la matière', saisie('Q', et.Q, 'Source de chaleur dans la matière en watts par mètre cube', (q, v) => definirEf(q, 'Q', v), 1000), 'W/m³'),
+    html('h2', {}, 'Régime'), html('div', { class: 'choixCarte' }, [['permanent', 'Permanent'], ['transitoire', 'Transitoire (au cours du temps)']].map(([k, n]) => html('button', { type: 'button', 'data-regime': k, class: (k === 'transitoire') === !!tr ? 'actif' : '', 'aria-pressed': (k === 'transitoire') === !!tr, onclick: () => essayer(q => definirTransitoire(q, k === 'transitoire' ? {} : null)) }, n))));
+  if (tr) z.append(ligne('Durée', saisie('duree', tr.duree, 'Durée en secondes', (q, v) => definirTransitoire(q, { duree: v }), 10), 's'), ligne('Nombre de pas de temps', saisie('pas', tr.pas, 'Nombre de pas de temps', (q, v) => definirTransitoire(q, { pas: v }), 10), ''), ligne('Température au départ', saisie('Ti', tr.Ti, 'Température de toute la pièce au départ', (q, v) => definirTransitoire(q, { Ti: v }), 5), '°C'), html('p', { class: 'aide' }, 'Au départ, toute la pièce est à la même température. Les températures imposées et les échanges s\'appliquent d\'un coup.'));
+  else z.append(html('p', { class: 'aide' }, 'Permanent : les températures ne bougent plus (après un long moment).'));
+  posees(z);
 }
 function listeMaillage(z) {
   z.append(html('h2', {}, 'Maillage'), html('div', { class: 'choixCarte' }, Object.keys(FINESSES).map(k => html('button', { type: 'button', 'data-finesse': k, class: k === et.finesse ? 'actif' : '', 'aria-pressed': k === et.finesse, onclick: () => essayer(q => { q.finesse = k; }) }, FINESSES[k][0]))), html('label', { class: 'ligneChamp' }, html('span', {}, 'Voir le maillage'), html('input', { type: 'checkbox', id: 'voirMaillage', checked: voirMaillage, onchange: ev => { voirMaillage = ev.currentTarget.checked; afficherCentre(); } })),
-    html('p', { class: 'aide' }, 'Triangles à 6 nœuds. Le logiciel resserre le maillage tout seul là où la contrainte varie vite, puis recalcule. La précision estimée est dans les résultats.'));
-  if (bon()) z.append(html('p', {}, fr(res.R.m.tri.length) + ' triangles, ' + fr(res.R.m.noeuds.length) + ' nœuds. Précision estimée : ' + (res.R.nulle ? 'sans objet' : frCourt(100 * res.R.precision, 2) + ' %') + '.'));
+    html('p', { class: 'aide' }, { ela: 'Triangles à 6 nœuds. Le logiciel resserre le maillage tout seul là où la contrainte varie vite, puis recalcule. La précision estimée est dans les résultats.', th: 'Triangles à 6 nœuds, plus fins près des sources ponctuelles et des angles rentrants. Fine : pour vérifier qu\'un résultat ne bouge plus.', pla: 'Chaque triangle à 6 nœuds est coupé en 4 triangles de plaque (DKT, Kirchhoff), plus fins sous les forces ponctuelles.' }[fam()]));
+  if (bon()) z.append(html('p', {}, fr(res.R.m.tri.length) + ' triangles, ' + fr(res.R.m.noeuds.length) + ' nœuds.' + (fam() === 'ela' ? ' Précision estimée : ' + (res.R.nulle ? 'sans objet' : frCourt(100 * res.R.precision, 2) + ' %') + '.' : '')));
 }
 /** Concentration de contraintes : contrainte nominale (proposée ou tapée) et Kt. */
 function champSnom(v) { const i = saisie('snom', v || 0, 'Contrainte nominale en mégapascals', (q, w) => definirEf(q, 'snom', w), 1); if (!v) i.value = ''; return i; }
@@ -145,8 +179,10 @@ function blocKt() {
 function listeCarte(z) {
   if (!bon()) return;
   const g = grandeursEf(et, res.R.T);
-  if (!g[grandeur]) grandeur = 'vm';
+  if (!g[grandeur]) grandeur = Object.keys(g)[0];
   z.append(html('h2', {}, 'Afficher'), html('div', { class: 'choixCarte' }, Object.keys(g).map(k => html('button', { type: 'button', 'data-grandeur': k, class: k === grandeur ? 'actif' : '', 'aria-pressed': k === grandeur, onclick: () => { grandeur = k; afficher(); } }, g[k][0]))));
+  if (res.R.famille === 'th' && et.transitoire) z.append(html('h2', {}, 'Instant'), html('label', { class: 'ligneChamp' }, html('span', { id: 'texteInstant' }, 't = ' + fr(+res.R.temps.toPrecision(6)) + ' s'), html('input', { type: 'range', id: 'instant', min: 0, max: res.R.instants.length - 1, step: 1, value: res.R.instant, 'aria-label': 'Instant, en pas de temps', 'aria-valuetext': fr(+res.R.temps.toPrecision(6)) + ' secondes', oninput: ev => { instantEf(res.R, +ev.currentTarget.value); const t = fr(+res.R.temps.toPrecision(6)); $('#texteInstant').textContent = 't = ' + t + ' s'; ev.currentTarget.setAttribute('aria-valuetext', t + ' secondes'); afficherCentre(); afficherResultats(); } })));
+  if (vueE === 'carte' && res.R.famille) { z.append(html('label', { class: 'ligneChamp' }, html('span', {}, 'Voir le maillage'), html('input', { type: 'checkbox', id: 'voirMaillage', checked: voirMaillage, onchange: ev => { voirMaillage = ev.currentTarget.checked; afficherCentre(); } })), res.R.famille === 'th' ? html('label', { class: 'ligneChamp' }, html('span', {}, 'Sens de la chaleur'), html('input', { type: 'checkbox', id: 'voirDirections', checked: voirDirections, onchange: ev => { voirDirections = ev.currentTarget.checked; afficherCentre(); } })) : '', html('div', { class: 'ligneBoutons' }, html('button', { type: 'button', id: 'voirMax', onclick: voirMaximum }, 'Voir le maximum de près')), html('p', { class: 'aide' }, 'Clique dans la pièce : les valeurs du point s\'affichent en bas.')); return; }
   if (vueE === 'carte') { z.append(html('label', { class: 'ligneChamp' }, html('span', {}, 'Voir le maillage'), html('input', { type: 'checkbox', id: 'voirMaillage', checked: voirMaillage, onchange: ev => { voirMaillage = ev.currentTarget.checked; afficherCentre(); } })), html('label', { class: 'ligneChamp' }, html('span', {}, 'Directions principales'), html('input', { type: 'checkbox', id: 'voirDirections', checked: voirDirections, onchange: ev => { voirDirections = ev.currentTarget.checked; afficherCentre(); } })), html('div', { class: 'ligneBoutons' }, html('button', { type: 'button', id: 'voirMax', onclick: voirMaximum }, 'Voir le maximum de près')), blocKt(), html('p', { class: 'aide' }, 'Clique dans la pièce : les valeurs du point s\'affichent en bas.')); return; }
   const b = enveloppe(et), champC = (k, q) => ligne(k === 'a' ? 'Départ ' + q : 'Arrivée ' + q, html('input', { type: 'text', inputmode: 'decimal', value: pourChamp(+coupe[k][q].toPrecision(6)), 'data-cle': 'coupe-' + k + q, 'aria-label': (k === 'a' ? 'Départ ' : 'Arrivée ') + q + ' en millimètres', onfocus: ev => ev.currentTarget.select(), onchange: ev => { const n = lireNombre(ev.currentTarget.value); if (n === null) { signaler('Écris un nombre.'); return; } coupe[k][q] = n; message = null; afficherCentre(); } }), 'mm');
   z.append(html('h2', {}, 'Ligne de coupe'), champC('a', 'x'), champC('a', 'y'), champC('b', 'x'), champC('b', 'y'), html('div', { class: 'ligneBoutons' }, html('button', { type: 'button', id: 'coupeV', onclick: () => { const x = (b.x0 + b.x1) / 2; coupe = { a: { x, y: b.y0 }, b: { x, y: b.y1 } }; afficher(); } }, 'Verticale au milieu'), html('button', { type: 'button', id: 'coupeH', onclick: () => { const y = (b.y0 + b.y1) / 2; coupe = { a: { x: b.x0, y }, b: { x: b.x1, y } }; afficher(); } }, 'Horizontale au milieu')), html('p', { class: 'aide' }, 'Les deux bouts de la ligne se déplacent aussi à la souris.'));
@@ -161,8 +197,8 @@ const BARRE = [
 ];
 const MENUS = [
   ['Fichier', () => [['Nouvelle étude', boiteNouvelle], ['Ouvrir…', ouvrir], ['Exemples…', boiteExemples], ['Reprendre la dernière étude', () => { const s = relire(); if (s) remplacer(s.etude); else signaler('Aucune étude gardée sur cet ordinateur.', 'info'); }], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Dessin en image (PNG)', exporterPng], ['Éditer la notice', editer]]],
-  ['Modéliser', () => ETAPES.map(([k, n]) => [n, () => { vueE = 'modele'; etape = k; outil = null; afficher(); }])],
-  ['Résultats', () => VUES.slice(1).map(([k, n]) => [n, () => montrer(k)])],
+  ['Modéliser', () => etapes().map(([k, n]) => [n, () => { vueE = 'modele'; etape = k; outil = null; afficher(); }])],
+  ['Résultats', () => VUES.slice(1).filter(([k]) => fam() === 'ela' || (k !== 'deformee' && k !== 'comparaison')).map(([k, n]) => [n, () => montrer(k)])],
   ['Affichage', () => [['Zoom +', () => zoomer(1.6), '+'], ['Zoom −', () => zoomer(1 / 1.6), '−'], ['Tout voir', toutVoir, '0'], ['Maillage', () => { voirMaillage = !voirMaillage; afficher(); }, '', voirMaillage], ['Lecture facilitée', () => { if (affichage.reg.facile) reglagesParDefaut(); else changerReglages(D.reglagesFaciles()); }, '', affichage.reg.facile], ['Réglages d\'affichage…', boiteReglages], ['Réglages par défaut', reglagesParDefaut], ['Lire à voix haute', lireTout, 'V'], ['Loupe', loupe, 'L', loupeOuverte()]]]
 ];
 function construire() {
@@ -184,11 +220,13 @@ function montrer(v) {
   if (v !== 'modele') {
     if (vide()) { signaler('Choisis d\'abord une forme ou un exemple.', 'info'); return; }
     if (v === 'comparaison' && !et.reference) { signaler('Garde d\'abord une pièce A.', 'info'); return; }
+    if (fam() !== 'ela' && (v === 'deformee' || v === 'comparaison')) { signaler(fam() === 'th' ? 'En thermique, regarde la carte des températures.' : 'Pour une plaque, la carte de la flèche montre la déformée.', 'info'); return; }
     lancerCalcul();
     if (!bon()) { signaler(res.R.message, 'info'); return; }
   }
   vueE = v; message = null; outil = null; sonde = null;
   if (v === 'coupe' && !coupe) { const b = enveloppe(et), x = (b.x0 + b.x1) / 2; coupe = { a: { x, y: b.y0 }, b: { x, y: b.y1 } }; if (grandeur === 'vm') grandeur = 'sx'; }
+  if (v === 'carte' || v === 'coupe') { const g = grandeursEf(et, res.R.T); if (!g[grandeur]) grandeur = Object.keys(g)[0]; }
   afficher();
 }
 function prendre(o) { traceEnCours = false; outil = outil && outil.t === o.t && outil.d === o.d ? null : o; message = null; vueE = 'modele'; afficher(); if (outil && auClavier) { const c = $('[data-outilchamp]'); (c && outil.t === 'charge' ? c : $('#dessin')).focus({ preventScroll: true }); } }
@@ -206,7 +244,7 @@ const texteOutil = () => {
   const v = valeurs;
   if (outil.t === 'point') return traceEnCours || tracant() ? 'clique les points l\'un après l\'autre.' : 'clique près d\'un côté.';
   if (outil.t === 'libre') return 'clique dans la pièce.';
-  if (outil.t === 'blocage') return 'clique sur un côté ou un point' + (v.v ? ' (déplacement imposé ' + fr(v.v) + ' mm)' : '') + '.';
+  if (outil.t === 'blocage') return (outil.d === 'T' ? 'T = ' + fr(v.Tb) + ' °C : ' : '') + 'clique sur un côté' + (outil.d === 'sym' ? ' droit' : ' ou un point') + (fam() === 'ela' && v.v ? ' (déplacement imposé ' + fr(v.v) + ' mm)' : '') + '.';
   const c = CHARGES_EF[outil.d];
   return c.champs.filter(q => et.type !== 'AXI' || q[0] !== 'Fx').map(q => q[0] + ' = ' + fr(v[q[0]]) + ' ' + q[2]).join(', ') + ' : clique sur un ' + (c.sur === 'cote' ? 'côté' : 'point') + '.';
 };
@@ -215,7 +253,7 @@ function afficherOutil() {
   const o = $('#outil');
   o.classList.toggle('actif', !!outil); o.replaceChildren();
   if (outil) o.append(html('strong', {}, 'Outil : ' + nomOutil()), ' – ' + texteOutil() + ' ', html('span', { class: 'fin' }, 'Échap ou clic droit pour arrêter.'), html('button', { type: 'button', id: 'arreter', onclick: arreterOutil }, 'Arrêter'));
-  else o.append(vide() ? 'Choisis une forme ou un exemple.' : (vueE === 'carte' ? 'Clique dans la pièce pour lire les valeurs.' : (vueE === 'coupe' ? 'Déplace les deux bouts de la ligne de coupe.' : (vueE === 'modele' ? 'Suis les étapes, de 1 à 5, dans la liste. Le calcul se fait tout seul.' : 'Résultat à jour.'))));
+  else o.append(vide() ? 'Choisis une forme ou un exemple.' : (vueE === 'carte' ? 'Clique dans la pièce pour lire les valeurs.' + (res && res.R && res.R.famille === 'th' && et.transitoire ? ' Choisis l\'instant dans la liste.' : '') : (vueE === 'coupe' ? 'Déplace les deux bouts de la ligne de coupe.' : (vueE === 'modele' ? 'Suis les étapes, de 1 à 5, dans la liste. Le calcul se fait tout seul.' : 'Résultat à jour.'))));
 }
 const tracant = () => et.contours.length === 1 && et.contours[0].type === 'poly' && et.contours[0].pts.length < 3;
 function afficherCentre() {
@@ -226,7 +264,8 @@ function afficherCentre() {
   ['zoomplus', 'zoommoins', 'tout'].forEach(k => { $('#b-' + k).disabled = vide() || (k !== 'zoomplus' && zoom.z <= 1); });
   $('#b-loupe').classList.toggle('actif', loupeOuverte()); $('#b-loupe').setAttribute('aria-pressed', loupeOuverte());
   majLire();
-  document.querySelectorAll('#onglets button').forEach(q => { q.classList.toggle('actif', q.dataset.vue === vueE); q.setAttribute('aria-selected', q.dataset.vue === vueE); q.hidden = q.dataset.vue === 'comparaison' && !et.reference; });
+  document.querySelectorAll('#onglets button').forEach(q => { q.classList.toggle('actif', q.dataset.vue === vueE); q.setAttribute('aria-selected', q.dataset.vue === vueE); q.hidden = (q.dataset.vue === 'comparaison' && (!et.reference || fam() !== 'ela')) || (q.dataset.vue === 'deformee' && fam() !== 'ela'); });
+  $('#b-comparer').disabled = fam() !== 'ela';
   $('#onglets').hidden = vide();
   $('#galerie').hidden = !vide(); if (vide()) galerie();
   const comp = vueE === 'comparaison' && bon();
@@ -244,13 +283,14 @@ function afficherMessage() {
   const s = vide() && !message && relire();
   if (s) { m.hidden = false; m.className = 'info'; m.append('Étude gardée sur cet ordinateur : ' + (s.etude.titre || 'sans nom') + ' (' + new Date(s.date).toLocaleDateString('fr-FR') + '). ', html('button', { type: 'button', id: 'reprendre', onclick: () => remplacer(s.etude) }, 'Reprendre'), ' ', html('button', { type: 'button', id: 'oublier', onclick: () => { try { stockage().removeItem(CLE_EF); } catch (err) { /* rien */ } afficher(); } }, 'Effacer')); }
 }
-function texteSonde() { const g = valeursPiece(res.R, sonde.x, sonde.y), n = grandeursEf(et, res.R.T); if (!g) return 'Ce point n\'est pas dans la pièce.'; return 'Point (' + fr(+sonde.x.toFixed(2)) + ' ; ' + fr(+sonde.y.toFixed(2)) + ') : ' + ['vm', 'sx', 'sy', 'txy'].concat(n.sz ? ['sz'] : [], ['dep'], n.T ? ['T'] : []).map(k => n[k][0].split(' (')[0] + ' ' + frCourt(g[k], 4) + ' ' + n[k][1]).join(' ; ') + '.'; }
+function texteSonde() { const g = valeursPiece(res.R, sonde.x, sonde.y), n = grandeursEf(et, res.R.T); if (!g) return 'Ce point n\'est pas dans la pièce.'; if (res.R.famille) return 'Point (' + fr(+sonde.x.toFixed(2)) + ' ; ' + fr(+sonde.y.toFixed(2)) + ')' + (res.R.famille === 'th' && et.transitoire ? ', à ' + fr(+res.R.temps.toPrecision(6)) + ' s' : '') + ' : ' + Object.keys(n).map(k => n[k][0] + ' ' + frCourt(g[k], 4) + ' ' + n[k][1]).join(' ; ') + '.'; return 'Point (' + fr(+sonde.x.toFixed(2)) + ' ; ' + fr(+sonde.y.toFixed(2)) + ') : ' + ['vm', 'sx', 'sy', 'txy'].concat(n.sz ? ['sz'] : [], ['dep'], n.T ? ['T'] : []).map(k => n[k][0].split(' (')[0] + ' ' + frCourt(g[k], 4) + ' ' + n[k][1]).join(' ; ') + '.'; }
 function texteCoupe() { const gr = grandeursEf(et, res.R.T)[grandeur], l = coupeEf(res.R, coupe.a, coupe.b, 120).filter(q => q.g); if (!l.length || !gr) return 'La ligne de coupe ne traverse pas la pièce.'; const tri = l.slice().sort((a, b) => a.g[grandeur] - b.g[grandeur]), a = tri[0], b = tri[tri.length - 1], f = v => frCourt(Math.abs(v) < 1e-9 ? 0 : v, 4) + ' ' + gr[1], ou = q => ' à ' + frCourt(q.d, 4) + ' mm de A'; return 'De A vers B, ' + gr[0] + ' : ' + f(l[0].g[grandeur]) + ' au début, ' + f(l[l.length - 1].g[grandeur]) + ' à la fin ; minimum ' + f(a.g[grandeur]) + ou(a) + ', maximum ' + f(b.g[grandeur]) + ou(b) + '.'; }
-function lignesKt() { const k = ktEf(et, res.R); return k && k.kt ? [['Coefficient de concentration Kt', frCourt(k.kt, 3), 'σ max / σnom = ' + frCourt(Math.abs(k.smax), 4) + ' / ' + frCourt(k.snom, 4) + ' MPa']] : []; }
+function lignesKt() { if (res.R.famille) return []; const k = ktEf(et, res.R); return k && k.kt ? [['Coefficient de concentration Kt', frCourt(k.kt, 3), 'σ max / σnom = ' + frCourt(Math.abs(k.smax), 4) + ' / ' + frCourt(k.snom, 4) + ' MPa']] : []; }
 /** Point choisi : contraintes, cercle de Mohr dessiné et décrit. */
 function blocPoint() {
   const g = valeursPiece(res.R, sonde.x, sonde.y);
   if (!g) return '';
+  if (res.R.famille) { const n = grandeursEf(et, res.R.T); return html('div', { id: 'blocPoint' }, html('h3', {}, 'Point (' + fr(+sonde.x.toFixed(2)) + ' ; ' + fr(+sonde.y.toFixed(2)) + ')'), html('table', {}, html('tbody', {}, Object.keys(n).map(k => html('tr', {}, html('th', { scope: 'row' }, n[k][0]), html('td', {}, frCourt(g[k], 4) + ' ' + n[k][1]))))), html('h2', {}, 'Toute la pièce')); }
   const m = mohrEf(g), n = grandeursEf(et, res.R.T), f = v => frCourt(Math.abs(v) < 1e-9 * (Math.abs(m.c) + m.R + 1e-12) ? 0 : v, 4), r = et.type === 'AXI' ? 'r' : 'x', s = svg('svg', { id: 'mohr', viewBox: '0 0 260 190', role: 'img', 'aria-label': texteMohr(et, g) });
   const lo = Math.min(m.extremes[2], 0), hi = Math.max(m.extremes[0], 0), t = Math.max(m.tMax, (hi - lo) / 8, 1e-12), k = Math.min(220 / ((hi - lo) || 1), 70 / t), ox = 20 - k * lo, oy = 100, X2 = v => ox + k * v, Y2 = v => oy - k * v;
   svg('line', { x1: 8, y1: oy, x2: 252, y2: oy, class: 'axeMohr' }, s); svg('line', { x1: X2(0), y1: 14, x2: X2(0), y2: 186, class: 'axeMohr' }, s); texteSvg(s, 250, oy - 6, 'σ', { 'text-anchor': 'end', class: 'texteMohr' }); texteSvg(s, X2(0) + 6, 22, 'τ', { class: 'texteMohr' });
@@ -268,9 +308,10 @@ function afficherResultats() {
   z.replaceChildren(html('h2', {}, 'Résultats'));
   if (calculEnCours || !res) z.append(html('p', { class: 'aide' }, 'Calcul…'));
   else if (!res.R.ok) z.append(html('p', {}, res.R.message), res.R.mouvements && res.R.mouvements.length > 1 ? html('ul', {}, res.R.mouvements.map(q => html('li', {}, q))) : '');
-  else z.append(sonde && vueE === 'carte' ? blocPoint() : '', html('table', {}, html('tbody', {}, lignesKt().concat(lignesPlaque(et, res.R)).map(l => html('tr', {}, html('th', { scope: 'row' }, l[0], l[2] ? html('em', {}, ' ' + l[2]) : ''), html('td', {}, l[1]))))), html('p', { class: 'aide' }, 'Hypothèses : ' + TYPES_EF[et.type].court + ', matériau élastique et isotrope, petits déplacements.'));
+  else z.append(sonde && vueE === 'carte' ? blocPoint() : '', html('table', {}, html('tbody', {}, lignesKt().concat(lignesPlaque(et, res.R)).map(l => html('tr', {}, html('th', { scope: 'row' }, l[0], l[2] ? html('em', {}, ' ' + l[2]) : ''), html('td', {}, l[1]))))), html('p', { class: 'aide' }, hypotheses()));
   if (affichage.reg.facile) z.append(html('h2', {}, 'Description'), html('ul', {}, decrirePlaque(et).map(t => html('li', {}, t))));
 }
+function hypotheses() { return 'Hypothèses : ' + TYPES_EF[et.type].court + ({ ela: ', matériau élastique et isotrope, petits déplacements.', th: ', matériau homogène, conductivité constante, ' + (et.transitoire ? 'méthode de Crank-Nicolson en temps.' : 'régime permanent.'), pla: ' : épaisseur petite devant la portée, matériau élastique isotrope, petites flèches.' })[fam()]; }
 function galerie() {
   const z = $('#galerie');
   if (z.childElementCount) return;
@@ -283,7 +324,7 @@ function vignette(k) {
   const e = plaqueVide(), g = svg('svg', { viewBox: '0 0 120 100', 'aria-hidden': 'true' });
   choisirFormeEf(e, k);
   const b = enveloppe(e);
-  if (e.type === 'AXI') b.x0 = 0;
+  if (revolutionEf(e.type)) b.x0 = 0;
   const q = Math.min(96 / (b.x1 - b.x0), 80 / (b.y1 - b.y0)), X2 = x => 60 + q * (x - (b.x0 + b.x1) / 2), Y2 = y => 50 - q * (y - (b.y0 + b.y1) / 2);
   svg('path', { d: chemin(e.contours, X2, Y2), class: 'matiereSection', 'fill-rule': 'evenodd' }, g);
   if (e.type === 'AXI') svg('line', { x1: X2(0), y1: 4, x2: X2(0), y2: 96, class: 'axeSection' }, g);
@@ -307,7 +348,7 @@ function cadreEf() {
   const l = et.contours.flatMap(c => (c.type === 'cercle' ? [{ x: c.x - c.r, y: c.y - c.r }, { x: c.x + c.r, y: c.y + c.r }] : c.pts));
   if (traceEnCours || tracant()) return { x0: -20, x1: 320, y0: -20, y1: 220 };
   const f = q => l.map(p => p[q]), b = { x0: Math.min(...f('x')), x1: Math.max(...f('x')), y0: Math.min(...f('y')), y1: Math.max(...f('y')) };
-  if (et.type === 'AXI') b.x0 = Math.min(b.x0, 0);
+  if (revolutionEf(et.type)) b.x0 = Math.min(b.x0, 0);
   return b;
 }
 function dessiner() {
@@ -324,7 +365,7 @@ function dessiner() {
   plan = D.creerPlan([2, 2, geo.W - 2, geo.H - 2], 2);
   const g = svg('g', { id: 'gSection' }, s);
   if (affichage.reg.quadrillage && vueE === 'modele') grille(g);
-  if (et.type === 'AXI') { svg('line', { x1: X(0), y1: 4, x2: X(0), y2: geo.H - 4, class: 'axeSection' }, g); texteSvg(g, X(0) + 5, 16, 'axe', { class: 'discret' }); plan.rect([X(0), 2, X(0) + 34, 20]); }
+  if (revolutionEf(et.type)) { svg('line', { x1: X(0), y1: 4, x2: X(0), y2: geo.H - 4, class: 'axeSection' }, g); texteSvg(g, X(0) + 5, 16, 'axe', { class: 'discret' }); plan.rect([X(0), 2, X(0) + 34, 20]); }
   if (carteVue) dessinerCarte(g);
   else if (bon() && vueE === 'deformee') dessinerDeformee(g);
   else {
@@ -357,33 +398,49 @@ function dessinerSupports(g) {
   et.blocages.forEach(b => {
     const s = l.find(q => q.cle === b.sur);
     if (!s) return;
-    const nom = texteBlocage(et, b);
-    if (s.genre === 'point') symbole(g, X(s.x), Y(s.y), 0, 1, b.d, nom);
+    const nom = texteBlocage(et, b), d = { w: 'y', enc: 'xy' }[b.d] || b.d;
+    if (b.d === 'T') { temperatureImposee(g, s, b, nom); return; }
+    if (b.d === 'sym') { const o = versDehors(s.aretes[0], 0.5); svg('path', { d: cheminAretes(s.aretes, X, Y), class: 'axeSym', 'data-bulle': nom }, g); etiquette(g, 'symétrie', X(o.p.x), Y(o.p.y), { classe: 'discret', petit: true }); return; }
+    if (s.genre === 'point') symbole(g, X(s.x), Y(s.y), 0, 1, d, nom);
     else {
       const sens = sensContour(b.sur), n = Math.max(1, Math.round(s.L * geo.k / 46));
       svg('path', { d: cheminAretes(s.aretes, X, Y), class: 'coteBloque' }, g);
-      for (let i = 0; i < n; i++) { const pos = (i + 0.5) / n * s.aretes.length, k = Math.min(s.aretes.length - 1, Math.floor(pos)), o = versDehors(s.aretes[k], pos - k); symbole(g, X(o.p.x), Y(o.p.y), o.nx * sens, o.ny * sens, b.d, nom); }
+      for (let i = 0; i < n; i++) { const pos = (i + 0.5) / n * s.aretes.length, k = Math.min(s.aretes.length - 1, Math.floor(pos)), o = versDehors(s.aretes[k], pos - k); symbole(g, X(o.p.x), Y(o.p.y), o.nx * sens, o.ny * sens, d, nom); }
     }
   });
   // charges
   et.charges.forEach(c => {
     const s = l.find(q => q.cle === c.sur);
     if (!s) return;
-    const t = { pression: 'p = ' + fr(c.p) + ' MPa', temperature: 'T = ' + fr(c.T) + ' °C' }[c.type] || [c.Fx ? 'Fx = ' + fr(c.Fx) + ' N' : '', c.Fy ? 'Fy = ' + fr(c.Fy) + ' N' : ''].filter(Boolean).join(', '), gc = svg('g', { class: 'charge', 'data-bulle': texteCharge(et, c) }, g);
+    const t = { pression: 'p = ' + fr(c.p) + ' MPa', temperature: 'T = ' + fr(c.T) + ' °C', convection: 'h = ' + fr(c.h) + ', air ' + fr(c.Tf) + ' °C', flux: 'q = ' + fr(c.q) + ' W/m²', source: 'P = ' + fr(c.P) + ' W', forceZ: 'Fz = ' + fr(c.Fz) + ' N', ligneZ: 'Fz = ' + fr(c.Fz) + ' N' }[c.type] || [c.Fx ? 'Fx = ' + fr(c.Fx) + ' N' : '', c.Fy ? 'Fy = ' + fr(c.Fy) + ' N' : ''].filter(Boolean).join(', '), gc = svg('g', { class: 'charge', 'data-bulle': texteCharge(et, c) }, g);
+    if (c.type === 'source') { const x = X(s.x), y = Y(s.y); svg('circle', { cx: x, cy: y, r: 6, class: 'flecheCharge' }, gc); svg('path', { d: [0, 1, 2, 3, 4, 5, 6, 7].map(i => { const a = i * Math.PI / 4; return 'M' + (x + 9 * Math.cos(a)) + ',' + (y + 9 * Math.sin(a)) + 'L' + (x + 16 * Math.cos(a)) + ',' + (y + 16 * Math.sin(a)); }).join(''), class: 'flecheCharge' }, gc); etiquette(g, t, x, y, { classe: 'texteCharge', ecart: 18 }); return; }
+    if (c.type === 'forceZ') { const x = X(s.x), y = Y(s.y); forceZ(gc, x, y, c.Fz); etiquette(g, t, x, y, { classe: 'texteCharge', ecart: 12 }); return; }
     if (c.type === 'force') { const a = Math.atan2(-c.Fy, c.Fx), x = X(s.x), y = Y(s.y); fleche(gc, x - 44 * Math.cos(a), y - 44 * Math.sin(a), x - 3 * Math.cos(a), y - 3 * Math.sin(a), 'flecheCharge'); etiquette(g, t, x - 44 * Math.cos(a), y - 44 * Math.sin(a), { classe: 'texteCharge' }); return; }
     const sens = sensContour(c.sur), n = Math.max(2, Math.round(s.L * geo.k / 30));
     let der = null;
     for (let i = 0; i < n; i++) {
       const pos = (i + 0.5) / n * s.aretes.length, k = Math.min(s.aretes.length - 1, Math.floor(pos)), o = versDehors(s.aretes[k], pos - k), x = X(o.p.x), y = Y(o.p.y), nx = o.nx * sens, ny = -o.ny * sens;
-      if (c.type === 'temperature') { svg('circle', { cx: x + 8 * nx, cy: y + 8 * ny, r: 4, class: 'pointT' }, gc); der = der || [x + 10 * nx, y + 10 * ny]; } else if (c.type === 'pression') { const d1 = c.p > 0 ? 28 : 3, d2 = c.p > 0 ? 3 : 28; fleche(gc, x + d1 * nx, y + d1 * ny, x + d2 * nx, y + d2 * ny, 'flecheCharge'); if (i === Math.floor(n / 2)) der = [x + 30 * nx, y + 30 * ny]; } else { const a = Math.atan2(-c.Fy, c.Fx); fleche(gc, x - 28 * Math.cos(a), y - 28 * Math.sin(a), x - 3 * Math.cos(a), y - 3 * Math.sin(a), 'flecheCharge'); if (i === Math.floor(n / 2)) der = [x - 30 * Math.cos(a), y - 30 * Math.sin(a)]; }
+      if (c.type === 'convection') { svg('path', { d: `M${x + 6 * nx},${y + 6 * ny}q${4 * nx + 4 * ny},${4 * ny - 4 * nx} ${8 * nx},${8 * ny}t${8 * nx},${8 * ny}t${8 * nx},${8 * ny}`, class: 'traitConvection' }, gc); if (i === Math.floor(n / 2)) der = [x + 30 * nx, y + 30 * ny]; } else if (c.type === 'flux') { const d1 = c.q > 0 ? 28 : 3, d2 = c.q > 0 ? 3 : 28; fleche(gc, x + d1 * nx, y + d1 * ny, x + d2 * nx, y + d2 * ny, 'flecheFlux'); if (i === Math.floor(n / 2)) der = [x + 30 * nx, y + 30 * ny]; } else if (c.type === 'ligneZ') { forceZ(gc, x + 10 * nx, y + 10 * ny, c.Fz); if (i === Math.floor(n / 2)) der = [x + 22 * nx, y + 22 * ny]; } else if (c.type === 'temperature') { svg('circle', { cx: x + 8 * nx, cy: y + 8 * ny, r: 4, class: 'pointT' }, gc); der = der || [x + 10 * nx, y + 10 * ny]; } else if (c.type === 'pression') { const d1 = c.p > 0 ? 28 : 3, d2 = c.p > 0 ? 3 : 28; fleche(gc, x + d1 * nx, y + d1 * ny, x + d2 * nx, y + d2 * ny, 'flecheCharge'); if (i === Math.floor(n / 2)) der = [x + 30 * nx, y + 30 * ny]; } else { const a = Math.atan2(-c.Fy, c.Fx); fleche(gc, x - 28 * Math.cos(a), y - 28 * Math.sin(a), x - 3 * Math.cos(a), y - 3 * Math.sin(a), 'flecheCharge'); if (i === Math.floor(n / 2)) der = [x - 30 * Math.cos(a), y - 30 * Math.sin(a)]; }
     }
     if (der) etiquette(g, t, der[0], der[1], { classe: 'texteCharge', cotes: 'hdbg' });
   });
-  if (et.poids) { const x = geo.W - 60, y = 26; fleche(g, x, y, x, y + 36, 'flecheCharge'); texteSvg(g, x - 8, y + 20, 'poids propre', { class: 'texteCharge', 'text-anchor': 'end' }); plan.rect([x - 110, y - 6, x + 10, y + 42]); }
+  if (et.poids && fam() === 'ela') { const x = geo.W - 60, y = 26; fleche(g, x, y, x, y + 36, 'flecheCharge'); texteSvg(g, x - 8, y + 20, 'poids propre', { class: 'texteCharge', 'text-anchor': 'end' }); plan.rect([x - 110, y - 6, x + 10, y + 42]); }
   if (et.rotation) { texteSvg(g, 12, geo.H - 12, 'rotation ' + fr(et.rotation) + ' tr/min', { class: 'texteCharge' }); plan.rect([4, geo.H - 28, 200, geo.H]); }
+  const glob = [fam() === 'th' && et.Q ? 'source ' + fr(et.Q) + ' W/m³' : '', fam() === 'pla' && et.q ? 'charge ' + fr(et.q) + ' kN/m² sur toute la plaque' : '', fam() === 'pla' && et.poids ? 'poids propre' : '', fam() === 'th' && et.transitoire ? 'transitoire : ' + fr(et.transitoire.duree) + ' s, départ à ' + fr(et.transitoire.Ti) + ' °C' : ''].filter(Boolean);
+  glob.forEach((t, i) => { texteSvg(g, 12, geo.H - 12 - 20 * i, t, { class: 'texteCharge' }); plan.rect([4, geo.H - 28 - 20 * i, 20 + largeurT(t, 13), geo.H - 8 - 20 * i]); });
   if (et.dT) { texteSvg(g, 12, geo.H - 32, 'échauffement ' + fr(et.dT) + ' °C', { class: 'texteCharge' }); plan.rect([4, geo.H - 48, 200, geo.H - 26]); }
   // zones cliquables
   l.filter(s => s.genre === 'cote').forEach(s => svg('path', { d: cheminAretes(s.aretes, X, Y), class: 'priseCote' + (outil && pret(s) ? ' pret' : '') + (choisi === s.cle ? ' choisi' : ''), 'data-sur': s.cle, 'data-bulle': s.nom.charAt(0).toUpperCase() + s.nom.slice(1) + ', ' + fr(+s.L.toPrecision(5)) + ' mm' }, g));
+}
+/** Plaque vue de dessus : force vers le bas (croix dans un cercle) ou vers le haut (point dans un cercle). */
+function forceZ(g, x, y, Fz) { svg('circle', { cx: x, cy: y, r: 7, class: 'flecheCharge' }, g); if (Fz < 0) svg('path', { d: `M${x - 5},${y - 5}L${x + 5},${y + 5}M${x - 5},${y + 5}L${x + 5},${y - 5}`, class: 'flecheCharge' }, g); else svg('circle', { cx: x, cy: y, r: 2, class: 'flecheCharge pleine' }, g); }
+/** Température imposée : côté épais et pastilles, ou pastille sur un point. */
+function temperatureImposee(g, s, b, nom) {
+  const o = svg('g', { class: 'liaison', 'data-bulle': nom }, g), t = 'T = ' + fr(b.v || 0) + ' °C';
+  if (s.genre === 'point') { svg('circle', { cx: X(s.x), cy: Y(s.y), r: 7, class: 'pointT' }, o); etiquette(g, t, X(s.x), Y(s.y), { classe: 'texteCharge', ecart: 10 }); return; }
+  svg('path', { d: cheminAretes(s.aretes, X, Y), class: 'coteTemperature' }, o);
+  const sens = sensContour(b.sur), q = versDehors(s.aretes[Math.floor(s.aretes.length / 2)], s.aretes.length > 1 ? 0 : 0.5);
+  etiquette(g, t, X(q.p.x) + 14 * q.nx * sens, Y(q.p.y) - 14 * q.ny * sens, { classe: 'texteCharge', cotes: 'hdbg' });
 }
 /** Symbole d'une liaison en (x, y), direction sortante (nx, ny). Encastrement : hachures ; glissière : triangle et rouleaux. */
 function symbole(g, x, y, nx, ny, d, nom) {
@@ -419,22 +476,31 @@ function dessinerDeformee(g) {
 }
 const BANDES = 8;
 function dessinerCarte(g) {
-  const R = res.R, gr = grandeursEf(et, R.T)[grandeur] || ['Von Mises', 'MPa'], v = R.champs[grandeur] || R.champs.vm, e = R.hors[grandeur] || R.hors.vm, signe = e.min < -1e-9 * Math.abs(e.max) && grandeur !== 'T' && grandeur !== 'vm', m = Math.max(Math.abs(e.min), Math.abs(e.max)) || 1, n = signe ? 4 : BANDES, bas = signe ? 0 : (grandeur === 'T' || e.min > 0.5 * e.max ? e.min : 0), etend = (signe ? m : e.max - bas) || 1, noms = [], seuils = [];
-  if (signe) { for (let i = n; i >= 1; i--) noms.push('bc' + i); for (let i = 1; i <= n; i++) noms.push('bt' + i); for (let i = 1 - n; i < n; i++) seuils.push(m * i / n); } else { for (let i = 1; i <= n; i++) noms.push('bq' + i); for (let i = 1; i < n; i++) seuils.push(bas + etend * i / n); }
+  let R = res.R, gr = grandeursEf(et, R.T)[grandeur] || ['Von Mises', 'MPa'], v = R.champs[grandeur] || R.champs.vm, e = R.hors[grandeur] || R.hors.vm, signe = e.min < -1e-9 * Math.abs(e.max) && grandeur !== 'T' && grandeur !== 'vm', m = Math.max(Math.abs(e.min), Math.abs(e.max)) || 1, n = signe ? 4 : BANDES, bas = signe ? 0 : (grandeur === 'T' || e.min > 0.5 * e.max ? e.min : 0), etend = (signe ? m : e.max - bas) || 1, noms = [], seuils = [];
+  const chaud = R.famille && grandeur === 'T';
+  if (R.famille) {
+    // thermique et plaques : températures du froid (bleu) au chaud (orange) ; deux couleurs seulement si la grandeur change de signe
+    signe = !chaud && e.min < -1e-6 * m && e.max > 1e-6 * m; n = chaud ? 8 : (signe ? 4 : BANDES); bas = e.min; etend = (e.max - e.min) || 1;
+    if (chaud) { for (let i = 4; i >= 1; i--) noms.push('bc' + i); for (let i = 1; i <= 4; i++) noms.push('bt' + i); }
+    else if (!signe) { const inv = Math.abs(e.min) > Math.abs(e.max); for (let i = 1; i <= n; i++) noms.push('bq' + (inv ? n + 1 - i : i)); }
+  }
+  if (signe) { for (let i = n; i >= 1; i--) noms.push('bc' + i); for (let i = 1; i <= n; i++) noms.push('bt' + i); for (let i = 1 - n; i < n; i++) seuils.push(m * i / n); } else { if (!R.famille) for (let i = 1; i <= n; i++) noms.push('bq' + i); for (let i = 1; i < n; i++) seuils.push(bas + etend * i / n); }
   if (!R.nulle || grandeur === 'T' || grandeur === 'u' || grandeur === 'v' || grandeur === 'dep') { const c = cheminsBandes(R.m.tri, k => [X(R.m.noeuds[k].x), Y(R.m.noeuds[k].y), v[k]], seuils); Object.keys(c).forEach(k => svg('path', { d: c[k], class: 'bande ' + noms[k] }, g)); }
   if (voirMaillage) dessinerMaillage(g, R.m.noeuds);
   svg('path', { d: chemin(et.contours, X, Y), class: 'contourCarte', 'fill-rule': 'evenodd' }, g);
   const L = [], f = x => (Math.abs(x) < 1e-9 * etend ? '0' : frCourt(x, 3)), titre = gr[0] + ' (' + gr[1] + ')' + (signe && /σ|principale/.test(gr[0]) ? ', + traction, − compression' : '');
-  if (signe) { for (let i = n; i >= 1; i--) L.push(['bt' + i, '+' + f(m * i / n)]); for (let i = 1; i <= n; i++) L.push(['bc' + i, '−' + f(m * i / n)]); } else for (let i = n; i >= 1; i--) L.push(['bq' + i, f(bas + etend * i / n)]);
+  if (signe) { for (let i = n; i >= 1; i--) L.push(['bt' + i, '+' + f(m * i / n)]); for (let i = 1; i <= n; i++) L.push(['bc' + i, '−' + f(m * i / n)]); } else for (let i = n; i >= 1; i--) L.push([noms[i - 1], f(bas + etend * i / n)]);
   texteSvg(g, 12, 20, titre, { class: 'titreDiagramme', style: 'font-size:13px' });
   L.forEach(([c, t], i) => { svg('rect', { x: 12, y: 30 + 17 * i, width: 16, height: 14, class: 'bande ' + c }, g); texteSvg(g, 34, 41 + 17 * i, t, { style: 'font-size:12px' }); });
   plan.rect([0, 0, 100, 32 + 17 * L.length]); plan.rect([0, 0, largeurT(titre, 13) + 16, 28]);
   if (R.nulle && /MPa/.test(gr[1])) { etiquette(g, 'contraintes nulles', geo.W / 2, geo.H / 2, { classe: 'valeurExtreme' }); return; }
   if (/MPa/.test(gr[1]) && R.ext[grandeur] && (Math.abs(R.ext[grandeur].max) > 1.02 * m || Math.abs(R.ext[grandeur].min) > 1.02 * m)) R.sing.forEach(p => svg('circle', { cx: X(p.x), cy: Y(p.y), r: geo.k * R.rayon, class: 'angleVif' }, g));
   const marque = (k, val, nom) => { const x = X(R.m.noeuds[k].x), y = Y(R.m.noeuds[k].y); svg('circle', { cx: x, cy: y, r: 4.5, class: 'extreme' }, g); plan.rect([x - 5, y - 5, x + 5, y + 5]); etiquette(g, nom + ' ' + frCourt(val, 4) + ' ' + gr[1], x, y, { classe: 'valeurExtreme', ecart: 10, cotes: x < geo.W / 2 ? 'dhbg' : 'ghbd' }); };
-  marque(e.imax, e.max, 'maximum'); if (signe || bas) marque(e.imin, e.min, 'minimum');
-  if (voirDirections && !R.nulle) dessinerDirections(g);
-  if (sonde) facettes(g);
+  if (!R.famille) { marque(e.imax, e.max, 'maximum'); if (signe || bas) marque(e.imin, e.min, 'minimum'); }
+  else if (chaud || signe) { marque(e.imax, e.max, 'maximum'); marque(e.imin, e.min, 'minimum'); }
+  else { const bas2 = Math.abs(e.min) > Math.abs(e.max); marque(bas2 ? e.imin : e.imax, bas2 ? e.min : e.max, grandeur === 'w' ? 'flèche' : 'maximum'); }
+  if (voirDirections && R.famille === 'th') dessinerSensChaleur(g); else if (voirDirections && !R.nulle && !R.famille) dessinerDirections(g);
+  if (sonde && !R.famille) facettes(g); else if (sonde) { const x = X(sonde.x), y = Y(sonde.y); svg('path', { d: `M${x - 9},${y}h18M${x},${y - 9}v18`, class: 'sonde' }, g); }
 }
 function dessinerCoupe(g) {
   svg('line', { x1: X(coupe.a.x), y1: Y(coupe.a.y), x2: X(coupe.b.x), y2: Y(coupe.b.y), class: 'ligneCoupe' }, g);
@@ -448,6 +514,14 @@ function dessinerDirections(g) {
   l.forEach(q => [[q.s1, q.angle], [q.s2, q.angle + Math.PI / 2]].forEach(([s, a]) => { const L = 14 * Math.abs(s) / m; if (L < 1.5) return; const dx = L * Math.cos(a), dy = -L * Math.sin(a), x = X(q.x), y = Y(q.y), seg = 'M' + (x - dx).toFixed(1) + ',' + (y - dy).toFixed(1) + 'L' + (x + dx).toFixed(1) + ',' + (y + dy).toFixed(1); if (s >= 0) t += seg; else d += seg; }));
   svg('path', { d: t, class: 'dirTraction' }, g); svg('path', { d, class: 'dirCompression' }, g);
   texteSvg(g, geo.W - 12, geo.H - 28, 'trait plein : traction ; tirets : compression', { class: 'discret', 'text-anchor': 'end' }); plan.rect([geo.W - 300, geo.H - 44, geo.W, geo.H - 20]);
+}
+/** Thermique : petites flèches dans le sens de la chaleur, longueur selon la densité de flux. */
+function dessinerSensChaleur(g) {
+  const p = 34 / geo.k, b = { x0: (0 - geo.ox) / geo.k, x1: (geo.W - geo.ox) / geo.k, y0: (geo.oy - geo.H) / geo.k, y1: geo.oy / geo.k }, c = geo.cadre, l = [];
+  for (let x = Math.max(b.x0, c.x0) + p / 2; x < Math.min(b.x1, c.x1); x += p) for (let y = Math.max(b.y0, c.y0) + p / 2; y < Math.min(b.y1, c.y1); y += p) { const v = valeursPiece(res.R, x, y); if (v) l.push({ x, y, qx: v.qx, qy: v.qy }); }
+  const m = Math.max(...l.map(q => Math.hypot(q.qx, q.qy)), 1e-12);
+  l.forEach(q => { const L = 15 * Math.hypot(q.qx, q.qy) / m; if (L < 2) return; const a = Math.atan2(-q.qy, q.qx), x = X(q.x), y = Y(q.y), b = [x - L * Math.cos(a), y - L * Math.sin(a), x + L * Math.cos(a), y + L * Math.sin(a)]; fleche(g, ...b, 'flecheChaleurFond'); fleche(g, ...b, 'flecheChaleur'); });
+  texteSvg(g, geo.W - 12, geo.H - 28, 'flèches : sens de la chaleur, du chaud vers le froid', { class: 'discret', 'text-anchor': 'end' }); plan.rect([geo.W - 330, geo.H - 44, geo.W, geo.H - 20]);
 }
 /** Petit carré tourné selon les directions principales au point choisi, flèches sortantes en traction. */
 function facettes(g) {
@@ -493,6 +567,7 @@ function voirMaximum() { const e = res.R.hors[grandeur] || res.R.hors.vm, i = Ma
 const critereB = () => ({ vm: res.R.nulle ? 0 : res.R.hors.vm.max, dep: res.R.ext.dep.max, masse: res.R.masse });
 function comparerAB() {
   if (vide()) { signaler('Choisis d\'abord une forme ou un exemple.', 'info'); return; }
+  if (fam() !== 'ela') { signaler('La comparaison A / B est faite pour l\'élasticité.', 'info'); return; }
   if (et.reference) { montrer('comparaison'); return; }
   lancerCalcul();
   if (!bon()) { signaler(res.R.message, 'info'); return; }
@@ -507,7 +582,7 @@ function afficherComparaison() {
   $('#pageTexte').replaceChildren(tableauAB(l, 'A : ' + a.titre, 'B : ' + (et.titre || (et.forme ? FORMES_EF[et.forme.cle].nom : 'pièce')), texteEcart, false), html('p', { class: 'bilanAB' }, bilanCriteres(l, 'A', 'B')), html('p', { class: 'centre' }, html('button', { type: 'button', id: 'oublierA', onclick: () => { vueE = 'modele'; essayer(q => garderReferenceEf(q, null)); } }, 'Oublier la pièce A')));
 }
 function boiteNouvelle() { ouvrirBoite({ id: 'nouvelle', titre: 'Nouvelle étude', corps: [champ('titre', 'Nom de l\'étude (facultatif)', '', undefined, { autofocus: true })], valider: bo => { const v = plaqueVide(); v.titre = bo.querySelector('[name=titre]').value.trim(); v.reference = et.reference; remplacer(v); } }); }
-function boiteExemples() { const b = ouvrirBoite({ id: 'exemples', titre: 'Exemples', sansOK: true, corps: [html('div', { class: 'choixCarte' }, EXEMPLES_EF.map((q, i) => html('button', { type: 'button', 'data-exemple': i, onclick: () => { b.close(); const e = q.creer(); e.reference = et.reference; remplacer(e); } }, html('strong', {}, q.nom), html('span', { class: 'aide' }, ' – ' + q.aide))))] }); }
+function boiteExemples() { const b = ouvrirBoite({ id: 'exemples', titre: 'Exemples', sansOK: true, corps: FAMILLES_EF.flatMap(([f, nf]) => [html('h3', { class: 'exemplesFamille' }, nf), html('div', { class: 'choixCarte' }, EXEMPLES_EF.map((q, i) => [q, i]).filter(([q]) => (q.famille || 'ela') === f).map(([q, i]) => html('button', { type: 'button', 'data-exemple': i, onclick: () => { b.close(); const e = q.creer(); e.reference = et.reference; remplacer(e); } }, html('strong', {}, q.nom), html('span', { class: 'aide' }, ' – ' + q.aide))))]) }); }
 function nomFichier() { return (et.titre || 'piece').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'piece'; }
 function deposer(blob, nom) { const url = URL.createObjectURL(blob), a = html('a', { href: url, download: nom }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000); }
 function enregistrer() {
@@ -531,11 +606,19 @@ function exporterPng() {
 }
 function ouvrir() { $('#fichier').value = ''; $('#fichier').click(); }
 function contenuNotice() {
+  if (res.R.famille) return noticeAutre();
   const R = res.R, m = et.materiau, petit = 1e-6 * (Math.abs(R.somme.Fx) + Math.abs(R.somme.Fy) + Math.abs(R.somme.Rx) + Math.abs(R.somme.Ry) + 1e-6), n = v => frCourt(Math.abs(v) < petit ? 0 : v, 5);
   return html('div', { class: 'notice' }, html('h1', {}, 'Notice – Éléments finis'), html('p', {}, (et.titre ? 'Étude : ' + et.titre + '. ' : '') + 'Date : ' + new Date().toLocaleDateString('fr-FR') + '. Longueurs en mm.'), html('section', {}, html('h2', {}, 'Modèle'), decrirePlaque(et).map(t => html('p', {}, t)), html('p', {}, 'Matériau : ρ = ' + fr(m.rho) + ' kg/m³, α = ' + fr(m.alpha) + ' × 10⁻⁶/°C, limite ' + fr(m.sigmaE) + ' MPa. ' + (m.source ? 'Source : ' + m.source + '.' : 'Valeurs données par l\'utilisateur.'))),
     html('section', {}, html('h2', {}, 'Équilibre'), html('p', {}, (et.type === 'AXI' ? '' : 'Horizontal : charges ' + n(R.somme.Fx) + ' N, liaisons ' + n(R.somme.Rx) + ' N, somme ' + n(R.somme.Fx + R.somme.Rx) + ' N. ') + 'Vertical : charges ' + n(R.somme.Fy) + ' N, liaisons ' + n(R.somme.Ry) + ' N, somme ' + n(R.somme.Fy + R.somme.Ry) + ' N.' + (et.type === 'AXI' ? ' Forces sur le tour complet.' : (et.type === 'DP' ? ' Forces pour une tranche de 1 mm.' : '')))),
     html('section', {}, html('h2', {}, 'Résultats'), html('p', {}, phrasePlaque(et, R) + (lignesKt().length ? ' Kt = ' + lignesKt()[0][1] + ' (' + lignesKt()[0][2] + ').' : '') + (sonde && valeursPiece(R, sonde.x, sonde.y) ? ' Au point (' + fr(+sonde.x.toFixed(2)) + ' ; ' + fr(+sonde.y.toFixed(2)) + ') : ' + texteMohr(et, valeursPiece(R, sonde.x, sonde.y)) : '')), html('table', {}, html('tbody', {}, lignesPlaque(et, R).map(l => html('tr', {}, l.map(t => html('td', {}, t))))))),
     html('p', { class: 'aide' }, 'Hypothèses : ' + TYPES_EF[et.type].court + ', matériau élastique linéaire isotrope, petits déplacements. Méthode des éléments finis, triangles à 6 nœuds, contraintes lissées aux nœuds. Près d\'une force ou d\'un appui ponctuel, d\'un angle rentrant vif ou du bout d\'un encastrement, la contrainte théorique est infinie : ces zones ne comptent pas dans les maxima.'));
+}
+/** Notice de la thermique et des plaques. */
+function noticeAutre() {
+  const R = res.R, th = R.famille === 'th', m = th ? et.thermo : et.materiau;
+  return html('div', { class: 'notice' }, html('h1', {}, 'Notice – Éléments finis'), html('p', {}, (et.titre ? 'Étude : ' + et.titre + '. ' : '') + 'Date : ' + new Date().toLocaleDateString('fr-FR') + '. Longueurs en mm.'), html('section', {}, html('h2', {}, 'Modèle'), decrirePlaque(et).map(t => html('p', {}, t)), html('p', {}, (th ? 'Matériau : ρ = ' + fr(m.rho) + ' kg/m³, Cp = ' + fr(m.cp) + ' J/(kg·K). ' : 'Matériau : ρ = ' + fr(m.rho) + ' kg/m³, limite ' + fr(m.sigmaE) + ' MPa. ') + (m.source ? 'Source : ' + m.source + '.' : 'Valeurs données par l\'utilisateur.'))),
+    html('section', {}, html('h2', {}, 'Résultats'), html('p', {}, phrasePlaque(et, R) + (sonde && valeursPiece(R, sonde.x, sonde.y) ? ' ' + texteSonde() : '')), html('table', {}, html('tbody', {}, lignesPlaque(et, R).map(l => html('tr', {}, l.map(t => html('td', {}, t))))))),
+    html('p', { class: 'aide' }, hypotheses() + (th ? ' Triangles à 6 nœuds ; chaleur reçue par la pièce comptée positive.' : ' Triangles DKT ; moments par millimètre de largeur, négatifs quand la face du dessus est comprimée. Sous une force ou un appui ponctuel, le moment théorique est infini : ces zones ne comptent pas dans les maxima.')));
 }
 function editer() {
   if (vide()) { signaler('Choisis d\'abord une forme ou un exemple.', 'info'); return; }
@@ -561,7 +644,7 @@ function surGrille(px, py) { const a = v => +(Math.round(v / geo.pas) * geo.pas)
 function appliquer(sur) {
   if (!sur) { signaler('Clique plus près d\'un côté ou d\'un point.', 'info'); return; }
   let neuf = true;
-  if (outil.t === 'blocage') essayer(q => { neuf = poserBlocage(q, sur, outil.d, valeurs.v); }, () => signaler((neuf ? 'Liaison posée : ' : 'Liaison remplacée : ') + texteBlocage(et, et.blocages.find(b => b.sur === sur)) + '.', 'info', true));
+  if (outil.t === 'blocage') essayer(q => { neuf = poserBlocage(q, sur, outil.d, { ela: valeurs.v, th: valeurs.Tb }[fam()]); }, () => signaler((neuf ? 'Liaison posée : ' : 'Liaison remplacée : ') + texteBlocage(et, et.blocages.find(b => b.sur === sur)) + '.', 'info', true));
   else essayer(q => { neuf = poserCharge(q, outil.d, sur, et.type === 'AXI' ? Object.assign({}, valeurs, { Fx: 0 }) : valeurs); }, () => signaler((neuf ? 'Charge posée : ' : 'Charge remplacée : ') + texteCharge(et, et.charges.find(c => c.sur === sur && c.type === outil.d)) + '.', 'info', true));
 }
 function clic(ev) {
@@ -635,9 +718,14 @@ function clavier(ev) {
   const k = ev.key.toLowerCase(), f = k === 'z' && !ev.shiftKey ? annuler : (k === 'y' || k === 'z' ? retablir : { s: enregistrer, o: ouvrir }[k]);
   if (f) { ev.preventDefault(); f(); }
 }
+/** Premier point de la sonde au clavier : le milieu du cadre s'il est dans la pièce, sinon le nœud le plus proche. */
+function depart(b) { const c = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }; if (valeursPiece(res.R, c.x, c.y)) return c; const n = res.R.m.noeuds.reduce((a, q) => (Math.hypot(q.x - c.x, q.y - c.y) < Math.hypot(a.x - c.x, a.y - c.y) ? q : a)); return { x: n.x, y: n.y }; }
 /** Flèches : passer d'un côté ou d'un point à l'autre ; Entrée : poser l'outil actif ; Maj + flèches : déplacer le point. */
 function clavierDessin(ev) {
-  if (vueE === 'carte' && bon() && /^Arrow/.test(ev.key)) { const b = geo.cadre, p = geo.pas, s = sonde || { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key], n = { x: s.x + d[0] * p, y: s.y + d[1] * p }; sonde = n; message = null; afficherCentre(); afficherResultats(); annoncerTexte(texteSonde()); return true; }
+  if (vueE === 'carte' && bon() && /^Arrow/.test(ev.key)) { const b = geo.cadre, p = geo.pas, s = sonde || depart(b), d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key], dedans = q => !!valeursPiece(res.R, q.x, q.y); let n = null;
+    // on saute un trou ou une encoche ; au bord, la sonde reste où elle est
+    for (let k = 1; k <= 40 && !n; k++) { const q = { x: s.x + d[0] * p * k, y: s.y + d[1] * p * k }; if (dedans(q)) n = q; }
+    const bord = !n && dedans(s); sonde = n || s; message = null; afficherCentre(); afficherResultats(); annoncerTexte((bord ? 'Bord de la pièce. ' : '') + texteSonde()); return true; }
   const l = supports(et);
   if (!l.length || vueE !== 'modele') return false;
   const i = l.findIndex(s => s.cle === choisi), s = l[i];

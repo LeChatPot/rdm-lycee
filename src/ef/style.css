@@ -17,3 +17,10 @@
 .pieceAvant { fill: none; stroke: var(--discret); stroke-dasharray: 5 4; } .deformeeEf { fill: var(--courbe); fill-opacity: .25; stroke: var(--courbe); stroke-width: 2; }
 .ligneCoupe { stroke: var(--noeud); stroke-width: 2; stroke-dasharray: 8 4; } .courbeCoupe { fill: none; stroke: var(--courbe); stroke-width: 2.4; } .sonde { stroke: var(--noeud); stroke-width: 2; fill: none; }
 @media print { #impression svg { max-height: 11cm; } .mailles { stroke: #555; } }
+/* thermique et plaques */
+h3.famille { font-size: .95rem; margin: .5rem 0 .2rem; }
+.coteTemperature { fill: none; stroke: var(--charge); stroke-width: 4; stroke-dasharray: 2 4; } .traitConvection { fill: none; stroke: var(--charge); stroke-width: 1.6; }
+.flecheFlux { stroke: var(--charge); stroke-width: 1.8; fill: none; } .flecheFlux.pleine { fill: var(--charge); }
+.axeSym { fill: none; stroke: var(--liaison); stroke-width: 2; stroke-dasharray: 10 3 2 3; }
+.flecheChaleurFond { stroke: #10202f; stroke-width: 4; fill: none; } .flecheChaleurFond.pleine { fill: #10202f; } .flecheChaleur { stroke: #ffffff; stroke-width: 1.6; fill: none; } .flecheChaleur.pleine { fill: #ffffff; }
+.exemplesFamille { margin: .6rem 0 .2rem; font-size: 1rem; }
