@@ -146,6 +146,11 @@ await clic('#onglet-coupe'); await clic('#coupeH'); await dire('Coupe : la contr
 await clic('#b-exemples'); await clic('[data-exemple="1"]'); await attendreEf(); await clic('#onglet-carte'); await clic('[data-grandeur=sx]'); await clic('#voirMax'); await dire('Exercice ELA 1 de RDM 7 : au bord du trou, la contrainte triple (30 MPa pour 10) : Kt = 3.', 5); await bilan('ELA 1');
 await dire('À droite : le cercle de Mohr du point choisi, et sur le dessin les facettes principales.', 5); await clic('#b-tout'); await clic('#voirDirections'); await dire('Directions principales : trait plein en traction, tirets en compression. Elles contournent le trou.', 5); await clic('#voirDirections');
 await clic('#b-exemples'); await clic('[data-exemple="6"]'); await attendreEf(); await clic('#onglet-carte'); await clic('[data-grandeur=T]'); await dire('Pièce de révolution chauffée : température, puis contraintes.', 4);
+await clic('#b-exemples'); await clic('[data-exemple="9"]'); await attendreEf(); await dire('Nouveau : la thermique. Un angle de mur en béton, air à 20 °C dedans et 0 °C dehors (convection).', 5); await bilan('Angle de mur');
+await clic('#onglet-carte'); await clic('#voirDirections'); await dire('Du froid (bleu) au chaud (orange). Au coin intérieur, le mur est plus froid : pont thermique. Les flèches suivent la chaleur.', 6); await clic('#voirDirections');
+await clic('#b-exemples'); await clic('[data-exemple="12"]'); await attendreEf(); await clic('#onglet-carte'); await dire('Régime transitoire, exercice TT L1 de RDM 7 : le curseur fait défiler le temps.', 4);
+for (const v of ['5', '20', '60']) { await page.evaluate(k => { const i = document.querySelector('#instant'); i.value = k; i.dispatchEvent(new Event('input', { bubbles: true })); }, v); await att(1.2); }
+await clic('#b-exemples'); await clic('[data-exemple="14"]'); await attendreEf(); await dire('Nouveau : la plaque en flexion. Une dalle de 4 m sur 4, appuyée sur ses quatre côtés, vue de dessus.', 5); await clic('#onglet-carte'); await dire('Flèche au centre 0,61 mm, comme la formule des tables (série de Navier).', 4.5); await clic('[data-grandeur=Mxx]'); await dire('Les moments : négatifs au milieu (fibre du bas tendue), avec la torsion près des coins.', 4.5);
 
 // ================= 7. Lecture facilitée
 await ouvrir('index.html');

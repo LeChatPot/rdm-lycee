@@ -18,7 +18,7 @@ C'est **une seule page web autonome** : elle fonctionne hors ligne, sans install
 - Page **Thermique** à part (`dist/thermique.html`) : paroi multicouche, humidité, confort d'été, carbone et, en option, deux parois comparées côte à côte.
 - Page **Ossatures** à part (`dist/ossatures.html`) : portiques, treillis, fermes, cas de charges et combinaisons, N, T, Mf, σ, flambement, modes propres, fichiers `.por` de RDM 7.
 - Page **Sections** à part (`dist/sections.html`) : section dessinée (contour, rayons, trous), caractéristiques, torsion, cartes de contraintes, calcul de Iz à la main ; la section sert ensuite dans Flexion et Ossatures, et leurs efforts N, Ty, Mfz arrivent d'un clic dans la page Sections.
-- Page **Éléments finis** à part (`dist/elements_finis.html`) : plaques, pièces longues, pièces de révolution ; déformée, cartes de contraintes, coupe, concentration de contraintes (Kt), directions principales, cercle de Mohr, température.
+- Page **Éléments finis** à part (`dist/elements_finis.html`) : plaques, pièces longues, pièces de révolution ; déformée, cartes de contraintes, coupe, concentration de contraintes (Kt), directions principales, cercle de Mohr, température ; thermique (convection, flux, sources, transitoire) ; plaques en flexion (flèche, moments).
 - Page **Pont thermique** à part (`dist/pont_thermique.html`) : liaison type à choisir, épaisseurs dans la liste, solutions A / B côte à côte, isothermes, flux, condensation, calcul de ψ pas à pas. Dessin libre possible.
 - Fichiers de RDM 7 (.fle) : ouverture et enregistrement, vérifiés dans les deux sens.
 - Corrigé par rapport à RDM 7 : charge visible dès le clic et jamais doublée, outil actif toujours affiché, calcul et dessin à jour en permanence, Annuler / Rétablir, pas de limite de nœuds, virgule acceptée, messages clairs.
@@ -66,7 +66,7 @@ src/modele/      étude, annuler / rétablir, passage au moteur, notice (sans é
 src/thermique/   page Thermique : moteur paroi, conductivités, interface
 src/ossature/    page Ossatures : calcul, étude, dessin, interface
 src/section/     page Sections : géométrie, maillage, torsion, dessin, interface
-src/ef/          page Éléments finis : solveur, élasticité, étude, interface
+src/ef/          page Éléments finis : solveur, élasticité, thermique, plaques (DKT), étude, interface
 src/pont/        page Pont thermique : calcul 2D, interface
 src/interface/   page HTML, feuille de style, dessin, boîtes de dialogue, application
 scripts/         build.mjs (construction de dist/) et serveur.mjs (serveur local)
@@ -106,7 +106,9 @@ Données matériaux, profilés et charges (citées aussi dans le code, à côté
 - NF EN 1999-1-1 — calcul des structures en aluminium.
 - NF EN 1992-1-1 — calcul des structures en béton (C25/30).
 - ISO 10211 (cas 1 et 2) et ISO 13786 (mur de béton), valeurs publiées par QuickField : <https://quickfield.com/advanced/iso_10211_2007_case2.htm> ; géométrie du cas 2 : documentation COMSOL.
-- Y. Debard, *RDM – Éléments finis*, exercices TS L1 et TS L8.
+- Y. Debard, *RDM – Éléments finis*, exercices TS L1, TS L8, TT L1 et PLA 1.
+- J.-L. Batoz, K.-J. Bathe, L.-W. Ho, « A study of three-node triangular plate bending elements », *Int. J. Numer. Meth. Eng.* 15 (1980) : élément DKT.
+- S. Timoshenko, S. Woinowsky-Krieger, *Theory of plates and shells* : plaque circulaire encastrée, série de Navier.
 - Règles Th-Bat 2020, version du 29 avril 2026 (ministère chargé de la construction) — λ, μ, ρ, Cp, Rsi, Rse, lames d'air, exemples d'inertie, valeurs repères de ψ.
 - NF EN 1990 et NF EN 1991-1-1 — bases de calcul (combinaisons ELU / ELS), poids volumiques et charges d'exploitation.
 

@@ -5,6 +5,9 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 ## [Non publié]
 
 ### Ajouté
+- Éléments finis, **thermique** (pièce plane ou de révolution) : températures imposées, convection, flux, source dans la matière ou en un point ; régime permanent ou transitoire avec curseur du temps ; chaleur reçue par chaque côté et bilan ; carte du froid au chaud et sens de la chaleur. Matériaux des Règles Th-Bat.
+- Éléments finis, **plaque en flexion** (Kirchhoff) : appui simple, encastrement, symétrie ; charge sur toute la plaque, forces en un point ou le long d'un côté, poids propre ; flèche, moments, contrainte en surface, réactions d'appui. Forme « quart de disque ».
+- Six exemples : angle de mur en béton, TS L1, tube et convection, choc thermique TT L1, plaque circulaire PLA 1, dalle carrée appuyée.
 - Éléments finis : coefficient de concentration Kt (contrainte nominale proposée ou tapée), directions principales, cercle de Mohr et facettes principales au point cliqué, décrits en texte.
 - Page **Éléments finis** (`dist/elements_finis.html`) : pièce plane ou de révolution, liaisons et charges posées sur les côtés, pression, poids propre, rotation, température ; maillage resserré tout seul, déformée, cartes, coupe, précision estimée ; exercices ELA 1 à 7 du manuel RDM 7.
 - Sections : dessin coté ; depuis Flexion (Valeur en un point) et Ossatures (clic sur une poutre), le bouton « Contraintes dans la section » ouvre la page Sections avec la section, N, Ty et Mfz.

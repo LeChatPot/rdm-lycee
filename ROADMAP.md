@@ -93,3 +93,8 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
   Critère : au moins 2 exemples du manuel RDM – Éléments finis (fiche `docs/references-rdm7/elements_finis.md`) retrouvés à 1 % ; convergence vérifiée en raffinant le maillage (test).
 - [x] Lecture pédagogique des résultats (zones les plus sollicitées, comparaison avec la théorie des poutres).
   Critère : sur une poutre élancée maillée, contrainte en fibre extrême égale à Mf·v/Iz à 2 %.
+- [x] **Thermique 2D** dans la page Éléments finis : températures imposées, convection, flux, sources, régime transitoire ; chaleur reçue par chaque côté.
+  Critère : TS L1 et TT L1 du manuel RDM – Éléments finis à 0,1 % ; solutions exactes (paroi, cylindre, source) ; aucune oscillation au début d'un choc thermique.
+- [x] **Plaques en flexion** (Kirchhoff, triangles DKT) : appuis, encastrements, symétries, pression, forces ; flèche et moments.
+  Critère : PLA 1 du manuel (pression et force au centre) et série de Navier à 0,1 % ; test du « patch ».
+- [ ] Thermique en plusieurs matériaux (mur multicouche TS L2, TS L8) ; rayonnement (TS NL) ; modes propres des plaques (PLA 2, PLA 3).
