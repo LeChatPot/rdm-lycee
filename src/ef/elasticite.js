@@ -11,16 +11,16 @@
 import { renumeroter, matriceProfil } from './solveur.js';
 
 /* 6 points d'intégration, exact au degré 4 */
-var PG = [], ga = 0.445948490915965, gb = 0.091576213509771, gp = 0.223381589678011 / 2, gq = 0.109951743655322 / 2;
+export var PG = [], ga = 0.445948490915965, gb = 0.091576213509771, gp = 0.223381589678011 / 2, gq = 0.109951743655322 / 2;
 [[ga, ga], [1 - 2 * ga, ga], [ga, 1 - 2 * ga]].forEach(function (p) { PG.push([p[0], p[1], gp]); });
 [[gb, gb], [1 - 2 * gb, gb], [gb, 1 - 2 * gb]].forEach(function (p) { PG.push([p[0], p[1], gq]); });
-function forme(r, s) {
+export function forme(r, s) {
   var t = 1 - r - s;
   return { N: [t * (2 * t - 1), r * (2 * r - 1), s * (2 * s - 1), 4 * r * t, 4 * r * s, 4 * s * t], r: [1 - 4 * t, 4 * r - 1, 0, 4 * (t - r), 4 * s, -4 * s], s: [1 - 4 * t, 0, 4 * s - 1, -4 * r, 4 * r, 4 * (t - s)] };
 }
-var FG = PG.map(function (q) { return forme(q[0], q[1]); });
+export var FG = PG.map(function (q) { return forme(q[0], q[1]); });
 /** Point d'un triangle : fonctions, gradients, jacobien, position. */
-function enPointEF(m, t, f) {
+export function enPointEF(m, t, f) {
   var xr = 0, xs = 0, yr = 0, ys = 0, x = 0, y = 0, i, p;
   for (i = 0; i < 6; i++) { p = m.noeuds[t[i]]; x += f.N[i] * p.x; y += f.N[i] * p.y; xr += f.r[i] * p.x; xs += f.s[i] * p.x; yr += f.r[i] * p.y; ys += f.s[i] * p.y; }
   var d = xr * ys - xs * yr, gx = [], gy = [];
@@ -231,7 +231,8 @@ export function grandeurs(s) {
   return { sx: s[0], sy: s[1], txy: s[2], sz: s3, s1: s1, s2: s2, angle: Math.atan2(2 * s[2], s[0] - s[1]) / 2, vm: Math.sqrt(((s1 - s2) * (s1 - s2) + (s2 - s3) * (s2 - s3) + (s3 - s1) * (s3 - s1)) / 2), tresca: Math.max(s1, s2, s3) - Math.min(s1, s2, s3) };
 }
 /** Valeurs en un point (x, y) de la pièce : { u, v, s, T } par les fonctions de forme, ou null hors de la pièce. */
-export function valeurEn(m, r, x, y, T) {
+/** Triangle qui contient (x, y) et fonctions de forme en ce point : { k, N }, ou null hors de la pièce. */
+export function localiser(m, x, y) {
   for (var k = 0; k < m.tri.length; k++) {
     var t = m.tri[k], A = m.noeuds[t[0]], B = m.noeuds[t[1]], C = m.noeuds[t[2]], h = Math.max(Math.abs(B.x - A.x), Math.abs(C.x - A.x), Math.abs(B.y - A.y), Math.abs(C.y - A.y)), a = null;
     if (Math.abs(x - A.x) > 1.6 * h || Math.abs(y - A.y) > 1.6 * h) continue;
@@ -246,9 +247,14 @@ export function valeurEn(m, r, x, y, T) {
       if (!isFinite(p) || Math.abs(p) > 5 || Math.abs(q) > 5) break;
     }
     if (!a || p < -1e-6 || q < -1e-6 || p + q > 1 + 1e-6) continue;
-    var o = { u: 0, v: 0, s: [0, 0, 0, 0], T: 0 };
-    for (i = 0; i < 6; i++) { o.u += a.N[i] * r.u[2 * t[i]]; o.v += a.N[i] * r.u[2 * t[i] + 1]; if (T) o.T += a.N[i] * T[t[i]]; for (var c = 0; c < 4; c++) o.s[c] += a.N[i] * r.sig[t[i]][c]; }
-    return o;
+    return { k: k, N: a.N };
   }
   return null;
+}
+export function valeurEn(m, r, x, y, T) {
+  var z = localiser(m, x, y);
+  if (!z) return null;
+  var t = m.tri[z.k], o = { u: 0, v: 0, s: [0, 0, 0, 0], T: 0 };
+  for (var i = 0; i < 6; i++) { o.u += z.N[i] * r.u[2 * t[i]]; o.v += z.N[i] * r.u[2 * t[i] + 1]; if (T) o.T += z.N[i] * T[t[i]]; for (var c = 0; c < 4; c++) o.s[c] += z.N[i] * r.sig[t[i]][c]; }
+  return o;
 }
