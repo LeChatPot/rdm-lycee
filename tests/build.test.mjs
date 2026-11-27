@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { construire, construireThermique, construirePont, construireOssatures, construireSections, construireEf, construireOuverture, regrouperMoteur } from '../scripts/build.mjs';
+import { construire, construireThermique, construirePont, construireOssatures, construireSections, construireEf, construireOss3d, construireOuverture, regrouperMoteur } from '../scripts/build.mjs';
 import M from '../src/moteur/index.js';
 
 test('le moteur regroupé donne les mêmes résultats que les modules ES', () => {
@@ -36,7 +36,7 @@ test('la page dist/index.html est autonome (aucune ressource externe)', () => {
 });
 
 test('pages Thermique, Pont thermique, Ossatures, Sections et Éléments finis : aucun nom déclaré deux fois', () => {
-  for (const html of [construireThermique(), construirePont(), construireOssatures(), construireSections(), construireEf()]) {
+  for (const html of [construireThermique(), construirePont(), construireOssatures(), construireSections(), construireEf(), construireOss3d()]) {
     const noms = [...html.matchAll(/^(?:function|const|let|var|class) ([A-Za-z_$][\w$]*)/gm)].map(m => m[1]), doubles = noms.filter((n, i) => noms.indexOf(n) !== i);
     assert.deepEqual(doubles, []);
   }
@@ -55,6 +55,13 @@ test('la page dist/elements_finis.html est autonome (aucune ressource externe)',
   const html = construireEf();
   assert.ok(html.includes('<script id="ef">') && html.includes('<style>'));
   assert.ok(!/<script[^>]+src=/i.test(html) && !/<link[^>]+rel="stylesheet"/i.test(html) && !/(src|href)="https?:/i.test(html));
+});
+
+test('la page dist/ossatures_3d.html est autonome (aucune ressource externe)', () => {
+  const html = construireOss3d();
+  assert.ok(html.includes('<script id="oss3d">') && html.includes('<style>'));
+  assert.ok(!/<script[^>]+src=/i.test(html) && !/<link[^>]+rel="stylesheet"/i.test(html) && !/(src|href)="https?:/i.test(html));
+  new vm.Script(html.match(/<script id="oss3d">([\s\S]*)<\/script>/)[1]);
 });
 
 test('la page dist/sections.html est autonome (aucune ressource externe)', () => {

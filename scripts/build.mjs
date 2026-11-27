@@ -84,6 +84,15 @@ export function construireEf() {
     .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${lire('src', 'interface', 'style.css') + lire('src', 'section', 'style.css') + lire('src', 'ef', 'style.css')}</style>`)
     .replace('<script id="ef" src="ef.bundle.js"></script>', () => `<script id="ef">\n${code}</script>`);
 }
+/** Produit la page Ossatures 3D autonome (dist/ossatures_3d.html). */
+export function construireOss3d() {
+  MODULES.ossature3d = ['../modele/nombres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/materiaux.js', '../moteur/sections.js', 'calcul.js', 'sections.js', 'etude.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/voix.js', '../interface/loupe.js', '../interface/aide_clavier.js', 'app.js'];
+  const code = `(function () {\n'use strict';\n${assembler('ossature3d')}\n})();\n`;
+  if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code ossature 3D');
+  return lire('src', 'ossature3d', 'index.html')
+    .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${lire('src', 'interface', 'style.css') + lire('src', 'section', 'style.css') + lire('src', 'ossature3d', 'style.css')}</style>`)
+    .replace('<script id="oss3d" src="oss3d.bundle.js"></script>', () => `<script id="oss3d">\n${code}</script>`);
+}
 /** Produit la page Pont thermique autonome (dist/pont_thermique.html). */
 export function construirePont() {
   MODULES.pont = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../thermique/materiaux.js', '../thermique/paroi.js', '../thermique/humidite.js', '../thermique/etude.js', 'calcul.js', 'liaisons.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', '../interface/tableau_ab.js', 'app.js'];
@@ -142,6 +151,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   writeFileSync(join(racine, 'dist', 'ossatures.html'), construireOssatures());
   writeFileSync(join(racine, 'dist', 'sections.html'), construireSections());
   writeFileSync(join(racine, 'dist', 'elements_finis.html'), construireEf());
+  writeFileSync(join(racine, 'dist', 'ossatures_3d.html'), construireOss3d());
   writeFileSync(join(racine, 'dist', 'lecture_facilitee.html'), construireOuverture('index.html'));
-  console.log(`dist/index.html généré (${(html.length / 1024).toFixed(0)} Ko, autonome, hors ligne) dist/ossatures.html, dist/sections.html, dist/elements_finis.html, dist/thermique.html et dist/pont_thermique.html`);
+  console.log(`dist/index.html généré (${(html.length / 1024).toFixed(0)} Ko, autonome, hors ligne) dist/ossatures.html, dist/ossatures_3d.html, dist/sections.html, dist/elements_finis.html, dist/thermique.html et dist/pont_thermique.html`);
 }

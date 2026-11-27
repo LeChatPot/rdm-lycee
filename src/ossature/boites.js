@@ -24,7 +24,7 @@ export function boiteNouvelleOss(app) {
   const zone = html('div', { class: 'parametres' }), l = html('div', { class: 'bibliotheque', role: 'group', 'aria-label': 'Ossatures toutes prêtes' });
   const b = ouvrirBoite({
     id: 'nouvelle', titre: 'Nouvelle étude', large: true,
-    corps: [champ('titre', 'Nom de l\'étude (facultatif)', ''), html('div', { class: 'deux' }, l, zone)],
+    corps: [champ('titre', 'Nom de l\'étude (facultatif)', ''), html('div', { class: 'deux' }, l, zone), html('p', { class: 'aide' }, 'Ossature plane. Pour une ossature spatiale ou un plancher : ', html('a', { href: /^RDM_Lycee_/.test(location.pathname.split('/').pop()) ? 'RDM_Lycee_Ossatures_3D.html' : 'ossatures_3d.html', id: 'lien3d' }, 'page Ossatures 3D'), '.')],
     valider: bo => {
       const titre = bo.querySelector('[name=titre]').value.trim(), m = MODELES_OSSATURE.find(q => q.cle === cle), u = app.etude.unites;
       let v;

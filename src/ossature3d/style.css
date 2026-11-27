@@ -1,0 +1,17 @@
+/* page Ossatures 3D */
+.etapes { display: flex; flex-direction: column; gap: 2px; margin-bottom: .7rem; } .etapes button { text-align: left; } .etapes button.actif { font-weight: 600; }
+.outil3d.actif { background: var(--accent); color: #fff; }
+.poses { list-style: none; padding: 0; margin: 0 0 .6rem; } .poses li { display: flex; align-items: flex-start; gap: .4rem; justify-content: space-between; padding: .3rem 0; border-top: 1px solid var(--bord); }
+.oss3d .ligneChamp select { max-width: 10rem; } .oss3d .ligneChamp .unite { width: 3rem; }
+.oss3d .points td.texte { text-align: left; white-space: nowrap; }
+.poutre3d { stroke: var(--clair); stroke-width: 4; stroke-linecap: round; } .poutre3d.loin { stroke-opacity: .6; } .poutre3d.choisie { stroke: var(--noeud); }
+.prisePoutre3d { stroke: transparent; stroke-width: 18; cursor: pointer; }
+.avant3d { stroke: var(--discret); stroke-width: 1.6; stroke-dasharray: 6 4; fill: none; } .deformee3d { stroke: var(--courbe); stroke-width: 3; fill: none; stroke-linecap: round; }
+.axe3d { stroke: var(--discret); stroke-width: 1.6; fill: none; } .axe3d.pleine { fill: var(--discret); } svg .nomAxe3d { fill: var(--discret); font-weight: 600; }
+.sol3d { fill: none; stroke: var(--discret); stroke-opacity: .25; }
+.diag3d, #dessin .extreme { pointer-events: none; } .diag3d { stroke: var(--courbe); stroke-width: 1.8; fill: var(--courbe); fill-opacity: .22; } .diag3d.negatif { stroke: var(--charge); fill: var(--charge); fill-opacity: .16; stroke-dasharray: 6 3; }
+.rotule3d { fill: var(--nuit); stroke: var(--liaison); stroke-width: 2.2; }
+.sonde3d { fill: none; stroke: var(--noeud); stroke-width: 2.5; }
+.premier3d { fill: none; stroke: var(--noeud); stroke-width: 3; stroke-dasharray: 4 3; }
+.exemplesFamille { margin: .6rem 0 .2rem; font-size: 1rem; }
+.vues3d { display: flex; gap: .3rem; flex-wrap: wrap; margin-bottom: .5rem; }
