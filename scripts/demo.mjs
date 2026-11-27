@@ -152,6 +152,18 @@ await clic('#b-exemples'); await clic('[data-exemple="12"]'); await attendreEf()
 for (const v of ['5', '20', '60']) { await page.evaluate(k => { const i = document.querySelector('#instant'); i.value = k; i.dispatchEvent(new Event('input', { bubbles: true })); }, v); await att(1.2); }
 await clic('#b-exemples'); await clic('[data-exemple="14"]'); await attendreEf(); await dire('Nouveau : la plaque en flexion. Une dalle de 4 m sur 4, appuyée sur ses quatre côtés, vue de dessus.', 5); await clic('#onglet-carte'); await dire('Flèche au centre 0,61 mm, comme la formule des tables (série de Navier).', 4.5); await clic('[data-grandeur=Mxx]'); await dire('Les moments : négatifs au milieu (fibre du bas tendue), avec la torsion près des coins.', 4.5);
 
+// ================= 6 bis. Ossatures 3D
+await ouvrir('ossatures_3d.html');
+await dire('PAGE OSSATURES 3D, toute nouvelle : des poutres dans l\'espace, comme le type « spatiale » de RDM 7.', 4.5);
+await clic('#b-exemples2'); await clic('[data-exemple="0"]'); await dire('Un portique de hangar : quatre poteaux HEA 200, traverses IPE 300, neige et vent.', 4.5); await bilan('Hangar 3D');
+{ const b = await page.locator('#dessin').boundingBox(), x = b.x + 60, y = b.y + b.height - 140; await aller(x, y); await page.mouse.down(); await page.mouse.move(x + 160, y + 30, { steps: visible ? 30 : 4 }); await page.mouse.up(); await dire('On glisse dans le dessin : la vue tourne. Boutons Dessus, Face, Côté.', 4); }
+await clic('#b-dessus'); await att(1.5); await clic('#b-perspective');
+await clic('#onglet-deformee'); await dire('La déformée, agrandie : le vent pousse le portique.', 4);
+await clic('#onglet-efforts'); await clic('[data-grandeur=MfZ]'); await dire('Moments fléchissants, tracés dans le plan de chaque poutre. Trait plein : positif ; tirets : négatif.', 5);
+await clic('[data-grandeur=Mt]'); await dire('La torsion : nouveau en 3D.', 3);
+await clic('#b-exemples'); await clic('[data-exemple="3"]'); await dire('Exemple 5 du manuel RDM 7 : mêmes moments aux bouts des poutres que RDM 7.', 4.5); await bilan('Exemple 5');
+await clic('#b-exemples'); await clic('[data-exemple="5"]'); await clic('#onglet-efforts'); await clic('[data-grandeur=N]'); await dire('Treillis spatial E10 : efforts normaux des barres, et réactions du manuel.', 4.5); await bilan('E10');
+
 // ================= 7. Lecture facilitée
 await ouvrir('index.html');
 await dire('LECTURE FACILITÉE. Menu Affichage : un seul choix.', 3.5);

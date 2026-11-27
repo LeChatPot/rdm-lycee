@@ -65,6 +65,9 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 - [x] **Flambement** (charge critique d'Euler, longueurs de flambement) et modes propres.
   Critère : poutre bi-articulée Fcr = π²EI/L² à 0,1 % ; mode de flambement d'un exemple du manuel RDM – Ossatures retrouvé à 0,5 %.
 - [ ] Vérification simplifiée au flambement (Eurocodes).
+- [x] **Ossatures 3D** (spatiale et plancher), 6 ddl par nœud, rotules, Timoshenko au choix ; vue tournante, déformée, diagrammes des six efforts.
+  Critère : exemples 4, 5 et E10 et sections S10, S11 du manuel RDM – Ossatures retrouvés à 0,1 % (ou à l'arrondi imprimé) ; ossature plane refaite en 3D identique au moteur plan ; recette `recette_ossature3d.mjs` verte.
+- [ ] Ossatures 3D : flambement et modes propres, cas de charges et combinaisons, fichiers `.por` spatiaux de RDM 7, comparaison A / B.
 - [x] Ergonomie identique au module Poutre (Annuler, outils explicites, tutoiement).
   Critère : test d'interface dédié vert.
 
