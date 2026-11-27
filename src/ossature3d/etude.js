@@ -192,7 +192,7 @@ export function choisirForme3d(e, cle, params) {
 /* ---------------- exemples ---------------- */
 function exemple3(o) {
   var e = ossature3dVide();
-  e.titre = o.titre; e.type = o.type || 'spatiale'; e.materiau = o.materiau || materiau3d('S235'); e.timoshenko = !!o.timoshenko; e.poids = !!o.poids;
+  e.titre = o.titre; e.type = o.type || 'spatiale'; if (o.vue) e.vue = o.vue; e.materiau = o.materiau || materiau3d('S235'); e.timoshenko = !!o.timoshenko; e.poids = !!o.poids;
   var ids = o.noeuds.map(function (q) { return ajouterNoeud3d(e, q[0], q[1], q[2] || 0); });
   o.poutres.forEach(function (q) { var id = ajouterPoutre3d(e, ids[q[0] - 1], ids[q[1] - 1]); modifierPoutre3d(e, id, Object.assign({ section: q[2] || o.section }, q[3] || {})); });
   e.section = JSON.parse(JSON.stringify(o.section));
@@ -238,7 +238,7 @@ export const EXEMPLES_3D = [
   } },
   { nom: 'Treillis spatial (E10)', aide: 'exercice E10 du manuel RDM 7, neuf barres articulées', creer: function () {
     var pet = { type: 'quelconque3d', A: 100, Iy: 1e4, Iz: 1e4, J: 1e4 }, gros = { type: 'quelconque3d', A: 200, Iy: 2e4, Iz: 2e4, J: 2e4 }, art = { rotA: true, rotB: true };
-    return exemple3({ titre: 'Treillis spatial (E10 du manuel)', section: gros, materiau: perso3(80000, +(80000 / 2.6).toPrecision(6), 'Matériau de l’exercice E10', 'manuel d\'exercices RDM – Ossatures, E10'),
+    return exemple3({ titre: 'Treillis spatial (E10 du manuel)', vue: { az: 125, el: 25 }, section: gros, materiau: perso3(80000, +(80000 / 2.6).toPrecision(6), 'Matériau de l’exercice E10', 'manuel d\'exercices RDM – Ossatures, E10'),
       noeuds: [[3, 0, 0], [0, 0, 3], [-3, 0, 0], [3, 5, 0], [-3, 5, 0], [0, 5, -3]],
       poutres: [[4, 5, pet, art], [4, 6, pet, art], [5, 6, pet, art], [1, 4, gros, art], [1, 6, gros, art], [3, 5, gros, art], [3, 6, gros, art], [2, 4, gros, art], [2, 5, gros, art]],
       liaisons: [[1, 'rotule'], [2, 'rotule'], [3, 'rotule']], charges: [['force', 6, { Fx: 48000, Fy: 24000, Fz: -24000 }], ['travee', 4, { d: 2.5, Fz: -24000 }], ['repartie', 1, { qz: 24000 }]] });
@@ -296,6 +296,15 @@ function maxContrainte(e, r) {
 /* ---------------- grandeurs et textes ---------------- */
 // [nom, unité, facteur d'affichage, axe local du dessin]
 export const GRANDEURS_3D = { N: ['Effort normal N', 'N', 1, 'Y'], TY: ['Effort tranchant TY', 'N', 1, 'Y'], TZ: ['Effort tranchant TZ', 'N', 1, 'Z'], Mt: ['Moment de torsion Mt', 'N·m', 1, 'Y'], MfY: ['Moment fléchissant MfY', 'N·m', 1, 'Z'], MfZ: ['Moment fléchissant MfZ', 'N·m', 1, 'Y'], sigma: ['Contrainte normale maximale', 'MPa', 1e-6, 'Y'] };
+/** Ordre de grandeur des forces (N) ou des moments (N·m) du calcul : sert à effacer les restes d'arrondi. */
+export function reference3d(r, g) {
+  var b = r.bilan.ref, f = Math.max(b[0], b[1], b[2], 1e-30);
+  if (g === 'N' || g === 'TY' || g === 'TZ' || g === 'F') return f;
+  if (g === 'sigma') return Math.max(1e-30, Math.abs(r.sMax ? r.sMax.s : 0));
+  return Math.max(b[3], b[4], b[5], 1e-30);
+}
+/** Valeur nettoyée : un reste d'arrondi (moins d'un milliardième de l'ordre de grandeur) devient 0, sans signe. */
+export function propre3d(r, g, v) { return Math.abs(v) <= 1e-9 * reference3d(r, g) ? 0 : v; }
 export function valeur3d(r, i, x, g) { var v = valeurSpatiale(r, i, x); return g === 'sigma' ? (Math.abs(v.sMax) >= Math.abs(v.sMin) ? v.sMax : v.sMin) : v[g]; }
 var mm3 = function (v) { return frCourt(v * 1e3, 4) + ' mm'; };
 var ou3 = function (e, b) { return b.noeud ? 'au nœud ' + numN(e, b.noeud) : 'sur la poutre ' + nomPoutre(e, poutre3d(e, b.poutre)) + ' à ' + frCourt(b.x, 3) + ' m de ' + numN(e, poutre3d(e, b.poutre).a); };
@@ -304,15 +313,15 @@ export function phrase3d(e, r) {
   if (r.sMax) t += ' Contrainte maximale ' + frCourt(r.sMax.s / 1e6, 4) + ' MPa ' + ou3(e, r.sMax) + (e.materiau.sigmaE ? ' (limite ' + fr(e.materiau.sigmaE) + ' MPa)' : '') + '.';
   return t;
 }
-export function texteReaction3d(e, q) {
-  var f = function (v) { return frCourt(Math.abs(v) < 1e-9 ? 0 : v, 5); }, t = 'F = (' + q.F.map(f).join(' ; ') + ') N';
-  if (q.M.some(function (v) { return Math.abs(v) > 1e-6; })) t += ', M = (' + q.M.map(f).join(' ; ') + ') N·m';
+export function texteReaction3d(e, q, r) {
+  var p = function (g) { return function (v) { return frCourt(r ? propre3d(r, g, v) : (Math.abs(v) < 1e-9 ? 0 : v), 5); }; }, t = 'F = (' + q.F.map(p('F')).join(' ; ') + ') N';
+  if (q.M.some(function (v) { return (r ? propre3d(r, 'M', v) : v) && Math.abs(v) > 1e-6; })) t += ', M = (' + q.M.map(p('M')).join(' ; ') + ') N·m';
   return t;
 }
 export function lignes3d(e, r) {
   var l = [['Déplacement maximal', mm3(r.dMax.d), ou3(e, r.dMax)]];
   if (r.sMax) l.push(['Contrainte maximale', frCourt(r.sMax.s / 1e6, 4) + ' MPa', ou3(e, r.sMax)]);
-  r.reactions.forEach(function (q) { l.push(['Réaction au nœud ' + (q.n + 1), texteReaction3d(e, q), '']); });
+  r.reactions.forEach(function (q) { l.push(['Réaction au nœud ' + (q.n + 1), texteReaction3d(e, q, r), '']); });
   var b = r.bilan, petit = 1e-6 * Math.max.apply(null, b.ref.concat([1]));
   l.push(['Équilibre', b.reste.slice(0, 3).every(function (v) { return Math.abs(v) <= petit; }) ? 'charges et réactions s\'équilibrent' : 'écart ' + b.reste.slice(0, 3).map(function (v) { return frCourt(v, 3); }).join(' ; ') + ' N', 'somme des forces ' + b.charges.slice(0, 3).map(function (v) { return frCourt(Math.abs(v) < petit ? 0 : v, 5); }).join(' ; ') + ' N']);
   l.push(['Degré d\'hyperstaticité', String(r.hyper), r.hyper === 0 ? 'isostatique' : (r.hyper > 0 ? 'hyperstatique' : '')]);

@@ -75,3 +75,12 @@ test('fichier : aller et retour', () => {
   assert.deepEqual(f, JSON.parse(versFichier3d(e)));
   assert.throws(() => depuisFichier3d('{"format":"autre"}'), /ossature 3D/); assert.throws(() => depuisFichier3d('pas du json'), /pas une étude/);
 });
+
+test('restes d\'arrondi : une grandeur nulle partout est écrite 0, sans signe', async () => {
+  const { propre3d, reference3d } = await import('../src/ossature3d/etude.js');
+  const e = EXEMPLES_3D[0].creer(), r = resoudre3d(e); // portique de hangar : aucune torsion
+  const mt = Math.max(...r.extremes.map(x => Math.max(Math.abs(x.Mt.max), Math.abs(x.Mt.min))));
+  assert.ok(mt <= 1e-9 * reference3d(r, 'Mt'), 'Mt n\'est qu\'un reste d\'arrondi : ' + mt);
+  assert.equal(Object.is(propre3d(r, 'Mt', -mt), 0) || propre3d(r, 'Mt', -mt) === 0, true);
+  assert.equal(propre3d(r, 'MfZ', 13740), 13740);
+});

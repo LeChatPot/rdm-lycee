@@ -18,7 +18,7 @@ import {
   ossature3dVide, materiau3d, MATERIAUX_3D, LIAISONS_3D, NOMS_DDL, CHARGES_3D, TYPES_3D, FORMES_3D, EXEMPLES_3D, SECTIONS_3D, GRANDEURS_3D,
   ajouterNoeud3d, deplacerNoeud3d, supprimerNoeud3d, ajouterPoutre3d, supprimerPoutre3d, couperPoutre3d, modifierPoutre3d, definirSection3d, definirMateriau3d, definirType3d,
   poserLiaison3d, supprimer3d, poserCharge3d, choisirForme3d, resoudre3d, manque3d, phrase3d, lignes3d, texteLiaison3d, texteCharge3d, decrire3d, annoncer3d,
-  versFichier3d, depuisFichier3d, noeud3d, poutre3d, numN, nomPoutre, longueur3d, valeur3d
+  versFichier3d, depuisFichier3d, noeud3d, poutre3d, numN, nomPoutre, longueur3d, valeur3d, propre3d, reference3d
 } from './etude.js';
 
 const CLE_3D = 'rdm-lycee-ossatures-3d', historique = creerHistorique(ossature3dVide());
@@ -37,7 +37,7 @@ function essayer(op, suite) { try { modifier(op); if (suite) suite(); return tru
 function garder() { if (!et.noeuds.length) return; try { stockage().setItem(CLE_3D, JSON.stringify({ date: Date.now(), etude: versFichier3d(et) })); garde = true; } catch (err) { garde = false; } }
 function relire() { try { const o = JSON.parse(stockage().getItem(CLE_3D)); return o && { date: o.date, etude: depuisFichier3d(o.etude) }; } catch (err) { return null; } }
 function signaler(texte, genre) { message = texte ? { texte, genre: genre || 'erreur' } : null; afficherMessage(); }
-function remplacer(e) { modifier(q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, e); }); outil = null; choisi = null; debut = null; sonde = null; brouillon = null; vue = 'modele'; etape = 'noeuds'; zoom = 1; afficher(); }
+function remplacer(e) { modifier(q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, e); }); outil = null; choisi = null; debut = null; sonde = null; brouillon = null; vue = 'modele'; etape = 'noeuds'; zoom = 1; if (e.vue) cam = { az: e.vue.az, el: e.vue.el }; afficher(); }
 const vide = () => !et.noeuds.length, bon = () => !!(res && res.R && res.R.ok);
 
 /* ---------------- calcul : à chaque modification ---------------- */
@@ -236,7 +236,7 @@ function afficherMessage() {
 }
 function valeursSonde() { return valeurSpatiale(res.R, sonde.i, sonde.x); }
 function texteSonde() {
-  const p = et.poutres[sonde.i], v = valeursSonde(), f = q => frCourt(Math.abs(v[q]) < 1e-9 ? 0 : v[q], 4);
+  const p = et.poutres[sonde.i], v = valeursSonde(), f = q => frCourt(propre3d(res.R, q, v[q]), 4);
   return 'Poutre ' + nomPoutre(et, p) + ', à ' + frCourt(sonde.x, 3) + ' m de ' + numN(et, p.a) + ' : N = ' + f('N') + ' N, TY = ' + f('TY') + ' N, TZ = ' + f('TZ') + ' N, Mt = ' + f('Mt') + ' N·m, MfY = ' + f('MfY') + ' N·m, MfZ = ' + f('MfZ') + ' N·m' + (res.R.sMax ? ', σ de ' + frCourt(v.sMin / 1e6, 4) + ' à ' + frCourt(v.sMax / 1e6, 4) + ' MPa' : '') + ', déplacement ' + frCourt(Math.hypot(v.ug, v.vg, v.wg) * 1e3, 4) + ' mm.';
 }
 function afficherResultats() {
@@ -246,7 +246,7 @@ function afficherResultats() {
   z.replaceChildren(html('h2', {}, 'Résultats'));
   if (!res.R.ok) z.append(html('p', {}, res.R.message));
   else {
-    if (sonde && vue === 'efforts') { const v = valeursSonde(), p = et.poutres[sonde.i]; z.append(html('h3', {}, 'Poutre ' + nomPoutre(et, p) + ', x = ' + frCourt(sonde.x, 3) + ' m'), html('table', {}, html('tbody', {}, Object.keys(GRANDEURS_3D).filter(k => k !== 'sigma').map(k => html('tr', {}, html('th', { scope: 'row' }, GRANDEURS_3D[k][0]), html('td', {}, frCourt(Math.abs(v[k]) < 1e-9 ? 0 : v[k], 4) + ' ' + GRANDEURS_3D[k][1])))))); }
+    if (sonde && vue === 'efforts') { const v = valeursSonde(), p = et.poutres[sonde.i]; z.append(html('h3', {}, 'Poutre ' + nomPoutre(et, p) + ', x = ' + frCourt(sonde.x, 3) + ' m'), html('table', {}, html('tbody', {}, Object.keys(GRANDEURS_3D).filter(k => k !== 'sigma').map(k => html('tr', {}, html('th', { scope: 'row' }, GRANDEURS_3D[k][0]), html('td', {}, frCourt(propre3d(res.R, k, v[k]), 4) + ' ' + GRANDEURS_3D[k][1])))))); }
     z.append(html('table', {}, html('tbody', {}, lignes3d(et, res.R).map(l => html('tr', {}, html('th', { scope: 'row' }, l[0], l[2] ? html('em', {}, ' ' + l[2]) : ''), html('td', {}, l[1]))))));
     if (vue === 'efforts') z.append(tableauEfforts());
     z.append(html('p', { class: 'aide' }, hypotheses()));
@@ -255,7 +255,7 @@ function afficherResultats() {
 }
 /** Extrêmes de la grandeur affichée, poutre par poutre. */
 function tableauEfforts() {
-  const g = GRANDEURS_3D[grandeur], k = grandeur === 'sigma' ? 'sigma' : grandeur, f = v => frCourt(Math.abs(v * g[2]) < 1e-9 ? 0 : v * g[2], 4);
+  const g = GRANDEURS_3D[grandeur], k = grandeur === 'sigma' ? 'sigma' : grandeur, f = v => frCourt(propre3d(res.R, k, v) * g[2], 4);
   return html('table', { id: 'tableauEfforts' }, html('caption', {}, g[0] + ' (' + g[1] + ')'), html('thead', {}, html('tr', {}, ['Poutre', 'min', 'max'].map(t => html('th', { scope: 'col' }, t)))),
     html('tbody', {}, et.poutres.map((p, i) => { const x = res.R.extremes[i][k]; return html('tr', {}, html('th', { scope: 'row' }, nomPoutre(et, p)), html('td', {}, x ? f(x.min) : '–'), html('td', {}, x ? f(x.max) : '–')); })));
 }
@@ -306,7 +306,7 @@ function dessiner() {
   const g = svg('g', {}, s);
   repere(g);
   if (vue === 'modele') { dessinerPoutres(g, true); dessinerLiaisons(g); dessinerCharges(g); dessinerNoeuds(g); }
-  else if (vue === 'deformee') { dessinerPoutres(g, false); dessinerDeformee(g); dessinerLiaisons(g); dessinerNoeuds(g); }
+  else if (vue === 'deformee') { dessinerPoutres(g, false); dessinerDeformee(g); dessinerLiaisons(g); dessinerNoeuds(g, amplification()); }
   else { dessinerPoutres(g, false); dessinerEfforts(g); dessinerNoeuds(g); }
   if (choisi) { const q = choisi.genre === 'noeud' ? P2(n3(choisi.id)) : null; if (q) svg('circle', { cx: q[0], cy: q[1], r: 13, class: 'selection' }, g); }
   copierDessin();
@@ -330,14 +330,16 @@ function dessinerPoutres(g, prises) {
     svg('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: 'poutre3d' + (vue !== 'modele' ? ' avant3d' : '') + (zmax - zmin > 1e-9 && z < zmin + 0.3 * (zmax - zmin) && vue === 'modele' ? ' loin' : '') + (choisi && choisi.id === p.id ? ' choisie' : '') }, q);
     if (prises) svg('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: 'prisePoutre3d' }, q);
     else svg('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: 'prisePoutre3d' }, q);
-    [['rotA', a, b], ['rotB', b, a]].forEach(([k, u, w]) => { if (p[k]) { const d = Math.hypot(w[0] - u[0], w[1] - u[1]) || 1; svg('circle', { cx: u[0] + 11 * (w[0] - u[0]) / d, cy: u[1] + 11 * (w[1] - u[1]) / d, r: 4.5, class: 'rotule3d' }, q); } });
+    [['rotA', a, b, p.a], ['rotB', b, a, p.b]].forEach(([k, u, w, no]) => { if (p[k] && !toutArticule(no)) { const d = Math.hypot(w[0] - u[0], w[1] - u[1]) || 1; svg('circle', { cx: u[0] + 11 * (w[0] - u[0]) / d, cy: u[1] + 11 * (w[1] - u[1]) / d, r: 4.5, class: 'rotule3d' }, q); } });
     if (vue === 'modele' && voirNumeros && et.poutres.length <= 30) etiquette(q, String(i + 1), (a[0] + b[0]) / 2 + 6, (a[1] + b[1]) / 2 - 6, 'discret');
   });
 }
-function dessinerNoeuds(g) {
+/** Nœud où toutes les poutres sont articulées (nœud de treillis) : dessiné comme une rotule. */
+function toutArticule(no) { const l = et.poutres.filter(p => p.a === no || p.b === no); return l.length > 0 && l.every(p => (p.a === no ? p.rotA : p.rotB)); }
+function dessinerNoeuds(g, a) {
   et.noeuds.forEach((n, i) => {
-    const p = P2(xyz(n)), q = svg('g', { class: 'noeud', 'data-noeud': n.id, 'data-bulle': 'Nœud ' + (i + 1) + ' (' + [n.x, n.y, n.z].map(v => fr(v)).join(' ; ') + ') m' }, g);
-    svg('circle', { cx: p[0], cy: p[1], r: 10, class: 'prise' }, q); svg('circle', { cx: p[0], cy: p[1], r: 4.5, class: 'point' }, q);
+    const d = a && res.R.noeuds[i], p = P2(d ? [n.x + a * d.u, n.y + a * d.v, n.z + a * d.w] : xyz(n)), q = svg('g', { class: 'noeud', 'data-noeud': n.id, 'data-bulle': 'Nœud ' + (i + 1) + ' (' + [n.x, n.y, n.z].map(v => fr(v)).join(' ; ') + ') m' }, g);
+    svg('circle', { cx: p[0], cy: p[1], r: 10, class: 'prise' }, q); if (toutArticule(n.id)) svg('circle', { cx: p[0], cy: p[1], r: 6.5, class: 'rotule3d' }, q); svg('circle', { cx: p[0], cy: p[1], r: toutArticule(n.id) ? 2.5 : 4.5, class: 'point' }, q);
     if (debut === n.id) svg('circle', { cx: p[0], cy: p[1], r: 10, class: 'premier3d' }, q);
     if (voirNumeros) etiquette(q, String(i + 1), p[0] + 7, p[1] - 7, 'numero');
   });
@@ -392,6 +394,7 @@ function dessinerDeformee(g) {
 function dessinerEfforts(g) {
   const R = res.R, G = GRANDEURS_3D[grandeur], k = grandeur === 'sigma' ? 'sigma' : grandeur, ax = G[3] === 'Y' ? 1 : 2;
   const m = Math.max(1e-30, ...R.extremes.map(x => x[k] ? Math.max(Math.abs(x[k].max), Math.abs(x[k].min)) : 0)), h = 0.14 * geo.taille / m;
+  if (m <= 1e-7 * reference3d(R, k)) { etiquette(g, G[0] + ' : nul dans toutes les poutres.', 12, 22, 'valeurExtreme'); return; }
   // étiquettes : rectangles déjà pris (numéros des nœuds compris) ; une valeur qui en recouvre un n'est pas écrite
   const t0 = 7.5 * D.echelle(affichage.reg), poses = reservees.concat(voirNumeros ? et.noeuds.map((n, i) => { const q = P2(xyz(n)); return [q[0] + 7, q[1] - 7, String(i + 1).length * t0]; }) : []);
   const libre = (x, y, w) => !poses.some(q => x < q[0] + q[2] + 4 && q[0] < x + w + 4 && Math.abs(q[1] - y) < 2.2 * t0);
@@ -399,7 +402,7 @@ function dessinerEfforts(g) {
     const A = n3(et.poutres[i].a), pos = [], neg = [], base = x => A.map((c, j) => c + p.R[0][j] * x), n = 24, xs = [];
     for (let j = 0; j <= n; j++) xs.push(p.L * j / n);
     p.morceaux.forEach(mo => { xs.push(mo.x1 + 1e-9 * p.L, mo.x2 - 1e-9 * p.L); }); xs.sort((a, b) => a - b);
-    const pts = xs.map(x => { const v = valeur3d(R, i, x, grandeur); return { x, v, P: base(x).map((c, j) => c + h * v * p.R[ax][j]) }; });
+    const pts = xs.map(x => { const v = propre3d(R, k, valeur3d(R, i, x, grandeur)); return { x, v, P: base(x).map((c, j) => c + h * v * p.R[ax][j]) }; });
     // aire : un polygone par signe, pour lire le signe sans la couleur (positif plein, négatif en tirets)
     [[pos, 1], [neg, -1]].forEach(([l, s]) => { const pp = pts.map(q => (s * q.v > 0 ? q.P : base(q.x))); svg('path', { d: 'M' + P2(base(0)).join(',') + pp.map(q => 'L' + P2(q).join(',')).join('') + 'L' + P2(base(p.L)).join(',') + 'Z', class: 'diag3d' + (s < 0 ? ' negatif' : '') }, g); });
     const e = R.extremes[i][k]; if (!e) return;

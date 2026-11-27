@@ -56,7 +56,7 @@ ok((await texte('#resultats')).includes('peut tourner'), 'rotule seule : mécani
 
 console.log('\nVues, rotation, efforts');
 await page.click('#onglet-deformee'); ok((await page.textContent('#dessin')).includes('Déformée amplifiée'), 'déformée'); await photo('O3_02_deformee');
-await page.click('#onglet-efforts'); ok(await page.locator('#dessin .diag3d').count() >= 2, 'diagramme tracé'); await page.click('[data-grandeur=MfY]');
+await page.click('#onglet-efforts'); ok((await page.textContent('#dessin')).includes('nul dans toutes les poutres'), 'section couchée : MfZ nul, annoncé sans diagramme'); await page.click('[data-grandeur=MfY]'); ok(await page.locator('#dessin .diag3d').count() >= 2, 'diagramme de MfY tracé');
 await surPoutre(1, page, 0.25); ok((await texte('#message')).startsWith('Poutre 1-2, à 0,5 m de 1'), 'valeurs au point cliqué : ' + await texte('#message'));
 ok((await texte('#resultats')).includes('Moment fléchissant MfY'), 'tableau de la poutre et du point'); await photo('O3_03_efforts');
 const d0 = await page.getAttribute('#dessin .diag3d', 'd'); const bd = await page.locator('#dessin').boundingBox();
