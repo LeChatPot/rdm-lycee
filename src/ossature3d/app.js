@@ -18,11 +18,11 @@ import {
   ossature3dVide, materiau3d, MATERIAUX_3D, LIAISONS_3D, NOMS_DDL, CHARGES_3D, TYPES_3D, FORMES_3D, EXEMPLES_3D, SECTIONS_3D, GRANDEURS_3D,
   ajouterNoeud3d, deplacerNoeud3d, supprimerNoeud3d, ajouterPoutre3d, supprimerPoutre3d, couperPoutre3d, modifierPoutre3d, definirSection3d, definirMateriau3d, definirType3d,
   poserLiaison3d, supprimer3d, poserCharge3d, choisirForme3d, resoudre3d, manque3d, phrase3d, lignes3d, texteLiaison3d, texteCharge3d, decrire3d, annoncer3d,
-  versFichier3d, depuisFichier3d, noeud3d, poutre3d, numN, nomPoutre, longueur3d, valeur3d, propre3d, reference3d
+  versFichier3d, depuisFichier3d, noeud3d, poutre3d, numN, nomPoutre, longueur3d, valeur3d, propre3d, reference3d, flambement3d, modes3d, phraseFlambement3d, phraseModes3d
 } from './etude.js';
 
 const CLE_3D = 'rdm-lycee-ossatures-3d', historique = creerHistorique(ossature3dVide());
-const VUES = [['modele', 'Modèle'], ['deformee', 'Déformée'], ['efforts', 'Efforts']];
+const VUES = [['modele', 'Modèle'], ['deformee', 'Déformée'], ['efforts', 'Efforts'], ['flambement', 'Flambement'], ['modes', 'Modes propres']];
 const ETAPES = [['noeuds', '1. Nœuds'], ['poutres', '2. Poutres'], ['sections', '3. Sections'], ['materiau', '4. Matériau'], ['liaisons', '5. Liaisons'], ['charges', '6. Charges']];
 const POINTS_DE_VUE = { perspective: ['Perspective', 35, 25], dessus: ['Dessus (plan xy)', 0, 90], face: ['Face (plan xz)', 0, 0], cote: ['Côté (plan yz)', 90, 0] };
 const geo = { k: 1, ox: 0, oy: 0, W: 1, H: 1 };
@@ -39,6 +39,23 @@ function relire() { try { const o = JSON.parse(stockage().getItem(CLE_3D)); retu
 function signaler(texte, genre) { message = texte ? { texte, genre: genre || 'erreur' } : null; afficherMessage(); }
 function remplacer(e) { modifier(q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, e); }); outil = null; choisi = null; debut = null; sonde = null; brouillon = null; vue = 'modele'; etape = 'noeuds'; zoom = 1; if (e.vue) cam = { az: e.vue.az, el: e.vue.el }; afficher(); }
 const vide = () => !et.noeuds.length, bon = () => !!(res && res.R && res.R.ok);
+/* ---------------- flambement et modes propres : calculés à la demande, gardés tant que l'étude ne change pas ---------------- */
+let propre = null, modeChoisi = 0, animer = false, phase = 0, raf = 0;
+const vuePropre = () => vue === 'flambement' || vue === 'modes';
+function propreCalcul(k) {
+  if (!propre || propre.cle !== res.cle) propre = { cle: res.cle };
+  if (!propre[k]) { try { propre[k] = k === 'f' ? flambement3d(et, res.R) : modes3d(et); } catch (err) { propre[k] = { ok: false, message: 'Le calcul a échoué : ' + err.message }; } }
+  return propre[k];
+}
+const resultatPropre = () => propreCalcul(vue === 'flambement' ? 'f' : 'm');
+/** Animation de la forme, seulement si on la demande (case « Animer la forme »). */
+function lancerAnimation() {
+  cancelAnimationFrame(raf); raf = 0;
+  if (!animer || !vuePropre()) { phase = 0; if (!vide() && vuePropre()) dessiner(); return; }
+  let t0 = performance.now();
+  const pas = t => { phase += (t - t0) / 1000 * 2 * Math.PI / 1.6; t0 = t; dessiner(); raf = requestAnimationFrame(pas); };
+  raf = requestAnimationFrame(pas);
+}
 
 /* ---------------- calcul : à chaque modification ---------------- */
 function calculer() {
@@ -85,6 +102,7 @@ function afficherListe() {
   z.innerHTML = '';
   if (vide()) { z.append(html('p', { class: 'aide' }, 'Choisis une forme ou un exemple, ou place tes nœuds un par un.'), html('button', { type: 'button', id: 'b-noeud0', onclick: boiteNoeud }, 'Ajouter un nœud')); return; }
   if (vue === 'efforts' && bon()) { listeEfforts(z); return; }
+  if (vuePropre()) { listePropre(z); return; }
   z.append(html('div', { class: 'etapes', role: 'group', 'aria-label': 'Étapes' }, ETAPES.map(([k, n]) => html('button', { type: 'button', 'data-etape': k, class: k === etape ? 'actif' : '', 'aria-pressed': k === etape, onclick: () => { etape = k; outil = null; debut = null; if (vue !== 'modele') vue = 'modele'; afficher(); } }, n))));
   ({ noeuds: listeNoeuds, poutres: listePoutres, sections: listeSections, materiau: listeMateriau, liaisons: listeLiaisons, charges: listeCharges })[etape](z);
 }
@@ -142,6 +160,12 @@ function listeCharges(z) {
   z.append(caseACocher('poids', 'Poids propre (g = 10 m/s²)', et.poids, v => essayer(q => { q.poids = v; })));
   if (et.charges.length) z.append(html('h2', {}, 'Charges posées'), html('ul', { class: 'poses' }, et.charges.map(c => html('li', {}, html('span', {}, texteCharge3d(et, c)), retirer(texteCharge3d(et, c), () => essayer(q => supprimer3d(q, c.id)))))));
 }
+function listePropre(z) {
+  const q = resultatPropre(), fl = vue === 'flambement';
+  z.append(html('h2', {}, fl ? 'Modes de flambement' : 'Modes propres'), html('div', { class: 'choixCarte' }, q.modes.map((m, i) => html('button', { type: 'button', 'data-mode': i, class: i === modeChoisi ? 'actif' : '', 'aria-pressed': i === modeChoisi, onclick: () => { modeChoisi = i; afficher(); } }, 'Mode ' + (i + 1) + ' : ' + (fl ? 'λ = ' + frCourt(m.lambda, 4) : (m.rigide ? 'mouvement libre' : frCourt(m.f, 4) + ' Hz'))))),
+    caseACocher('animer', 'Animer la forme', animer, v => { animer = v; lancerAnimation(); }),
+    html('p', { class: 'aide' }, fl ? 'λ multiplie toutes les charges posées. La forme montre comment l\'ossature se dérobe : son ampleur n\'a pas de sens.' : 'Les poutres vibrent sous leur propre masse (masse volumique du matériau), sans les charges. La forme montre le mouvement : son ampleur n\'a pas de sens.'));
+}
 function listeEfforts(z) {
   z.append(html('h2', {}, 'Afficher'), html('div', { class: 'choixCarte' }, Object.keys(GRANDEURS_3D).filter(k => k !== 'sigma' || res.R.sMax).filter(k => et.type !== 'plancher' || ['N', 'TY', 'MfY'].indexOf(k) < 0).map(k => html('button', { type: 'button', 'data-grandeur': k, class: k === grandeur ? 'actif' : '', 'aria-pressed': k === grandeur, onclick: () => { grandeur = k; afficher(); } }, GRANDEURS_3D[k][0]))),
     html('p', { class: 'aide' }, 'Le diagramme est tracé dans le plan de l\'axe ' + GRANDEURS_3D[grandeur][3] + ' de chaque poutre. Trait plein : valeur positive ; tirets : négative. Clique sur une poutre pour lire les valeurs en un point.'));
@@ -179,7 +203,8 @@ function fermerMenus() { menuOuvert = null; $('#menu').hidden = true; $('#menu')
 function montrer(v) {
   if (v !== 'modele') {
     if (vide()) { signaler('Choisis d\'abord une forme ou un exemple.', 'info'); return; }
-    if (!bon()) { signaler(res.R.message, 'info'); return; }
+    if (v === 'flambement' || v === 'modes') { const q = propreCalcul(v === 'flambement' ? 'f' : 'm'); if (!q.ok) { signaler(q.message, 'info'); return; } modeChoisi = 0; }
+    else if (!bon()) { signaler(res.R.message, 'info'); return; }
   }
   vue = v; message = null; outil = null; debut = null; sonde = null;
   if (v === 'efforts' && et.type === 'plancher' && ['N', 'TY', 'MfY'].indexOf(grandeur) >= 0) grandeur = 'MfZ';
@@ -191,7 +216,10 @@ function arreterOutil() { outil = null; debut = null; afficher(); }
 /* ---------------- affichage ---------------- */
 function disposer() { const r = innerWidth / parseFloat(getComputedStyle($('#listes')).fontSize); document.body.classList.toggle('deuxColonnes', r < 72 && r >= 38); document.body.classList.toggle('uneColonne', r < 38); }
 function afficher() {
-  if (vue !== 'modele' && !bon()) vue = 'modele';
+  if (vue !== 'modele' && !(vuePropre() ? resultatPropre().ok : bon())) vue = 'modele';
+  if (vuePropre() && modeChoisi >= resultatPropre().modes.length) modeChoisi = 0;
+  if (raf && !vuePropre()) { cancelAnimationFrame(raf); raf = 0; phase = 0; }
+  if (animer && vuePropre() && !raf) lancerAnimation();
   disposer();
   const fo = document.activeElement, cle = fo && fo.dataset && (fo.dataset.cle ? '[data-cle="' + fo.dataset.cle + '"]' : (fo.dataset.outil ? '[data-outil="' + fo.dataset.outil + '"]' : (fo.dataset.etape ? '[data-etape="' + fo.dataset.etape + '"]' : (fo.dataset.grandeur ? '[data-grandeur="' + fo.dataset.grandeur + '"]' : ''))));
   afficherListe(); afficherCentre(); afficherResultats();
@@ -211,7 +239,7 @@ function afficherOutil() {
   const o = $('#outil');
   o.classList.toggle('actif', !!outil); o.replaceChildren();
   if (outil) o.append(html('strong', {}, 'Outil : ' + nomOutil()), ' – ' + texteOutil() + ' ', html('span', { class: 'fin' }, 'Échap ou clic droit pour arrêter.'), html('button', { type: 'button', id: 'arreter', onclick: arreterOutil }, 'Arrêter'));
-  else o.append(vide() ? 'Choisis une forme ou un exemple.' : (vue === 'efforts' ? 'Clique sur une poutre pour lire les efforts en un point. Glisse dans le dessin pour tourner la vue.' : (vue === 'deformee' ? 'Déformée à jour. Glisse dans le dessin pour tourner la vue.' : 'Suis les étapes, de 1 à 6. Glisse dans le dessin pour tourner la vue ; le calcul se fait tout seul.')));
+  else o.append(vide() ? 'Choisis une forme ou un exemple.' : (vuePropre() ? 'Choisis le mode dans la liste. Glisse dans le dessin pour tourner la vue.' : vue === 'efforts' ? 'Clique sur une poutre pour lire les efforts en un point. Glisse dans le dessin pour tourner la vue.' : (vue === 'deformee' ? 'Déformée à jour. Glisse dans le dessin pour tourner la vue.' : 'Suis les étapes, de 1 à 6. Glisse dans le dessin pour tourner la vue ; le calcul se fait tout seul.')));
 }
 function afficherCentre() {
   document.title = (et.titre ? et.titre + ' – ' : '') + 'RDM Lycée – Ossatures 3D';
@@ -229,7 +257,7 @@ function afficherCentre() {
 function afficherMessage() {
   const m = $('#message');
   let t = '', g = '';
-  if (message) { t = message.texte; g = message.genre; } else if (vide()) { t = ''; } else if (!res.R.ok) { t = res.R.message; g = res.R.manque ? 'info' : 'attention'; } else if (sonde && vue === 'efforts') { t = texteSonde(); g = 'ok'; } else { t = phrase3d(et, res.R); g = 'ok'; }
+  if (message) { t = message.texte; g = message.genre; } else if (vide()) { t = ''; } else if (vuePropre() && resultatPropre().ok) { t = vue === 'flambement' ? phraseFlambement3d(resultatPropre()) : phraseModes3d(resultatPropre()); g = 'ok'; } else if (!res.R.ok) { t = res.R.message; g = res.R.manque ? 'info' : 'attention'; } else if (sonde && vue === 'efforts') { t = texteSonde(); g = 'ok'; } else { t = phrase3d(et, res.R); g = 'ok'; }
   m.textContent = t; m.className = g; m.hidden = !t;
   const s = vide() && !message && relire();
   if (s) { m.hidden = false; m.className = 'info'; m.append('Étude gardée sur cet ordinateur : ' + (s.etude.titre || 'sans nom') + ' (' + new Date(s.date).toLocaleDateString('fr-FR') + '). ', html('button', { type: 'button', id: 'reprendre', onclick: () => remplacer(s.etude) }, 'Reprendre'), ' ', html('button', { type: 'button', id: 'oublier', onclick: () => { try { stockage().removeItem(CLE_3D); } catch (err) { /* rien */ } afficher(); } }, 'Effacer')); }
@@ -244,6 +272,7 @@ function afficherResultats() {
   z.hidden = vide();
   if (z.hidden) return;
   z.replaceChildren(html('h2', {}, 'Résultats'));
+  if (vuePropre() && resultatPropre().ok) { z.append(...resultatsPropres()); if (affichage.reg.facile) z.append(html('h2', {}, 'Description'), html('ul', {}, decrire3d(et).map(t => html('li', {}, t)))); return; }
   if (!res.R.ok) z.append(html('p', {}, res.R.message));
   else {
     if (sonde && vue === 'efforts') { const v = valeursSonde(), p = et.poutres[sonde.i]; z.append(html('h3', {}, 'Poutre ' + nomPoutre(et, p) + ', x = ' + frCourt(sonde.x, 3) + ' m'), html('table', {}, html('tbody', {}, Object.keys(GRANDEURS_3D).filter(k => k !== 'sigma').map(k => html('tr', {}, html('th', { scope: 'row' }, GRANDEURS_3D[k][0]), html('td', {}, frCourt(propre3d(res.R, k, v[k]), 4) + ' ' + GRANDEURS_3D[k][1])))))); }
@@ -252,6 +281,17 @@ function afficherResultats() {
     z.append(html('p', { class: 'aide' }, hypotheses()));
   }
   if (affichage.reg.facile) z.append(html('h2', {}, 'Description'), html('ul', {}, decrire3d(et).map(t => html('li', {}, t))));
+}
+/** Tableaux du flambement (coefficients, poutres comprimées) ou des modes propres (fréquences). */
+function resultatsPropres() {
+  const q = resultatPropre(), f = v => frCourt(v, 4), fl = vue === 'flambement', l = [];
+  l.push(html('table', { id: 'tableauModes' }, html('caption', {}, fl ? 'Coefficients critiques' : 'Fréquences propres'), html('thead', {}, html('tr', {}, (fl ? ['Mode', 'λ'] : ['Mode', 'f (Hz)', 'Période (s)']).map(t => html('th', { scope: 'col' }, t)))),
+    html('tbody', {}, q.modes.map((m, i) => html('tr', { class: i === modeChoisi ? 'choisi' : '' }, html('th', { scope: 'row' }, String(i + 1)), fl ? html('td', {}, f(m.lambda)) : [html('td', {}, m.rigide ? 'libre' : f(m.f)), html('td', {}, m.rigide ? '–' : frCourt(1 / m.f, 3))])))));
+  if (fl) l.push(html('table', { id: 'tableauFlambement' }, html('caption', {}, 'Poutres comprimées (mode 1)'), html('thead', {}, html('tr', {}, ['Poutre', 'N (N)', 'Ncr (N)', 'Lk (m)', 'Lk / L'].map(t => html('th', { scope: 'col' }, t)))),
+    html('tbody', {}, et.poutres.map((p, i) => { const x = q.poutres[i]; return x ? html('tr', {}, html('th', { scope: 'row' }, nomPoutre(et, p)), html('td', {}, f(x.N)), html('td', {}, x.Ncr ? f(-x.Ncr) : '–'), html('td', {}, x.Lk ? f(x.Lk) + (x.axe ? ' (axe ' + x.axe + ')' : '') : '–'), html('td', {}, x.Lk ? frCourt(x.rapport, 3) : '–')) : null; }).filter(Boolean))));
+  else l.push(html('p', {}, 'Masse des poutres : ' + frCourt(q.masse, 4) + ' kg.'));
+  l.push(html('p', { class: 'aide' }, (fl ? 'Ncr = λ × N : effort normal au moment du flambement. Lk = π √(E·I / Ncr), avec l\'inertie autour de l\'axe où la poutre fléchit ; « – » : la poutre ne participe presque pas au mode. Hypothèses : flambement par flexion ou par torsion, sans déversement ni gauchissement, petits déplacements.' : 'Masses consistantes, inertie de rotation et de torsion des sections comprises. Modèle de Bernoulli.') + (q.ecart > 2e-3 ? ' Maillage : ' + frCourt(100 * q.ecart, 2) + ' % d\'écart avec un découpage deux fois moins fin.' : ' Découpage : ' + q.n + ' éléments par poutre, résultat stable.')));
+  return l;
 }
 /** Extrêmes de la grandeur affichée, poutre par poutre. */
 function tableauEfforts() {
@@ -301,12 +341,14 @@ function dessiner() {
   V = axesVue();
   const s = $('#dessin'), extra = [];
   if (vue === 'deformee' && bon()) { const a = amplification(); res.R.noeuds.forEach((d, i) => { const n = et.noeuds[i]; extra.push([n.x + a * d.u, n.y + a * d.v, n.z + a * d.w]); }); }
+  if (vuePropre()) { cadrer(); const a = 0.12 * geo.taille; et.noeuds.forEach((n, i) => { const d = deplacementMode(i); extra.push([n.x + a * d[0], n.y + a * d[1], n.z + a * d[2]], [n.x - a * d[0], n.y - a * d[1], n.z - a * d[2]]); }); }
   cadrer(extra);
   s.innerHTML = ''; s.classList.toggle('outil', !!outil);
   const g = svg('g', {}, s);
   repere(g);
   if (vue === 'modele') { dessinerPoutres(g, true); dessinerLiaisons(g); dessinerCharges(g); dessinerNoeuds(g); }
   else if (vue === 'deformee') { dessinerPoutres(g, false); dessinerDeformee(g); dessinerLiaisons(g); dessinerNoeuds(g, amplification()); }
+  else if (vuePropre()) { dessinerPoutres(g, false); dessinerMode(g); dessinerLiaisons(g); dessinerNoeuds(g, i => deplacementMode(i).map(v => v * ampliMode())); }
   else { dessinerPoutres(g, false); dessinerEfforts(g); dessinerNoeuds(g); }
   if (choisi) { const q = choisi.genre === 'noeud' ? P2(n3(choisi.id)) : null; if (q) svg('circle', { cx: q[0], cy: q[1], r: 13, class: 'selection' }, g); }
   copierDessin();
@@ -338,7 +380,7 @@ function dessinerPoutres(g, prises) {
 function toutArticule(no) { const l = et.poutres.filter(p => p.a === no || p.b === no); return l.length > 0 && l.every(p => (p.a === no ? p.rotA : p.rotB)); }
 function dessinerNoeuds(g, a) {
   et.noeuds.forEach((n, i) => {
-    const d = a && res.R.noeuds[i], p = P2(d ? [n.x + a * d.u, n.y + a * d.v, n.z + a * d.w] : xyz(n)), q = svg('g', { class: 'noeud', 'data-noeud': n.id, 'data-bulle': 'Nœud ' + (i + 1) + ' (' + [n.x, n.y, n.z].map(v => fr(v)).join(' ; ') + ') m' }, g);
+    const d = typeof a === 'function' ? a(i) : (a ? [res.R.noeuds[i].u * a, res.R.noeuds[i].v * a, res.R.noeuds[i].w * a] : null), p = P2(d ? [n.x + d[0], n.y + d[1], n.z + d[2]] : xyz(n)), q = svg('g', { class: 'noeud', 'data-noeud': n.id, 'data-bulle': 'Nœud ' + (i + 1) + ' (' + [n.x, n.y, n.z].map(v => fr(v)).join(' ; ') + ') m' }, g);
     svg('circle', { cx: p[0], cy: p[1], r: 10, class: 'prise' }, q); if (toutArticule(n.id)) svg('circle', { cx: p[0], cy: p[1], r: 6.5, class: 'rotule3d' }, q); svg('circle', { cx: p[0], cy: p[1], r: toutArticule(n.id) ? 2.5 : 4.5, class: 'point' }, q);
     if (debut === n.id) svg('circle', { cx: p[0], cy: p[1], r: 10, class: 'premier3d' }, q);
     if (voirNumeros) etiquette(q, String(i + 1), p[0] + 7, p[1] - 7, 'numero');
@@ -379,6 +421,21 @@ function dessinerCharges(g) {
     svg('line', { x1: queues[0][0], y1: queues[0][1], x2: queues[4][0], y2: queues[4][1], class: 'charge' }, q);
     etiquette(q, 'q = ' + kN(n, 'N/m'), queues[2][0] + 4, queues[2][1] - 6, 'valeurCharge');
   });
+}
+/** Déplacement d'un nœud dans la forme du mode choisi (plus grand déplacement = 1). */
+function deplacementMode(i) {
+  const m = resultatPropre().modes[modeChoisi], id = et.noeuds[i].id;
+  for (let k = 0; k < et.poutres.length; k++) { const p = et.poutres[k], t = m.forme[k]; if (p.a === id) return t[0].slice(1); if (p.b === id) return t[t.length - 1].slice(1); }
+  return [0, 0, 0];
+}
+const ampliMode = () => 0.12 * geo.taille * (animer ? Math.sin(phase) : 1);
+function dessinerMode(g) {
+  const q = resultatPropre(), m = q.modes[modeChoisi], a = ampliMode(), fl = vue === 'flambement';
+  et.poutres.forEach((p, k) => {
+    const A = n3(p.a), B = n3(p.b), L = longueur3d(et, p), pts = m.forme[k].map(t => P2(A.map((c, j) => c + (B[j] - c) * t[0] / L + a * t[1 + j])).join(','));
+    svg('polyline', { points: pts.join(' '), class: 'deformee3d', 'data-poutre': p.id }, g);
+  });
+  etiquette(g, 'Mode ' + (modeChoisi + 1) + (fl ? ' de flambement : λ = ' + frCourt(m.lambda, 4) : ' : ' + (m.rigide ? 'mouvement libre' : frCourt(m.f, 4) + ' Hz')) + ' (forme sans échelle)', 12, 22, 'valeurExtreme');
 }
 function amplification() { const d = res.R.dMax.d; return d > 0 ? 0.08 * geo.taille / d : 1; }
 function dessinerDeformee(g) {
@@ -457,7 +514,7 @@ function editer() {
 }
 function lireTout() {
   if (lectureEnCours()) { arreterLecture(); majLire(); return; }
-  lireVoixHaute([$('#outil').innerText].concat(decrire3d(et), bon() ? [phrase3d(et, res.R)].concat(lignes3d(et, res.R).map(l => l[0] + ' : ' + l[1] + '.')) : [res ? res.R.message : '']), m => signaler(m, 'attention'), majLire);
+  lireVoixHaute([$('#outil').innerText].concat(decrire3d(et), vuePropre() && resultatPropre().ok ? [$('#message').innerText] : [], bon() ? [phrase3d(et, res.R)].concat(lignes3d(et, res.R).map(l => l[0] + ' : ' + l[1] + '.')) : [res ? res.R.message : '']), m => signaler(m, 'attention'), majLire);
 }
 function majLire() { const b = $('#b-lire'); if (b) b.textContent = lectureEnCours() ? 'Arrêter la lecture' : 'Lire'; }
 function loupe() { if (vide()) return; basculerLoupe(); afficherCentre(); }

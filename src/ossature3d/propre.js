@@ -105,6 +105,9 @@ function preparer3(m, r) {
   m.liaisons.forEach(function (l) {
     NOMS.forEach(function (q, j) { var w = l[q], d = 6 * l.n + j; if (!w || !utile[d]) return; if (w.k) ressorts.push([d, w.k]); else fixe[d] = 1; });
   });
+  // ossature plancher : u, v et θz bloqués partout, aussi aux points de découpage des poutres
+  // (θz global = θY local pour une rotation libérée d'une poutre horizontale)
+  if (m.plancher) r.els.forEach(function (el) { (el.barre ? [0, 1, 3, 4] : [0, 1, 6, 7, el.local[0] ? 4 : 5, el.local[1] ? 10 : 11]).forEach(function (i) { if (el.idx[i] >= 0) fixe[el.idx[i]] = 1; }); });
   var rang = new Int32Array(r.nd).fill(-1), libres = [];
   for (var d = 0; d < r.nd; d++) if (utile[d] && !fixe[d]) libres.push(d);
   var num = {};

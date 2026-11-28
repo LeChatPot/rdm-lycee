@@ -8,6 +8,7 @@ import { PROFILES } from '../moteur/sections.js';
 import { fr, frCourt } from '../modele/nombres.js';
 import { calculerSpatiale, valeurSpatiale } from './calcul.js';
 import { sectionSpatiale, SECTIONS_3D } from './sections.js';
+import { flambementSpatial, modesSpatiaux } from './propre.js';
 
 export const FORMAT_3D = 'rdm-lycee-ossature-3d';
 
@@ -255,9 +256,8 @@ export function manque3d(e) {
   return '';
 }
 /** Modèle du moteur (unités SI) et calcul. */
-export function resoudre3d(e) {
-  var m = manque3d(e);
-  if (m) return { ok: false, message: m, manque: true };
+/** Modèle du moteur (unités SI), sans le calcul. */
+export function modele3d(e) {
   var idx = {}; e.noeuds.forEach(function (n, i) { idx[n.id] = i; });
   var mat = e.materiau, P = e.poutres.map(function (p) {
     var s = sectionSpatiale(p.section), G = mat.G * 1e6;
@@ -273,13 +273,37 @@ export function resoudre3d(e) {
     return { type: 'travee', p: ip, d: c.d, F: [c.Fx, c.Fy, c.Fz] };
   });
   if (e.poids) C.push({ type: 'poids' });
-  var r = calculerSpatiale({ g: 10, plancher: e.type === 'plancher', noeuds: e.noeuds.map(function (n) { return { x: n.x, y: n.y, z: n.z }; }), poutres: P, liaisons: L, charges: C });
+  return { g: 10, plancher: e.type === 'plancher', idx: idx, noeuds: e.noeuds.map(function (n) { return { x: n.x, y: n.y, z: n.z }; }), poutres: P, liaisons: L, charges: C };
+}
+export function resoudre3d(e) {
+  var m = manque3d(e);
+  if (m) return { ok: false, message: m, manque: true };
+  var mo = modele3d(e), idx = mo.idx, r = calculerSpatiale(mo);
   if (!r.ok) return r;
   // plancher : seules les liaisons posées par l'élève donnent une réaction (les blocages dans le plan sont automatiques)
   if (e.type === 'plancher') r.reactions = r.reactions.filter(function (q) { return e.liaisons.some(function (l) { return idx[l.noeud] === q.n; }); });
   r.timoshenkoPartiel = e.timoshenko && e.poutres.some(function (p) { return !sectionSpatiale(p.section).kY; });
   r.dMax = maxDeplacement(e, r); r.sMax = maxContrainte(e, r);
   return r;
+}
+/** Flambement sous les charges de l'étude (r : résultat de resoudre3d). */
+export function flambement3d(e, r) {
+  if (!r || !r.ok) return { ok: false, message: r ? r.message : 'Calcul impossible.' };
+  return flambementSpatial(modele3d(e), r, { nb: 3 });
+}
+/** Modes propres : il suffit des poutres et des liaisons (les charges ne comptent pas). */
+export function modes3d(e) {
+  var m = manque3d(e);
+  if (m && !/charge/.test(m)) return { ok: false, message: m };
+  return modesSpatiaux(modele3d(e), { nb: 6 });
+}
+export function phraseFlambement3d(f) {
+  var l = f.modes[0].lambda;
+  return 'Coefficient critique λ = ' + frCourt(l, 4) + ' : l\'ossature flambe si toutes les charges sont multipliées par ' + frCourt(l, 4) + '.' + (l < 1 ? ' Elle flambe déjà sous les charges posées !' : '');
+}
+export function phraseModes3d(r) {
+  var q = r.modes.find(function (x) { return !x.rigide; });
+  return q ? 'Première fréquence propre : ' + frCourt(q.f, 4) + ' Hz (période ' + frCourt(1 / q.f, 3) + ' s).' : 'L\'ossature peut bouger sans se déformer : pas de fréquence propre.';
 }
 function maxDeplacement(e, r) {
   var b = { d: -1 };

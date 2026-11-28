@@ -84,3 +84,11 @@ test('restes d\'arrondi : une grandeur nulle partout est écrite 0, sans signe',
   assert.equal(Object.is(propre3d(r, 'Mt', -mt), 0) || propre3d(r, 'Mt', -mt) === 0, true);
   assert.equal(propre3d(r, 'MfZ', 13740), 13740);
 });
+
+test('modes d\'un plancher : seulement des mouvements verticaux', async () => {
+  const { modes3d } = await import('../src/ossature3d/etude.js');
+  const e = EXEMPLES_3D.find(q => q.nom.includes('Mezzanine')).creer(), r = modes3d(e);
+  assert.ok(r.ok, r.message);
+  r.modes.forEach((q, i) => q.forme.forEach(t => t.forEach(g => assert.ok(Math.abs(g[1]) < 1e-9 && Math.abs(g[2]) < 1e-9, 'mode ' + (i + 1) + ' : mouvement dans le plan'))));
+  assert.ok(r.modes[1].f > r.modes[0].f * 1.01, 'pas de mode répété : ' + r.modes.map(q => q.f.toFixed(2)).join(' '));
+});

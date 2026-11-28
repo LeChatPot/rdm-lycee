@@ -76,11 +76,29 @@ await exemple(4); ok((await resultat('Réaction au nœud 5')).includes('214 94')
 await exemple(5); await page.click('#onglet-efforts'); await page.click('[data-grandeur=N]'); ok((await texte('#tableauEfforts')).includes('Effort normal N'), 'treillis : efforts normaux'); await photo('O3_20_treillis_N');
 await page.click('#b-editer'); ok((await texte('#boite')).includes('Notice – Ossatures 3D') && (await texte('#boite')).includes('u (mm)'), 'notice'); await page.keyboard.press('Escape');
 
+console.log('\nFlambement et modes propres');
+await exemple(0); await page.click('#onglet-flambement');
+ok((await texte('#message')).startsWith('Coefficient critique λ = 90,29'), 'hangar : flambement : ' + await texte('#message'));
+ok((await texte('#tableauFlambement')).includes('1-2') && (await texte('#tableauFlambement')).includes('(axe Y)'), 'poutres comprimées et longueurs de flambement');
+ok((await page.textContent('#dessin')).includes('Mode 1 de flambement'), 'forme du mode 1 tracée'); ok(!(await recouvre()).length, 'flambement : rien ne se recouvre'); await photo('O3_30_flambement');
+await page.click('[data-mode="1"]'); ok((await page.textContent('#dessin')).includes('Mode 2 de flambement : λ = 95,16'), 'mode 2 choisi');
+await page.click('#onglet-modes'); ok((await texte('#message')).startsWith('Première fréquence propre : 6,125 Hz'), 'hangar : modes : ' + await texte('#message'));
+ok((await texte('#tableauModes')).includes('Période'), 'tableau des fréquences'); await photo('O3_31_modes');
+const d1 = await page.getAttribute('#dessin .deformee3d', 'points'); await page.click('#animer'); await page.waitForTimeout(400); const d2 = await page.getAttribute('#dessin .deformee3d', 'points');
+ok(d1 !== d2, 'animer : la forme bouge'); await page.click('#onglet-modele'); await page.waitForTimeout(200); const d3 = await page.innerHTML('#dessin'); await page.waitForTimeout(200); ok(d3 === await page.innerHTML('#dessin'), 'l\'animation s\'arrête en quittant la vue'); await page.click('#onglet-modes'); await page.click('#animer');
+await exemple(1); await page.click('#onglet-flambement'); ok((await texte('#message')).includes('Aucune poutre n\'est comprimée') && await page.locator('#onglet-modele.actif').count() === 1, 'mezzanine : pas de flambement, on reste sur le modèle');
+await page.click('#onglet-modes'); ok((await texte('#message')).startsWith('Première fréquence propre : 40,72 Hz'), 'mezzanine : modes : ' + await texte('#message'));
+await page.click('#b-nouvelle'); await page.click('#boite [data-action=ok]'); await page.click('#b-libre'); await boiteNoeud('0', '0', '0'); await page.click('#b-noeud'); await boiteNoeud('2', '0', '0');
+await etape('poutres'); await page.click('[data-outil=poutre]'); await surNoeud(1); await surNoeud(2); await page.keyboard.press('Escape'); await etape('liaisons'); await page.click('[data-outil=liaison-encastrement]'); await surNoeud(1); await page.keyboard.press('Escape');
+// console IPE 200 de 2 m sans charge : les modes se calculent quand même ; 1re fréquence (3,516 / 2π) √(EIy / ρAL⁴) sur l'axe faible
+await page.click('#onglet-modes'); const f = parseFloat((await texte('#message')).match(/: ([\d,]+) Hz/)[1].replace(',', '.')), fth = 3.516 / (2 * Math.PI) * Math.sqrt(210000e6 * 142.4e-8 / (7850 * 28.48e-4 * 16));
+ok(Math.abs(f / fth - 1) < 2e-3, 'console sans charge : modes calculés, f1 = ' + f + ' Hz (théorie ' + fth.toFixed(3) + ' Hz)');
+
 console.log('\nÉcrans, lecture facilitée, clavier');
 for (const [n, w, h, o] of [['1024x600', 1024, 600, {}], ['tablette', 800, 1100, { hasTouch: true }]]) { const p = await ouvrirPage(w, h, o); await exemple(0, p); await photo('O3_40_' + n, p); const x = await depasse(p); ok(!x.length, n + ' : ' + x.join(' ; ')); }
 for (const [n, w, h, a] of [['facile', 1366, 768, '?mode=facile'], ['200', 1366, 768, '?mode=facile&taille=200'], ['sombre', 1366, 768, '?mode=facile&fond=sombre']]) {
   const p = await ouvrirPage(w, h, {}, a); await p.click('#b-exemples2'); await p.click('[data-exemple="3"]');
-  for (const v of ['modele', 'deformee', 'efforts']) { await p.click('#onglet-' + v); await p.waitForTimeout(100); const x = (await recouvre(p)).concat(await depasse(p)); ok(!x.length, n + ', ' + v + ' ' + x.join(' ; ')); await photo('O3_5' + ['modele', 'deformee', 'efforts'].indexOf(v) + '_' + n, p); }
+  for (const v of ['modele', 'deformee', 'efforts', 'flambement', 'modes']) { await p.click('#onglet-' + v); await p.waitForTimeout(100); const x = (await recouvre(p)).concat(await depasse(p)); ok(!x.length, n + ', ' + v + ' ' + x.join(' ; ')); await photo('O3_5' + ['modele', 'deformee', 'efforts', 'flambement', 'modes'].indexOf(v) + '_' + n, p); }
   ok((await texte('#resultats', p)).includes('Description') && (await texte('#resultats', p)).includes('Force au nœud 4'), n + ' : description textuelle');
 }
 { // une liaison posée sans souris
