@@ -17,7 +17,7 @@ C'est **une seule page web autonome** : elle fonctionne hors ligne, sans install
 - **Lecture facilitée** (menu Affichage, ou `index.html?mode=facile`) : gros caractères, contraste fort, description en texte, lecture à voix haute, loupe, clavier.
 - Page **Thermique** à part (`dist/thermique.html`) : paroi multicouche, humidité, confort d'été, carbone et, en option, deux parois comparées côte à côte.
 - Page **Ossatures** à part (`dist/ossatures.html`) : portiques, treillis, fermes, cas de charges et combinaisons, N, T, Mf, σ, flambement, modes propres, fichiers `.por` de RDM 7.
-- Page **Ossatures 3D** à part (`dist/ossatures_3d.html`) : ossature spatiale ou plancher, vue en perspective que l'on tourne, déformée, diagrammes des six efforts (N, TY, TZ, Mt, MfY, MfZ), contrainte normale, réactions.
+- Page **Ossatures 3D** à part (`dist/ossatures_3d.html`) : ossature spatiale ou plancher, vue en perspective que l'on tourne, déformée, diagrammes des six efforts (N, TY, TZ, Mt, MfY, MfZ), contrainte normale, réactions, flambement, modes propres.
 - Page **Sections** à part (`dist/sections.html`) : section dessinée (contour, rayons, trous), caractéristiques, torsion, cartes de contraintes, calcul de Iz à la main ; la section sert ensuite dans Flexion et Ossatures, et leurs efforts N, Ty, Mfz arrivent d'un clic dans la page Sections.
 - Page **Éléments finis** à part (`dist/elements_finis.html`) : plaques, pièces longues, pièces de révolution ; déformée, cartes de contraintes, coupe, concentration de contraintes (Kt), directions principales, cercle de Mohr, température ; thermique (convection, flux, sources, transitoire) ; plaques en flexion (flèche, moments).
 - Page **Pont thermique** à part (`dist/pont_thermique.html`) : liaison type à choisir, épaisseurs dans la liste, solutions A / B côte à côte, isothermes, flux, condensation, calcul de ψ pas à pas. Dessin libre possible.
@@ -66,7 +66,7 @@ src/moteur/      moteur de calcul (modules ES, sans dépendance)
 src/modele/      étude, annuler / rétablir, passage au moteur, notice (sans écran)
 src/thermique/   page Thermique : moteur paroi, conductivités, interface
 src/ossature/    page Ossatures : calcul, étude, dessin, interface
-src/ossature3d/  page Ossatures 3D : calcul (6 ddl par nœud), sections, étude, interface
+src/ossature3d/  page Ossatures 3D : calcul (6 ddl par nœud), flambement et modes propres, sections, étude, interface
 src/section/     page Sections : géométrie, maillage, torsion, dessin, interface
 src/ef/          page Éléments finis : solveur, élasticité, thermique, plaques (DKT), étude, interface
 src/pont/        page Pont thermique : calcul 2D, interface
@@ -109,7 +109,7 @@ Données matériaux, profilés et charges (citées aussi dans le code, à côté
 - NF EN 1992-1-1 — calcul des structures en béton (C25/30).
 - ISO 10211 (cas 1 et 2) et ISO 13786 (mur de béton), valeurs publiées par QuickField : <https://quickfield.com/advanced/iso_10211_2007_case2.htm> ; géométrie du cas 2 : documentation COMSOL.
 - Y. Debard, *RDM – Éléments finis*, exercices TS L1, TS L8, TT L1 et PLA 1.
-- Y. Debard, *RDM – Ossatures, manuel d'exercices* (2011) : exemples 4 (plancher), 5 (ossature spatiale), E10 (treillis spatial), S10 et S11 ; bibliothèque de profilés de RDM 7.04 (Iy, J, coefficients d'aire cisaillée des IPE, HEA, HEB).
+- Y. Debard, *RDM – Ossatures, manuel d'exercices* (2011) : exemples 4 (plancher), 5 (ossature spatiale), E10 (treillis spatial), S10, S11, F7, F8, D3, D5 et D6 ; bibliothèque de profilés de RDM 7.04 (Iy, J, coefficients d'aire cisaillée des IPE, HEA, HEB).
 - S. Timoshenko, J. N. Goodier, *Theory of elasticity*, § 109 : torsion du rectangle (constante J).
 - J.-L. Batoz, K.-J. Bathe, L.-W. Ho, « A study of three-node triangular plate bending elements », *Int. J. Numer. Meth. Eng.* 15 (1980) : élément DKT.
 - S. Timoshenko, S. Woinowsky-Krieger, *Theory of plates and shells* : plaque circulaire encastrée, série de Navier.

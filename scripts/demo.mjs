@@ -161,6 +161,8 @@ await clic('#b-dessus'); await att(1.5); await clic('#b-perspective');
 await clic('#onglet-deformee'); await dire('La déformée, agrandie : le vent pousse le portique.', 4);
 await clic('#onglet-efforts'); await clic('[data-grandeur=MfZ]'); await dire('Moments fléchissants, tracés dans le plan de chaque poutre. Trait plein : positif ; tirets : négatif.', 5);
 await clic('[data-grandeur=Mt]'); await dire('La torsion : nouveau en 3D.', 3);
+await clic('#onglet-flambement'); await dire('Nouveau : le flambement. λ = 90 : il faudrait 90 fois les charges pour que les poteaux flambent.', 5); await bilan('Flambement 3D');
+await clic('#onglet-modes'); await dire('Et les modes propres : le portique vibre d\'abord de côté, à 6 Hz.', 4); await clic('#animer'); await dire('« Animer la forme », seulement si on le demande.', 4); await clic('#animer'); await bilan('Modes 3D');
 await clic('#b-exemples'); await clic('[data-exemple="3"]'); await dire('Exemple 5 du manuel RDM 7 : mêmes moments aux bouts des poutres que RDM 7.', 4.5); await bilan('Exemple 5');
 await clic('#b-exemples'); await clic('[data-exemple="5"]'); await clic('#onglet-efforts'); await clic('[data-grandeur=N]'); await dire('Treillis spatial E10 : efforts normaux des barres, et réactions du manuel.', 4.5); await bilan('E10');
 
