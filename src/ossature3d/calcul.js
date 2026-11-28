@@ -101,7 +101,7 @@ function gauss3(A, b, n) {
   return x;
 }
 /** Matrice de rigidité locale 12 × 12 (u v w θx θy θz à gauche, puis à droite). */
-function raideur3(m) {
+export function raideur3(m) {
   var L = m.L, K = []; for (var i = 0; i < 12; i++) K.push(new Array(12).fill(0));
   function met(a, b, v) { K[a][b] += v; }
   var a = m.EA / L; met(0, 0, a); met(6, 6, a); met(0, 6, -a); met(6, 0, -a);

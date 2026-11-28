@@ -1,0 +1,245 @@
+/* =====================================================================
+   Ossatures spatiales – flambement eulérien (linéaire) et modes propres.
+   Chaque poutre est découpée en éléments de Bernoulli à 12 ddl (flèches
+   cubiques dans les deux plans, allongement et torsion linéaires) ;
+   matrices de masse consistantes, avec l'inertie de rotation et de
+   torsion des sections. Valeurs propres : itération sur sous-espace
+   (module commun avec les ossatures planes). Sans DOM. Unités SI.
+   ---------------------------------------------------------------------
+   Flambement : K·φ = λ·(−Kσ)·φ, Kσ = ∫ N·(v'² + w'² + (Iy + Iz)/A·θx'²)
+   (petites rotations ; flambement par flexion et par torsion, sans le
+   déversement ni le gauchissement). λ multiplie les charges appliquées.
+   Modes propres : K·φ = ω²·M·φ ; f = ω / 2π.
+   Rotule : les trois rotations du bout de la poutre sont libérées dans
+   le repère de la poutre ; une barre (articulée aux deux bouts) garde la
+   torsion à son origine. Pour les modes propres, une barre reste droite.
+   ===================================================================== */
+import { raideur3, axesLocaux, valeurSpatiale } from './calcul.js';
+import { ordonner, produit, factoriserProfil, sousEspace } from '../ossature/valeurs_propres.js';
+
+var GAUSS3 = [[0.5 - 0.4305681557970263, 0.17392742256872692], [0.5 - 0.16999052179242813, 0.32607257743127305], [0.5 + 0.16999052179242813, 0.32607257743127305], [0.5 + 0.4305681557970263, 0.17392742256872692]];
+
+/** Nombre d'éléments par poutre : assez pour 0,1 %, sans ralentir les grandes ossatures. */
+export function finesseSpatiale(nbPoutres) { return nbPoutres <= 12 ? 12 : (nbPoutres <= 40 ? 8 : 4); }
+
+/* ---------------- découpage ---------------- */
+/** Éléments : { p, x1, L, R, idx (12 ou 6 ddl), local : [vrai si le groupe de 3 ddl est en repère local], barre }. */
+function reseau3(m, res, o) {
+  var nd = 6 * m.noeuds.length, els = [], poutres = [];
+  function ddl() { nd += 1; return nd - 1; }
+  function trois(a) { return [a, a + 1, a + 2]; }
+  m.poutres.forEach(function (p, ip) {
+    var A = m.noeuds[p.a], B = m.noeuds[p.b], d = [B.x - A.x, B.y - A.y, (B.z || 0) - (A.z || 0)], L = Math.hypot(d[0], d[1], d[2]), R = axesLocaux(d, p.phi);
+    var art = p.rotA && p.rotB, droite = o.barres && art, xs = [0, L], k, l = [];
+    if (droite) {
+      var e = { p: ip, x1: 0, L: L, R: R, idx: trois(6 * p.a).concat(trois(6 * p.b)), local: [false, false], barre: true };
+      els.push(e); poutres.push([e]); return;
+    }
+    for (k = 1; k < o.n; k++) xs.push(L * k / o.n);
+    if (res) res.poutres[ip].morceaux.forEach(function (q) { xs.push(q.x1); });
+    xs = xs.sort(function (a, b) { return a - b; }).filter(function (x, i, t) { return i === 0 || x - t[i - 1] > 1e-6 * L; });
+    xs[xs.length - 1] = L;
+    // rotations libérées : ddl propres, en repère local ; une barre garde la torsion fixe à son origine
+    var rotG = p.rotA ? [art ? -1 : ddl(), ddl(), ddl()] : trois(6 * p.a + 3), rotD = p.rotB ? [ddl(), ddl(), ddl()] : trois(6 * p.b + 3);
+    var g = trois(6 * p.a).concat(rotG), locG = !!p.rotA;
+    for (k = 0; k + 1 < xs.length; k++) {
+      var fin = k + 2 === xs.length, dd = fin ? trois(6 * p.b).concat(rotD) : [ddl(), ddl(), ddl(), ddl(), ddl(), ddl()];
+      var el = { p: ip, x1: xs[k], L: xs[k + 1] - xs[k], R: R, idx: g.concat(dd), local: [locG, fin && !!p.rotB] };
+      els.push(el); l.push(el); g = dd; locG = false;
+    }
+    poutres.push(l);
+  });
+  return { nd: nd, els: els, poutres: poutres };
+}
+/** Fonctions de forme sur les 12 ddl locaux (u v w θx θy θz à gauche puis à droite) au point t ∈ [0, 1]. */
+function formes3(el, t) {
+  var L = el.L, z = function () { return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; }, s = { u: z(), v: z(), w: z(), tx: z(), dv: z(), dw: z(), dtx: z() };
+  var H = [1 - 3 * t * t + 2 * t * t * t, L * (t - 2 * t * t + t * t * t), 3 * t * t - 2 * t * t * t, L * (t * t * t - t * t)];
+  var dH = [(-6 * t + 6 * t * t) / L, 1 - 4 * t + 3 * t * t, (6 * t - 6 * t * t) / L, 3 * t * t - 2 * t];
+  s.u[0] = 1 - t; s.u[6] = t; s.tx[3] = 1 - t; s.tx[9] = t; s.dtx[3] = -1 / L; s.dtx[9] = 1 / L;
+  [[1, 5, 7, 11, 1], [2, 4, 8, 10, -1]].forEach(function (q, j) { // plan XY (v, θz) ; plan XZ (w, θ = −θy)
+    var f = j ? s.w : s.v, df = j ? s.dw : s.dv;
+    f[q[0]] = H[0]; f[q[1]] = q[4] * H[1]; f[q[2]] = H[2]; f[q[3]] = q[4] * H[3];
+    df[q[0]] = dH[0]; df[q[1]] = q[4] * dH[1]; df[q[2]] = dH[2]; df[q[3]] = q[4] * dH[3];
+  });
+  return s;
+}
+function vide3(n) { var k = []; for (var i = 0; i < n; i++) k.push(new Array(n).fill(0)); return k; }
+/** Intègre Σ poids·sᵀs sur l'élément ; f(x) donne [poids par champ]. */
+function integrer3(el, f, champs) {
+  var k = vide3(12);
+  GAUSS3.forEach(function (g) {
+    var s = formes3(el, g[0]), w = f(el.x1 + g[0] * el.L);
+    champs.forEach(function (q, c) { var v = w[c] * g[1] * el.L; if (!v) return; var a = s[q]; for (var i = 0; i < 12; i++) if (a[i]) for (var j = 0; j < 12; j++) if (a[j]) k[i][j] += v * a[i] * a[j]; });
+  });
+  return k;
+}
+/** Matrices d'une barre droite (6 ddl de translation, locaux) : raideur, géométrique (N), masse. */
+function barre3(el, p, N, rhoA) {
+  var L = el.L, k = vide3(6), g = vide3(6), m = vide3(6), a = p.E * p.A / L;
+  k[0][0] = k[3][3] = a; k[0][3] = k[3][0] = -a;
+  [1, 2].forEach(function (i) { g[i][i] = g[i + 3][i + 3] = N / L; g[i][i + 3] = g[i + 3][i] = -N / L; });
+  [0, 1, 2].forEach(function (i) { m[i][i] = m[i + 3][i + 3] = rhoA * L / 3; m[i][i + 3] = m[i + 3][i] = rhoA * L / 6; });
+  return { k: k, g: g, m: m };
+}
+/** Repère global (ou local de la poutre, pour les rotations libérées) : Tᵗ k T par blocs de 3. */
+function enGlobal3(el, k) {
+  var n = k.length, nb = n / 3, R = el.R, T = [];
+  for (var b = 0; b < nb; b++) T.push(el.barre || b % 2 === 0 || !el.local[b > 1 ? 1 : 0] ? R : null); // null : identité
+  var r = vide3(n);
+  for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) {
+    var bi = Math.floor(i / 3), bj = Math.floor(j / 3), Ti = T[bi], Tj = T[bj], v = 0;
+    for (var a = 0; a < 3; a++) {
+      var ta = Ti ? Ti[a][i % 3] : (a === i % 3 ? 1 : 0); if (!ta) continue;
+      for (var c = 0; c < 3; c++) { var tc = Tj ? Tj[c][j % 3] : (c === j % 3 ? 1 : 0); if (tc) v += ta * k[3 * bi + a][3 * bj + c] * tc; }
+    }
+    r[i][j] = v;
+  }
+  return r;
+}
+
+/* ---------------- ddl libres ---------------- */
+function preparer3(m, r) {
+  var fixe = new Uint8Array(r.nd), utile = new Uint8Array(r.nd), ressorts = [], NOMS = ['u', 'v', 'w', 'tx', 'ty', 'tz'];
+  r.els.forEach(function (el) { el.idx.forEach(function (d) { if (d >= 0) utile[d] = 1; }); });
+  m.liaisons.forEach(function (l) {
+    NOMS.forEach(function (q, j) { var w = l[q], d = 6 * l.n + j; if (!w || !utile[d]) return; if (w.k) ressorts.push([d, w.k]); else fixe[d] = 1; });
+  });
+  var rang = new Int32Array(r.nd).fill(-1), libres = [];
+  for (var d = 0; d < r.nd; d++) if (utile[d] && !fixe[d]) libres.push(d);
+  var num = {};
+  libres.forEach(function (q, i) { num[q] = i; });
+  var ens = libres.map(function () { return new Set(); });
+  r.els.forEach(function (el) { var l = el.idx.filter(function (q) { return num[q] !== undefined; }).map(function (q) { return num[q]; }); l.forEach(function (a) { l.forEach(function (b) { if (a !== b) ens[a].add(b); }); }); });
+  ordonner(libres.length, ens.map(function (e) { return Array.from(e); })).forEach(function (q, i) { rang[libres[q]] = i; });
+  return { n: libres.length, rang: rang, ressorts: ressorts };
+}
+function matrice3(pr, r, parEl) {
+  var M = { n: pr.n, els: [], diag: [] };
+  r.els.forEach(function (el) { M.els.push({ rg: el.idx.map(function (d) { return d < 0 ? -1 : pr.rang[d]; }), k: enGlobal3(el, parEl(el)) }); });
+  return M;
+}
+function raideurs3(m, pr, r) {
+  var K = matrice3(pr, r, function (el) { var p = m.poutres[el.p]; return el.barre ? barre3(el, p, 0, 0).k : raideur3({ L: el.L, EA: p.E * p.A, EIy: p.E * p.Iy, EIz: p.E * p.Iz, GJ: p.G * p.J }); });
+  K.diag = pr.ressorts.filter(function (q) { return pr.rang[q[0]] >= 0; }).map(function (q) { return [pr.rang[q[0]], q[1]]; });
+  return K;
+}
+
+/* ---------------- formes des modes ---------------- */
+/** Par poutre, points [x, ux, uy, uz] (déplacement global), plus grand déplacement ramené à 1. */
+function formeMode3(r, pr, x) {
+  function val(d) { return d < 0 ? 0 : (pr.rang[d] >= 0 ? x[pr.rang[d]] : 0); }
+  var mx = 0, l = r.poutres.map(function (els) {
+    var t = [];
+    els.forEach(function (el, k) {
+      var q = el.idx.map(val), R = el.R, lo;
+      if (el.barre) lo = [0, 1].map(function (b) { var v = q.slice(3 * b, 3 * b + 3); return R.map(function (e) { return e[0] * v[0] + e[1] * v[1] + e[2] * v[2]; }); });
+      else lo = [0, 1, 2, 3].map(function (b) { var v = q.slice(3 * b, 3 * b + 3); return b % 2 && el.local[b > 1 ? 1 : 0] ? v : R.map(function (e) { return e[0] * v[0] + e[1] * v[1] + e[2] * v[2]; }); });
+      var w = [].concat.apply([], lo);
+      for (var i = k ? 1 : 0; i <= 4; i++) {
+        var tt = i / 4, loc;
+        if (el.barre) loc = [0, 1, 2].map(function (c) { return (1 - tt) * w[c] + tt * w[3 + c]; });
+        else { var s = formes3(el, tt); loc = ['u', 'v', 'w'].map(function (c) { var z = 0; for (var j = 0; j < 12; j++) z += s[c][j] * w[j]; return z; }); }
+        var gl = [0, 1, 2].map(function (c) { return R[0][c] * loc[0] + R[1][c] * loc[1] + R[2][c] * loc[2]; });
+        mx = Math.max(mx, Math.hypot(gl[0], gl[1], gl[2])); t.push([el.x1 + el.L * tt].concat(gl));
+      }
+    });
+    return t;
+  });
+  // signe : la plus grande composante du plus grand déplacement est positive
+  var s = 1, b = 0;
+  l.forEach(function (t) { t.forEach(function (g) { var d = Math.hypot(g[1], g[2], g[3]); if (d > b + 1e-9 * mx) { b = d; var c = [g[1], g[2], g[3]].reduce(function (a, v) { return Math.abs(v) > Math.abs(a) ? v : a; }, 0); s = c < 0 ? -1 : 1; } }); });
+  return l.map(function (t) { return t.map(function (g) { return [g[0]].concat(g.slice(1).map(function (v) { return mx ? s * v / mx : 0; })); }); });
+}
+
+/* ---------------- flambement ---------------- */
+function flambement3(m, res, n, nb) {
+  var r = reseau3(m, res, { n: n }), pr = preparer3(m, r);
+  if (!pr.n) return null;
+  var K = raideurs3(m, pr, r);
+  var G = matrice3(pr, r, function (el) {
+    var p = m.poutres[el.p], Nf = function (x) { return -valeurSpatiale(res, el.p, x, x > el.x1 + el.L / 2 ? 'g' : 'd').N; };
+    if (el.barre) return barre3(el, p, Nf(el.L / 2), 0).g;
+    return integrer3(el, function (x) { var N = Nf(x); return [N, N, N * (p.Iy + p.Iz) / p.A]; }, ['dv', 'dw', 'dtx']);
+  });
+  var F = factoriserProfil(K);
+  if (!F) return { mecanisme: true };
+  var v = sousEspace(F, K, G, nb, function (mu, ref) { return mu > 1e-9 * Math.abs(ref); });
+  // part de chaque poutre (et de chaque plan) dans le travail des efforts normaux
+  function parts(x) {
+    var t = m.poutres.map(function () { return [0, 0]; }), s = 0;
+    r.els.forEach(function (el, k) {
+      var e = G.els[k], w = 0;
+      for (var i = 0; i < e.rg.length; i++) if (e.rg[i] >= 0) for (var j = 0; j < e.rg.length; j++) if (e.rg[j] >= 0) w += x[e.rg[i]] * e.k[i][j] * x[e.rg[j]];
+      // plan : comparaison des flèches locales v et w dans le mode
+      var q = el.idx.map(function (d) { return d < 0 || pr.rang[d] < 0 ? 0 : x[pr.rang[d]]; }), R = el.R, a = 0, b = 0;
+      [0, el.barre ? 3 : 6].forEach(function (o) { var g = q.slice(o, o + 3); a += Math.abs(R[1][0] * g[0] + R[1][1] * g[1] + R[1][2] * g[2]); b += Math.abs(R[2][0] * g[0] + R[2][1] * g[1] + R[2][2] * g[2]); });
+      t[el.p][0] += w; t[el.p][1] += w * (b > a ? 1 : -1); s += w;
+    });
+    return t.map(function (q) { return { part: q[0] / s, planZ: q[1] > 0 }; });
+  }
+  return { r: r, pr: pr, modes: v.map(function (q) { return { lambda: 1 / q.mu, x: q.x }; }), parts: v.length ? parts(v[0].x) : [] };
+}
+/** Flambement sous le chargement de res (calculerSpatiale). Retourne { ok, message?, modes: [{ lambda, forme }], ecart, poutres }. */
+export function flambementSpatial(m, res, o) {
+  o = o || {};
+  var nb = o.nb || 3, N = res.extremes.map(function (e) { return Math.min(0, e.N.min); }), nmax = Math.max.apply(null, res.extremes.map(function (e) { return Math.max(Math.abs(e.N.max), Math.abs(e.N.min)); }));
+  if (!(Math.min.apply(null, N) < -1e-9 * Math.max(nmax, 1e-9))) return { ok: false, message: 'Aucune poutre n\'est comprimée : il n\'y a pas de flambement sous ce chargement.' };
+  var n = o.n || finesseSpatiale(m.poutres.length), a = flambement3(m, res, n, nb);
+  if (a && a.mecanisme) return { ok: false, message: 'Une poutre peut tourner librement sur elle-même ou autour d\'une rotule : bloque la rotation de la poutre (liaison) pour calculer le flambement.' };
+  if (!a || !a.modes.length) return { ok: false, message: 'Pas de charge critique trouvée pour ce chargement.' };
+  var b = o.n ? null : flambement3(m, res, Math.max(2, Math.round(n / 2)), 1), l1 = a.modes[0].lambda;
+  return {
+    ok: true, n: n, ecart: b && b.modes && b.modes.length ? Math.abs(b.modes[0].lambda / l1 - 1) : 0,
+    modes: a.modes.map(function (q) { return { lambda: q.lambda, forme: formeMode3(a.r, a.pr, q.x) }; }),
+    poutres: m.poutres.map(function (p, i) {
+      if (!(N[i] < -1e-6 * nmax)) return null;
+      var Ncr = -N[i] * l1, q = a.parts[i] || { part: 0 };
+      if (q.part < 0.02) return { N: N[i], Ncr: null, Lk: null, part: q.part };
+      var I = q.planZ ? p.Iy : p.Iz, Lk = Math.PI * Math.sqrt(p.E * I / Ncr);
+      return { N: N[i], Ncr: Ncr, Lk: Lk, rapport: Lk / res.poutres[i].L, elancement: Lk / Math.sqrt(I / p.A), axe: q.planZ ? 'Y' : 'Z', part: q.part };
+    })
+  };
+}
+
+/* ---------------- modes propres ---------------- */
+function modes3(m, n, nb, barres) {
+  var r = reseau3(m, null, { n: n, barres: barres }), pr = preparer3(m, r);
+  if (!pr.n) return null;
+  var K = raideurs3(m, pr, r);
+  var lin = m.poutres.map(function (p) { return (p.rho || 0) * p.A; });
+  (m.masses || []).forEach(function (q) { if (q.p !== undefined) lin[q.p] += q.m; });
+  var M = matrice3(pr, r, function (el) {
+    var p = m.poutres[el.p], rho = p.rho || 0;
+    if (el.barre) return barre3(el, p, 0, lin[el.p]).m;
+    return integrer3(el, function () { return [lin[el.p], lin[el.p], lin[el.p], rho * (p.Iy + p.Iz), rho * p.Iz, rho * p.Iy]; }, ['u', 'v', 'w', 'tx', 'dv', 'dw']);
+  });
+  (m.masses || []).forEach(function (q) { if (q.n !== undefined) [0, 1, 2].forEach(function (j) { var k = pr.rang[6 * q.n + j]; if (k >= 0) M.diag.push([k, q.M]); }); });
+  var F = factoriserProfil(K), s = 0;
+  if (!F) { // ossature libre ou mécanisme : décalage spectral, puis on le retire
+    var kd = 0, md = 0;
+    K.els.forEach(function (e) { e.rg.forEach(function (a, i) { if (a >= 0) kd += e.k[i][i]; }); });
+    M.els.forEach(function (e) { e.rg.forEach(function (a, i) { if (a >= 0) md += e.k[i][i]; }); });
+    s = 1e-6 * kd / md;
+    F = factoriserProfil(K, s, M);
+    if (!F) return null;
+  }
+  var Ks = s ? { n: K.n, els: K.els.concat(M.els.map(function (e) { return { rg: e.rg, k: e.k.map(function (l) { return l.map(function (v) { return v * s; }); }) }; })), diag: K.diag.concat(M.diag.map(function (q) { return [q[0], q[1] * s]; })) } : K;
+  var v = sousEspace(F, Ks, M, nb, function (mu) { return mu > 0; });
+  return { r: r, pr: pr, modes: v.map(function (q) { var w2 = 1 / q.mu - s; return { w2: w2, rigide: !!s && w2 < 1e-3 * s + 1e-9, x: q.x }; }) };
+}
+/** Modes propres. o : { nb, barres (défaut vrai), n }. Retourne { ok, message?, modes: [{ f, rigide, forme }], ecart, masse }. */
+export function modesSpatiaux(m, o) {
+  o = o || {};
+  var nb = o.nb || 6, barres = o.barres !== false, masse = 0, Lp = function (p) { var A = m.noeuds[p.a], B = m.noeuds[p.b]; return Math.hypot(B.x - A.x, B.y - A.y, (B.z || 0) - (A.z || 0)); };
+  m.poutres.forEach(function (p) { masse += (p.rho || 0) * p.A * Lp(p); });
+  (m.masses || []).forEach(function (q) { masse += q.n !== undefined ? q.M : q.m * Lp(m.poutres[q.p]); });
+  if (!(masse > 0)) return { ok: false, message: 'Les poutres n\'ont pas de masse : donne une masse volumique.' };
+  var n = o.n || finesseSpatiale(m.poutres.length), a = modes3(m, n, nb, barres);
+  if (!a || !a.modes.length) return { ok: false, message: 'Pas de mode propre trouvé.' };
+  var f = function (w2) { return Math.sqrt(Math.max(0, w2)) / (2 * Math.PI); }, b = o.n ? null : modes3(m, Math.max(2, Math.round(n / 2)), nb, barres), k = a.modes.findIndex(function (q) { return !q.rigide; });
+  return {
+    ok: true, n: n, masse: masse, ecart: b && k >= 0 && b.modes[k] ? Math.abs(f(b.modes[k].w2) / f(a.modes[k].w2) - 1) : 0,
+    modes: a.modes.map(function (q) { return { f: q.rigide ? 0 : f(q.w2), rigide: q.rigide, forme: formeMode3(a.r, a.pr, q.x) }; })
+  };
+}
