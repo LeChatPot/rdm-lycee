@@ -53,12 +53,14 @@ function reseau3(m, res, o) {
 }
 /** Fonctions de forme sur les 12 ddl locaux (u v w θx θy θz à gauche puis à droite) au point t ∈ [0, 1]. */
 function formes3(el, t) {
-  var L = el.L, z = function () { return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; }, s = { u: z(), v: z(), w: z(), tx: z(), dv: z(), dw: z(), dtx: z() };
+  var L = el.L, z = function () { return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; }, s = { u: z(), v: z(), w: z(), tx: z(), dv: z(), dw: z(), dtx: z(), ddv: z(), ddw: z() };
   var H = [1 - 3 * t * t + 2 * t * t * t, L * (t - 2 * t * t + t * t * t), 3 * t * t - 2 * t * t * t, L * (t * t * t - t * t)];
   var dH = [(-6 * t + 6 * t * t) / L, 1 - 4 * t + 3 * t * t, (6 * t - 6 * t * t) / L, 3 * t * t - 2 * t];
+  var ddH = [(-6 + 12 * t) / (L * L), (-4 + 6 * t) / L, (6 - 12 * t) / (L * L), (6 * t - 2) / L];
   s.u[0] = 1 - t; s.u[6] = t; s.tx[3] = 1 - t; s.tx[9] = t; s.dtx[3] = -1 / L; s.dtx[9] = 1 / L;
   [[1, 5, 7, 11, 1], [2, 4, 8, 10, -1]].forEach(function (q, j) { // plan XY (v, θz) ; plan XZ (w, θ = −θy)
-    var f = j ? s.w : s.v, df = j ? s.dw : s.dv;
+    var f = j ? s.w : s.v, df = j ? s.dw : s.dv, ddf = j ? s.ddw : s.ddv;
+    ddf[q[0]] = ddH[0]; ddf[q[1]] = q[4] * ddH[1]; ddf[q[2]] = ddH[2]; ddf[q[3]] = q[4] * ddH[3];
     f[q[0]] = H[0]; f[q[1]] = q[4] * H[1]; f[q[2]] = H[2]; f[q[3]] = q[4] * H[3];
     df[q[0]] = dH[0]; df[q[1]] = q[4] * dH[1]; df[q[2]] = dH[2]; df[q[3]] = q[4] * dH[3];
   });
@@ -73,6 +75,26 @@ function integrer3(el, f, champs) {
     champs.forEach(function (q, c) { var v = w[c] * g[1] * el.L; if (!v) return; var a = s[q]; for (var i = 0; i < 12; i++) if (a[i]) for (var j = 0; j < 12; j++) if (a[j]) k[i][j] += v * a[i] * a[j]; });
   });
   return k;
+}
+/** Raideur géométrique changée de signe (−Kσ) : effort normal, et couplages flexion-torsion par les
+ *  moments (déversement). v(x) donne les efforts { N, TY, TZ, Mt, MfY, MfZ } au point x.
+ *  Énergie du second ordre (section bisymétrique, charges au centre de gravité, sans gauchissement) :
+ *  ½∫ N (v'² + w'² + (Iy + Iz)/A θx'²) + moments : forme A ∫ (MfY θx v'' + MfZ θx w'') + ½∫ Mt (v' w'' − w' v'') ;
+ *  forme B (intégrée par parties) ∫ (−TZ θx v' − MfY θx' v' + TY θx w' − MfZ θx' w') + ½∫ Mt (w' v'' − v' w'').
+ *  « Petites rotations » : forme B ; « rotations modérées » : moyenne de A et B (moments semi-tangentiels).
+ *  Choix vérifié sur l'exercice F6 du manuel RDM – Ossatures (équerre : 315,79 et 937,84 ; 624,77 et 624,77). */
+function geom3(el, p, v, rotations) {
+  var forme = rotations === 'petites' ? 'B' : 'C';
+  var B = vide3(12), r = (p.Iy + p.Iz) / p.A;
+  GAUSS3.forEach(function (g) {
+    var s = formes3(el, g[0]), e = v(el.x1 + g[0] * el.L), poids = g[1] * el.L, termes = [[e.N, 'dv', 'dv'], [e.N, 'dw', 'dw'], [e.N * r, 'dtx', 'dtx']];
+    var a = forme === 'A' ? 1 : (forme === 'B' ? 0 : 0.5), b = 1 - a;
+    if (a) termes.push([2 * a * e.MfY, 'tx', 'ddv'], [2 * a * e.MfZ, 'tx', 'ddw'], [a * e.Mt, 'dv', 'ddw'], [-a * e.Mt, 'dw', 'ddv']);
+    if (b) termes.push([-2 * b * e.TZ, 'tx', 'dv'], [-2 * b * e.MfY, 'dtx', 'dv'], [2 * b * e.TY, 'tx', 'dw'], [-2 * b * e.MfZ, 'dtx', 'dw'], [b * e.Mt, 'dw', 'ddv'], [-b * e.Mt, 'dv', 'ddw']);
+    termes.forEach(function (q) { var c = q[0] * poids, x = s[q[1]], y = s[q[2]]; if (!c) return; for (var i = 0; i < 12; i++) if (x[i]) for (var j = 0; j < 12; j++) if (y[j]) B[i][j] += c * x[i] * y[j]; });
+  });
+  // symétrique, et changée de signe : G = −Kσ
+  return B.map(function (l, i) { return l.map(function (q, j) { return -(q + B[j][i]) / 2; }); });
 }
 /** Matrices d'une barre droite (6 ddl de translation, locaux) : raideur, géométrique (N), masse. */
 function barre3(el, p, N, rhoA) {
@@ -156,14 +178,14 @@ function formeMode3(r, pr, x) {
 }
 
 /* ---------------- flambement ---------------- */
-function flambement3(m, res, n, nb) {
+function flambement3(m, res, n, nb, forme) {
   var r = reseau3(m, res, { n: n }), pr = preparer3(m, r);
   if (!pr.n) return null;
   var K = raideurs3(m, pr, r);
   var G = matrice3(pr, r, function (el) {
     var p = m.poutres[el.p], Nf = function (x) { return -valeurSpatiale(res, el.p, x, x > el.x1 + el.L / 2 ? 'g' : 'd').N; };
     if (el.barre) return barre3(el, p, Nf(el.L / 2), 0).g;
-    return integrer3(el, function (x) { var N = Nf(x); return [N, N, N * (p.Iy + p.Iz) / p.A]; }, ['dv', 'dw', 'dtx']);
+    return geom3(el, p, function (x) { return valeurSpatiale(res, el.p, x, x > el.x1 + el.L / 2 ? 'g' : 'd'); }, forme);
   });
   var F = factoriserProfil(K);
   if (!F) return { mecanisme: true };
@@ -187,11 +209,14 @@ function flambement3(m, res, n, nb) {
 export function flambementSpatial(m, res, o) {
   o = o || {};
   var nb = o.nb || 3, N = res.extremes.map(function (e) { return Math.min(0, e.N.min); }), nmax = Math.max.apply(null, res.extremes.map(function (e) { return Math.max(Math.abs(e.N.max), Math.abs(e.N.min)); }));
-  if (!(Math.min.apply(null, N) < -1e-9 * Math.max(nmax, 1e-9))) return { ok: false, message: 'Aucune poutre n\'est comprimée : il n\'y a pas de flambement sous ce chargement.' };
-  var n = o.n || finesseSpatiale(m.poutres.length), a = flambement3(m, res, n, nb);
+  // instabilité possible s'il y a une compression, ou des moments (déversement, torsion)
+  var mmax = Math.max.apply(null, res.extremes.map(function (e) { return Math.max(Math.abs(e.MfY.max), Math.abs(e.MfY.min), Math.abs(e.MfZ.max), Math.abs(e.MfZ.min), Math.abs(e.Mt.max), Math.abs(e.Mt.min)); }));
+  var ref = Math.max.apply(null, res.bilan.ref.concat([1e-30]));
+  if (!(Math.min.apply(null, N) < -1e-9 * Math.max(nmax, 1e-9)) && !(mmax > 1e-9 * ref)) return { ok: false, message: 'Aucune poutre n\'est comprimée ni fléchie : il n\'y a pas de flambement sous ce chargement.' };
+  var n = o.n || finesseSpatiale(m.poutres.length), a = flambement3(m, res, n, nb, o.rotations);
   if (a && a.mecanisme) return { ok: false, message: 'Une poutre peut tourner librement sur elle-même ou autour d\'une rotule : bloque la rotation de la poutre (liaison) pour calculer le flambement.' };
   if (!a || !a.modes.length) return { ok: false, message: 'Pas de charge critique trouvée pour ce chargement.' };
-  var b = o.n ? null : flambement3(m, res, Math.max(2, Math.round(n / 2)), 1), l1 = a.modes[0].lambda;
+  var b = o.n ? null : flambement3(m, res, Math.max(2, Math.round(n / 2)), 1, o.rotations), l1 = a.modes[0].lambda;
   return {
     ok: true, n: n, ecart: b && b.modes && b.modes.length ? Math.abs(b.modes[0].lambda / l1 - 1) : 0,
     modes: a.modes.map(function (q) { return { lambda: q.lambda, forme: formeMode3(a.r, a.pr, q.x) }; }),

@@ -84,3 +84,46 @@ test('modes : treillis à barres droites et message sans masse', () => {
   pres(r.modes[0].f, Math.sqrt(3) / (2 * Math.PI) * Math.sqrt(2e11 / 7850), 'mode axial d\'une barre');
   const z = modesSpatiaux({ ...m, poutres: [{ a: 0, b: 1, ...s, rho: 0 }] }); assert.ok(!z.ok && /masse/.test(z.message));
 });
+
+// ---------------- déversement (flexion-torsion) ----------------
+const f4 = (charge, rotations, n) => {
+  // F4 : console 1,2 m suivant y, rectangle b = 100 mm (vertical, Y) × t = 6 mm ; E = 200 000 MPa, ν = 0,3 ; J = 0,6928 cm⁴ (manuel)
+  const E = 2e11, b = 0.1, t = 0.006, m = { g: 10, noeuds: N3([[0, 0, 0], [0, 1.2, 0]]), poutres: [{ a: 0, b: 1, E, G: E / 2.6, A: b * t, Iz: t * b ** 3 / 12, Iy: b * t ** 3 / 12, J: 0.6928e-8 }], liaisons: [lie(1, 'u v w tx ty tz')], charges: [charge] };
+  const f = flambementSpatial(m, calculerSpatiale(m), { rotations, n }); assert.ok(f.ok, f.message); return f.modes[0].lambda;
+};
+test('F4 : déversement d\'une console (force, charge répartie, couple), deux hypothèses', () => {
+  const P = { type: 'force', n: 1, F: [0, 0, -100] }, q = { type: 'repartie', p: 0, q1: [0, 0, -100] }, M = { type: 'force', n: 1, M: [100, 0, 0] };
+  // lignes « 10 » et « 20 éléments » du manuel : mêmes valeurs que RDM 7
+  [[10, 12.24, 32.75, 5.739, 11.514], [20, 12.21, 32.62, 5.735, 11.479]].forEach(([n, c1, c2, c3, c4]) => {
+    pres(f4(P, 'moderees', n), c1, n + ' él., force', 0.006); pres(f4(P, 'petites', n), c1, n + ' él., force (petites)', 0.006);
+    pres(f4(q, 'moderees', n), c2, n + ' él., charge répartie', 0.006);
+    pres(f4(M, 'petites', n), c3, n + ' él., couple, petites rotations', 6e-4); pres(f4(M, 'moderees', n), c4, n + ' él., couple, rotations modérées', 6e-4);
+  });
+  // solutions analytiques (maillage fin) : 4,0126 √(EIy GJ)/L² ; π √(EIy GJ)/(2L) et π √(EIy GJ)/L
+  pres(f4(P, 'moderees', 40), 12.21, 'Fc = 1221 N', 0.006); pres(f4(M, 'petites', 80), 5.734, 'petites rotations'); pres(f4(M, 'moderees', 80), 11.467, 'rotations modérées');
+});
+test('F6 : lame équerre, couples aux deux bouts et force au sommet', () => {
+  // V renversé dans le plan yz, deux poutres de 240 mm à 45°, rectangle 30 × 0,6 mm (30 dans le plan) ; E = 71 240 MPa, ν = 0,31
+  const E = 7.124e10, b = 0.03, t = 0.0006, s = { E, G: E / 2.62, A: b * t, Iz: t * b ** 3 / 12, Iy: b * t ** 3 / 12, J: b * t ** 3 / 3 }, c = 0.24 / Math.SQRT2;
+  const m = (ch, rotations, n) => { const o = { g: 10, noeuds: N3([[0, 0, 0], [0, c, c], [0, 2 * c, 0]]), poutres: [{ a: 0, b: 1, ...s }, { a: 1, b: 2, ...s }], liaisons: [lie(1, 'u v w ty tz'), lie(3, 'u w ty tz')], charges: ch }; const f = flambementSpatial(o, calculerSpatiale(o), { rotations, n }); assert.ok(f.ok, f.message); return f.modes[0].lambda; };
+  const couples = M => [{ type: 'force', n: 0, M: [-M, 0, 0] }, { type: 'force', n: 2, M: [M, 0, 0] }], force = P => [{ type: 'force', n: 1, F: [0, 0, P] }];
+  // référence « 2 × 10 éléments » du manuel (M = ±1 N·mm, P = ±1 N)
+  pres(m(couples(1e-3), 'petites', 10), 315.79, 'M > 0, petites'); pres(m(couples(-1e-3), 'petites', 10), 937.84, 'M < 0, petites');
+  pres(m(couples(1e-3), 'moderees', 10), 624.77, 'M > 0, modérées'); pres(m(couples(-1e-3), 'moderees', 10), 624.77, 'M < 0, modérées');
+  // P > 0, petites rotations : le manuel donne 19,326, que l'on retrouve comme premier mode SYMÉTRIQUE ; le calcul trouve
+  // aussi, plus bas, un mode antisymétrique à 14,91 que la référence (Argyris et al., 1979) ne cite pas. On vérifie les deux.
+  const modes = (() => { const o = { g: 10, noeuds: N3([[0, 0, 0], [0, c, c], [0, 2 * c, 0]]), poutres: [{ a: 0, b: 1, ...s }, { a: 1, b: 2, ...s }], liaisons: [lie(1, 'u v w ty tz'), lie(3, 'u w ty tz')], charges: force(1) }; return flambementSpatial(o, calculerSpatiale(o), { rotations: 'petites', n: 10, nb: 3 }).modes; })();
+  pres(modes[1].lambda, 19.326, 'P > 0, petites, mode symétrique'); assert.ok(modes[0].lambda > 14.8 && modes[0].lambda < 15, 'mode antisymétrique ' + modes[0].lambda); pres(m(force(-1), 'petites', 10), 2.419, 'P < 0, petites', 6e-4);
+  pres(m(force(1), 'moderees', 10), 11.744, 'P > 0, modérées'); pres(m(force(-1), 'moderees', 10), 3.947, 'P < 0, modérées');
+  // ligne « 2 × 20 » : convergence vers π √(EIy GJ)/L = 622,21 N·mm
+  pres(m(couples(1e-3), 'moderees', 20), 622.85, '2 × 20 éléments, modérées');
+});
+
+test('D8 : console avec masse en bout et masse répartie', () => {
+  // L = 0,8 m, rectangle b = 100 × h = 10 mm (h vertical), E = 200 000 MPa, ρ = 7800 ; M = 2 kg, m = 4 kg/m ; colonne « 20 éléments »
+  // (avec un seul élément RDM 7 donne 8,95 Hz pour la masse répartie seule : il la reporte aux nœuds ; ici elle est répartie
+  //  comme celle de la poutre, ce qui donne 10,44 Hz ; les deux tendent vers 10,39 Hz)
+  const b = 0.1, h = 0.01, E = 2e11, s = { E, G: E / 2.6, A: b * h, Iz: b * h ** 3 / 12, Iy: h * b ** 3 / 12, J: 3.2e-9, rho: 7800 };
+  const f = (M, m2) => modesSpatiaux({ noeuds: N3([[0, 0, 0], [0.8, 0, 0]]), poutres: [{ a: 0, b: 1, ...s }], liaisons: [lie(1, 'u v w tx ty tz')], masses: [M ? { n: 1, M } : null, m2 ? { p: 0, m: m2 } : null].filter(Boolean) }, { n: 20, nb: 1 }).modes[0].f;
+  pres(f(0, 0), 12.78, 'sans masse', 0.006); pres(f(2, 0), 8.42, 'M = 2 kg', 0.006); pres(f(0, 4), 10.39, 'm = 4 kg/m', 0.006); pres(f(2, 4), 7.62, 'M et m', 0.006);
+});
