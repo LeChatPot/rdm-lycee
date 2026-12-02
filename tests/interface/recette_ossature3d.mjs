@@ -78,12 +78,12 @@ await page.click('#b-editer'); ok((await texte('#boite')).includes('Notice – O
 
 console.log('\nFlambement et modes propres');
 await exemple(0); await page.click('#onglet-flambement');
-// avec le déversement, ce sont les traverses chargées par la neige qui se couchent (λ = 7,53) avant que les poteaux flambent
-ok((await texte('#message')).startsWith('Coefficient critique λ = 7,528'), 'hangar : flambement : ' + await texte('#message'));
+// avec le déversement, ce sont les traverses chargées par la neige qui se couchent (λ = 9,12, gauchissement des IPE compté) avant que les poteaux flambent
+ok((await texte('#message')).startsWith('Coefficient critique λ = 9,12 '), 'hangar : flambement : ' + await texte('#message'));
 ok((await texte('#tableauFlambement')).includes('2-4') && (await texte('#tableauFlambement')).includes('(axe'), 'poutres comprimées et longueurs de flambement');
-ok((await texte('#resultats')).includes('gauchissement n\'est pas compté'), 'profilés en I : limite du déversement signalée');
+ok((await texte('#resultats')).includes('Gauchissement des profilés en I compté'), 'profilés en I : gauchissement annoncé dans les hypothèses');
 ok((await page.textContent('#dessin')).includes('Mode 1 de flambement'), 'forme du mode 1 tracée'); ok(!(await recouvre()).length, 'flambement : rien ne se recouvre'); await photo('O3_30_flambement');
-await page.click('[data-mode="1"]'); ok((await page.textContent('#dessin')).includes('Mode 2 de flambement : λ = 8,383'), 'mode 2 choisi');
+await page.click('[data-mode="1"]'); ok((await page.textContent('#dessin')).includes('Mode 2 de flambement : λ = 10,21'), 'mode 2 choisi');
 await page.click('#onglet-modes'); ok((await texte('#message')).startsWith('Première fréquence propre : 6,125 Hz'), 'hangar : modes : ' + await texte('#message'));
 ok((await texte('#tableauModes')).includes('Période'), 'tableau des fréquences'); await photo('O3_31_modes');
 const d1 = await page.getAttribute('#dessin .deformee3d', 'points'); await page.click('#animer'); await page.waitForTimeout(400); const d2 = await page.getAttribute('#dessin .deformee3d', 'points');

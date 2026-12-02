@@ -102,7 +102,7 @@ export const SECTIONS_3D = {
   rect_creux: { nom: 'Tube rectangulaire', champs: [['h', 'Hauteur h (suivant Y)'], ['b', 'Largeur b (suivant Z)'], ['t', 'Épaisseur t']] },
   carre_creux: { nom: 'Tube carré', champs: [['c', 'Côté c'], ['t', 'Épaisseur t']] },
   profil: { nom: 'Profilé IPE, HEA, HEB', champs: [] },
-  quelconque3d: { nom: 'Section quelconque', champs: [['A', 'Aire A', 'cm²'], ['Iy', 'Moment quadratique Iy', 'cm⁴'], ['Iz', 'Moment quadratique Iz', 'cm⁴'], ['J', 'Constante de torsion J', 'cm⁴']] }
+  quelconque3d: { nom: 'Section quelconque', champs: [['A', 'Aire A', 'cm²'], ['Iy', 'Moment quadratique Iy', 'cm⁴'], ['Iz', 'Moment quadratique Iz', 'cm⁴'], ['J', 'Constante de torsion J', 'cm⁴'], ['Iw', 'Gauchissement Iω (0 si inconnu)', 'cm⁶']] }
 };
 
 /** Caractéristiques SI d'une section : { A, Iy, Iz, J, Iw, kY, kZ, vY, vZ, rond, description }. Iw : gauchissement des profilés en I (0 sinon : sections pleines, tubes). */
@@ -110,6 +110,7 @@ export function sectionSpatiale(def) {
   var mm = 1e-3, cm4 = 1e-8, t = def.type, r;
   if (t === 'quelconque3d') {
     ['A', 'Iy', 'Iz', 'J'].forEach(function (k) { if (!(def[k] > 0)) throw new Error('Section quelconque : ' + k + ' doit être positif.'); });
+    if (def.Iw !== undefined && !(def.Iw >= 0)) throw new Error('Section quelconque : Iω ne peut pas être négatif.');
     return { A: def.A * 1e-4, Iy: def.Iy * cm4, Iz: def.Iz * cm4, J: def.J * cm4, Iw: (def.Iw || 0) * 1e-12, kY: 0, kZ: 0, vY: 0, vZ: 0, rond: 0, description: (def.nom || 'Section quelconque') + ' (A = ' + def.A + ' cm², Iy = ' + def.Iy + ' cm⁴, Iz = ' + def.Iz + ' cm⁴, J = ' + def.J + ' cm⁴)' };
   }
   if (!SECTIONS_3D[t]) throw new Error('Cette section n\'est pas proposée pour une ossature spatiale.');
