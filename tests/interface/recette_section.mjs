@@ -89,6 +89,38 @@ console.log('\nEfforts repris de Flexion et d\'Ossatures');
 console.log('\nÉcrans');
 for (const [n, w, h, o] of [['1024x600', 1024, 600, {}], ['tablette', 800, 1100, { hasTouch: true }], ['telephone', 412, 850, { hasTouch: true, isMobile: true }]]) { const p = await ouvrirPage(w, h, o); await photo('S40_' + n, p); await forme('L', p); await photo('S41_' + n, p); const d = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1); ok(!d, n + ' : rien ne dépasse en largeur'); ok(await p.evaluate(() => document.querySelector('#dessin').clientHeight >= 200), n + ' : dessin lisible'); }
 
+console.log('\nSections en plusieurs matériaux');
+{
+  await page.goto(adresse('sections')); await forme('rect'); await ecrire('p-b', '75'); await ecrire('p-h', '200');
+  await page.selectOption('[data-cle=mat-section]', 'C24'); ok((await texte('#resultats')).includes('Bois massif C24') && (await texte('#message')).startsWith('A* = 150 cm²'), 'bois C24 : ' + await texte('#message'));
+  await page.click('[data-piece=plat]'); await page.selectOption('#boite [data-cle=piece-mat]', 'S235'); await page.fill('#boite [name=b]', '10'); await page.fill('#boite [name=h]', '200'); await page.fill('#boite [name=x]', '42.5'); await page.fill('#boite [name=y]', '0'); await page.click('#boite [data-action=ok]');
+  const n = 210000 / 11000, I = 75 * 200 ** 3 / 12 + n * 10 * 200 ** 3 / 12;
+  ok((await texte('#resultats')).includes('Acier S235') && (await texte('#resultats')).includes('19,09'), 'plat S235 ajouté, n = 19,09');
+  ok((await texte('#message')).includes('Iz* = ' + (I / 1e4).toLocaleString('fr-FR', { maximumSignificantDigits: 5 }).replace(/\u202f/g, ' ')), 'Iz* = Iz bois + n × Iz plat : ' + await texte('#message'));
+  await page.click('#onglet-contraintes'); const sb = 1e6 * 100 / I;
+  ok((await texte('#contraintesMateriaux')).includes((sb).toLocaleString('fr-FR', { maximumSignificantDigits: 4 })) && (await texte('#contraintesMateriaux')).includes((n * sb).toLocaleString('fr-FR', { maximumSignificantDigits: 4 })), 'σ bois et σ acier = n × σ bois : ' + await texte('#contraintesMateriaux'));
+  ok(await page.locator('#dessin .sigma-acier').count() === 1 && await page.locator('#dessin .sigma-bois').count() === 1, 'diagramme σ par matériau'); await photo('S60_mixte_contraintes');
+  await page.click('#onglet-calcul'); ok((await texte('#pageTexte')).includes('n·A') && (await texte('#pageTexte')).includes('Huygens'), 'calcul à la main de la section homogénéisée'); await page.click('#onglet-dessin');
+  await page.click('[data-piece=plat]'); await page.fill('#boite [name=x]', '30'); await page.fill('#boite [name=y]', '0'); await page.click('#boite [data-action=ok]');
+  ok((await texte('#message')).includes('recouvrent'), 'recouvrement partiel refusé : ' + await texte('#message')); await page.click('#b-annuler');
+  await photo('S61_mixte_dessin');
+  const attendus = ['Acier S235 : −212,4 à 212,4', 'Béton C25/30 : −9,18 à 2,501', 'axe neutre à 102,7 mm', 'GL28h : −7,28 à 7,28'];
+  for (let i = 0; i < 4; i++) {
+    await nouvelle(); await page.click(`[data-exemple-mixte="${i}"]`); await page.click('#onglet-contraintes');
+    ok((await texte('#message')).includes(attendus[i]), 'exemple mixte ' + (i + 1) + ' : ' + await texte('#message')); const x = await recouvre(); ok(!x.length, 'exemple mixte ' + (i + 1) + ' : rien ne se recouvre ' + x.join(' ; ')); await photo('S62_mixte_' + i);
+    await page.click('#onglet-dessin');
+  }
+  // béton armé : sans « béton tendu négligé », le béton du bas travaille en traction
+  await nouvelle(); await page.click('[data-exemple-mixte="2"]'); await page.click('#onglet-contraintes'); ok((await texte('#tableauFissure')).includes('Ifiss'), 'béton armé : inertie fissurée'); await page.click('#fissure');
+  ok(!(await texte('#message')).includes('axe neutre') && (await texte('#contraintesMateriaux')).includes('Béton'), 'béton non fissuré : ' + await texte('#message')); await page.click('#fissure');
+  await page.click('#onglet-dessin'); await page.click('#b-envoyer'); await page.fill('#boite [name=nom]', 'Poutre BA essai'); await page.click('#boite [data-action=ok]');
+  const d = await page.evaluate(() => JSON.parse(localStorage.getItem('rdm-lycee-sections')).find(q => q.nom === 'Poutre BA essai'));
+  ok(d && d.mixte && d.mixte.ref === 'C25' && d.Iz > 0 && (await texte('#message')).includes('choisis ce matériau'), 'section mixte envoyée à Flexion, homogénéisée en béton');
+  const p = await ouvrirPage(1366, 768, {}, '?mode=facile'); await p.click('[data-exemple-mixte="2"]');
+  for (const v of ['dessin', 'contraintes', 'calcul']) { await p.click('#onglet-' + v); await p.waitForTimeout(100); const x = (v === 'calcul' ? [] : await recouvre(p)).concat(await depasse(p)); ok(!x.length, 'facile, béton armé, ' + v + ' ' + x.join(' ; ')); await photo('S63_mixte_facile_' + v, p); }
+  ok((await texte('#resultats', p)).includes('Pièce 1 : Béton C25/30'), 'béton armé : description textuelle');
+}
+
 console.log('\nLecture facilitée et clavier');
 for (const [n, w, h, a] of [['facile', 1366, 768, '?mode=facile'], ['facile_petit', 1024, 700, '?mode=facile'], ['200', 1366, 768, '?mode=facile&taille=200'], ['sombre', 1366, 768, '?mode=facile&fond=sombre']]) {
   const p = await ouvrirPage(w, h, {}, a); await photo('S50_' + n, p); await forme('T', p);
