@@ -167,12 +167,15 @@ export function depuisFichierSection(t) {
       var num = function (v) { if (typeof v !== 'number' || !isFinite(v)) throw new Error('coordonnée illisible'); return v; };
       var q = c.type === 'cercle' ? { type: 'cercle', x: num(c.x), y: num(c.y), r: num(c.r) } : { type: 'poly', pts: c.pts.map(function (p) { return { x: num(p.x), y: num(p.y), r: p.r > 0 ? num(p.r) : 0 }; }) };
       if (c.trou) q.trou = true;
+      if (!c.trou && typeof c.mat === 'string' && /^[A-Za-z0-9_]{1,12}$/.test(c.mat)) q.mat = c.mat; // section en plusieurs matériaux
       return q;
     });
     if (o.forme && FORMES_SECTION[o.forme.cle]) { var f = sectionVide(); choisirForme(f, o.forme.cle, o.forme.params); if (JSON.stringify(f.contours) === JSON.stringify(e.contours)) e.forme = f.forme; }
     if (o.efforts) Object.keys(EFFORTS).forEach(function (k) { if (o.efforts[k] !== undefined) definirEffort(e, k, o.efforts[k]); });
     if (typeof o.origine === 'string') e.origine = o.origine.slice(0, 120);
     if (o.reference) garderReferenceSection(e, o.reference);
+    if (typeof o.materiauRef === 'string' && /^[A-Za-z0-9_]{1,12}$/.test(o.materiauRef)) e.materiauRef = o.materiauRef;
+    if (o.fissure) e.fissure = true;
   } catch (err) { throw new Error('Le fichier est abîmé : ' + err.message); }
   return e;
 }
@@ -181,6 +184,7 @@ export function depuisFichierSection(t) {
 export function sectionDuFichier(t) {
   var e = depuisFichierSection(t), m = verifierSection(e);
   if (m) throw new Error(m);
+  if (e.contours.some(function (c) { return c.mat; })) throw new Error('Section en plusieurs matériaux : ouvre-la dans la page Sections, puis clique sur « Utiliser ».');
   return versDefinition(e, caracteristiques(e));
 }
 

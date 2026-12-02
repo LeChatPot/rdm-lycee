@@ -127,7 +127,8 @@ export function boiteChoixSection(o) {
     } else if (type === 'perso') {
       const l = html('div', { class: 'bibliotheque', role: 'group', 'aria-label': 'Mes sections' });
       zone.append(l, html('p', { class: 'aide' }, perso.length ? 'Sections de la page Sections, gardées sur cet ordinateur.' : 'Aucune section gardée : dessine-la dans la page Sections, puis clique sur « Utiliser ». Tu peux aussi ouvrir un fichier de section.'), html('button', { type: 'button', 'data-action': 'fichierSection', onclick: () => ouvrirFichierSection() }, 'Ouvrir un fichier de section'));
-      perso.forEach(q => l.append(html('button', { type: 'button', 'data-perso': q.nom, class: q.nom === choisie ? 'choisi' : '', onclick: () => { choisie = q.nom; l.querySelectorAll('button').forEach(z => z.classList.toggle('choisi', z.dataset.perso === q.nom)); apercu(); } }, q.nom)));
+      perso.forEach(q => l.append(html('button', { type: 'button', 'data-perso': q.nom, class: q.nom === choisie ? 'choisi' : '', onclick: () => { choisie = q.nom; l.querySelectorAll('button').forEach(z => z.classList.toggle('choisi', z.dataset.perso === q.nom)); apercu(); } }, q.nom + (q.mixte ? ' (plusieurs matériaux, en ' + q.mixte.nomRef + ')' : ''))));
+      if (perso.some(q => q.mixte)) zone.append(html('p', { class: 'aide', id: 'noteMixte' }, 'Section en plusieurs matériaux : elle est homogénéisée dans le matériau indiqué entre parenthèses. Donne ce même matériau à la poutre, sinon la flèche sera fausse ; les contraintes affichées sont celles de ce matériau.'));
     } else {
       FORMES[type][1].forEach(([k, lib, def, un]) => {
         const v = s0 && s0.type === type ? s0[k] : def;

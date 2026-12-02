@@ -1,5 +1,9 @@
 
 /* page Sections */
+.matiere-acier { fill: #8fa6bd; stroke: var(--clair); stroke-width: 1.5; } .matiere-bois { fill: #c9a26b; stroke: var(--clair); stroke-width: 1.5; } .matiere-beton { fill: #b3b1a6; stroke: var(--clair); stroke-width: 1.5; } .matiere-alu { fill: #c7d0d8; stroke: var(--clair); stroke-width: 1.5; }
+.motifMatiere { stroke: none; pointer-events: none; } .traitMotif { stroke: #3b2a14; stroke-width: 1.2; fill: none; stroke-linecap: round; } .trouSection { fill: var(--nuit); stroke: var(--clair); stroke-width: 1.5; }
+.sigma-acier, .sigma-bois, .sigma-beton, .sigma-alu { fill-opacity: .35; stroke-width: 1.8; } .sigma-acier { fill: #8fa6bd; stroke: #8fa6bd; } .sigma-bois { fill: #c9a26b; stroke: #c9a26b; stroke-dasharray: 6 3; } .sigma-beton { fill: #b3b1a6; stroke: #b3b1a6; stroke-dasharray: 2 3; } .sigma-alu { fill: #c7d0d8; stroke: #c7d0d8; }
+.axeNeutre { stroke: var(--noeud); stroke-width: 1.5; stroke-dasharray: 10 4 2 4; } #blocMateriaux { margin-bottom: .6rem; } #blocMateriaux select { max-width: 11rem; } .points caption select { margin-left: .4rem; max-width: 9rem; }
 .section main { display: flex; } #cote { display: contents; } #listes { order: 1; } .section #centre { order: 2; flex: 1; min-width: 0; } #resultats { order: 3; }
 /* écran étroit ou texte agrandi : le dessin, et une colonne qui défile */
 body.deuxColonnes #cote { display: block; order: 3; width: 18rem; flex: none; overflow-y: auto; border-left: 2px solid var(--bord); background: var(--surface); } body.deuxColonnes #listes, body.deuxColonnes #resultats { width: auto; border: 0; overflow: visible; } body.deuxColonnes #listes { border-bottom: 1px solid var(--bord); }

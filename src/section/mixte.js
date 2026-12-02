@@ -37,11 +37,11 @@ export function materiauSection(code) { var m = MATERIAUX_SECTION[code]; if (!m)
 export function estMixte(s) { return s.contours.some(function (c) { return !c.trou && c.mat; }); }
 
 /* ---------------- géométrie : qui est dans qui ---------------- */
-function poly(c) { return ligneBrisee(c, 12); }
+function polyM(c) { return ligneBrisee(c, 12); }
 function aire(l) { var s = 0; l.forEach(function (p, i) { var q = l[(i + 1) % l.length]; s += p.x * q.y - q.x * p.y; }); return Math.abs(s / 2); }
 /** Pour chaque contour : le plein le plus petit qui le contient (−1 si aucun). */
 function parents(s) {
-  var L = s.contours.map(poly), a = L.map(aire);
+  var L = s.contours.map(polyM), a = L.map(aire);
   return s.contours.map(function (c, k) {
     var best = -1, p = L[k];
     // point de test : milieu d'un côté, un peu à l'intérieur n'est pas utile : tous les points du contour doivent être dedans
@@ -65,7 +65,7 @@ function modules(s) {
 export function verifierMixte(s) {
   var pleins = s.contours.filter(function (c) { return !c.trou; });
   if (pleins.some(function (c) { return !c.mat || !MATERIAUX_SECTION[c.mat]; })) return 'Donne un matériau à chaque contour plein.';
-  var L = s.contours.map(poly), P = parents(s);
+  var L = s.contours.map(polyM), P = parents(s);
   for (var i = 0; i < s.contours.length; i++) {
     if (s.contours[i].trou && P[i] < 0) return 'Trou : il doit être entièrement dans une matière.';
     for (var j = i + 1; j < s.contours.length; j++) {
@@ -87,7 +87,7 @@ export function homogeneiser(s, ref) {
   s.contours.forEach(function (c, k) { var w = M[k].poids / Er, g = integralesContour(c); Object.keys(t).forEach(function (q) { t[q] += w * g[q]; }); });
   var x = t.Sx / t.A, y = t.Sy / t.A, Iz = t.Iyy - t.A * y * y, Iy = t.Ixx - t.A * x * x, Iyz = t.Ixy - t.A * x * y;
   var moy = (Iz + Iy) / 2, dem = Math.hypot((Iz - Iy) / 2, Iyz), alpha = dem < 1e-9 * moy ? 0 : 0.5 * Math.atan2(-2 * Iyz, Iz - Iy);
-  var pts = []; s.contours.forEach(function (c) { if (!c.trou) poly(c).forEach(function (p) { pts.push(p); }); });
+  var pts = []; s.contours.forEach(function (c) { if (!c.trou) polyM(c).forEach(function (p) { pts.push(p); }); });
   var ext = function (f) { return Math.max.apply(null, pts.map(f)); }, n = {};
   s.contours.forEach(function (c) { if (!c.trou) n[c.mat] = MATERIAUX_SECTION[c.mat].E / Er; });
   var r = { mixte: true, ref: refCode, Eref: Er, n: n, A: t.A, x: x, y: y, Iz: Iz, Iy: Iy, Iyz: Math.abs(Iyz) < 1e-9 * moy ? 0 : Iyz, I1: moy + dem, I2: moy - dem, alpha: Math.abs(alpha) < 1e-9 ? 0 : alpha,
@@ -100,8 +100,8 @@ export function homogeneiser(s, ref) {
 }
 /** Points du bord de la matière d'un contour plein k : son contour, et ceux qu'il contient directement (inserts, trous). */
 function bordMatiere(s, h, k) {
-  var l = poly(s.contours[k]).slice();
-  s.contours.forEach(function (c, j) { if (h.modules[j].parent === k) poly(c).forEach(function (p) { l.push(p); }); });
+  var l = polyM(s.contours[k]).slice();
+  s.contours.forEach(function (c, j) { if (h.modules[j].parent === k) polyM(c).forEach(function (p) { l.push(p); }); });
   return l;
 }
 /** Contraintes normales (MPa) de la section homogénéisée : efforts { N (N), Mz, My (N·mm) }, mêmes conventions que la page
@@ -128,8 +128,8 @@ function demiPlan(l, y0, sens) {
   return { A: sg * A, S: sg * S, I: sg * I };
 }
 /** Intégrales d'un contour du côté (y − y0)·sens > 0 : A, S = ∫(y − y0), I = ∫(y − y0)² ; exactes si le contour est tout d'un côté. */
-function partie(c, y0, sens) {
-  var l = poly(c), ys = l.map(function (p) { return (p.y - y0) * sens; });
+function partieM(c, y0, sens) {
+  var l = polyM(c), ys = l.map(function (p) { return (p.y - y0) * sens; });
   if (Math.min.apply(null, ys) >= 0) { var g = integralesContour(c); return { A: g.A, S: g.Sy - y0 * g.A, I: g.Iyy - 2 * y0 * g.Sy + y0 * y0 * g.A }; }
   if (Math.max.apply(null, ys) <= 0) return { A: 0, S: 0, I: 0 };
   return demiPlan(ligneBrisee(c, 90), y0, sens);
@@ -148,12 +148,12 @@ export function fissurer(s, h, Mz) {
       var p = M[k].parent, mp = p >= 0 ? s.contours[p].mat : null;
       [true, false].forEach(function (comp) {
         var w = (c.trou ? 0 : Eeff(c.mat, comp)) - Eeff(mp, comp);
-        if (w) t += w * partie(c, y0, comp ? sens : -sens)[cle];
+        if (w) t += w * partieM(c, y0, comp ? sens : -sens)[cle];
       });
     });
     return t;
   }
-  var ys = []; s.contours.forEach(function (c) { poly(c).forEach(function (p) { ys.push(p.y); }); });
+  var ys = []; s.contours.forEach(function (c) { polyM(c).forEach(function (p) { ys.push(p.y); }); });
   var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys), f = function (y0) { return somme(y0, 'S'); };
   // f décroît quand l'axe monte (sens = 1) : on cherche f = 0
   var a = lo, b = hi, fa = f(a);

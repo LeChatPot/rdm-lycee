@@ -68,7 +68,7 @@ export function construireOssatures() {
 }
 /** Produit la page Sections autonome (dist/sections.html). */
 export function construireSections() {
-  MODULES.section = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/sections.js', 'geometrie.js', 'maillage.js', 'torsion.js', 'etude.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/bandes.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/aide_clavier.js', 'app.js'];
+  MODULES.section = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/sections.js', 'geometrie.js', 'maillage.js', 'torsion.js', 'etude.js', 'mixte.js', 'etude_mixte.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/bandes.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/aide_clavier.js', 'app.js'];
   const code = `(function () {\n'use strict';\n${assembler('section')}\n})();\n`;
   if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code section');
   return lire('src', 'section', 'index.html')
