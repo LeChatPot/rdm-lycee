@@ -42,7 +42,7 @@ export const CHARGES_3D = {
 export const TYPES_3D = { spatiale: { nom: 'Ossature spatiale', aide: 'Les nœuds sont où tu veux dans l\'espace. Six inconnues par nœud : trois déplacements, trois rotations.' }, plancher: { nom: 'Ossature plancher', aide: 'Les poutres sont dans le plan horizontal (z = 0) et les charges sont verticales. Le logiciel bloque tout seul les mouvements dans le plan.' } };
 
 export function ossature3dVide() {
-  return { format: FORMAT_3D, version: 1, titre: '', type: 'spatiale', noeuds: [], poutres: [], liaisons: [], charges: [], poids: false, timoshenko: false, section: { type: 'profil', nom: 'IPE 200' }, materiau: materiau3d('S235'), compteur: 0 };
+  return { format: FORMAT_3D, version: 1, titre: '', type: 'spatiale', noeuds: [], poutres: [], liaisons: [], charges: [], masses: [], poids: false, timoshenko: false, rotations: 'moderees', section: { type: 'profil', nom: 'IPE 200' }, materiau: materiau3d('S235'), compteur: 0 };
 }
 function nouvelId(e, p) { e.compteur += 1; return p + e.compteur; }
 export function noeud3d(e, id) { var n = e.noeuds.find(function (q) { return q.id === id; }); if (!n) throw new Error('Nœud introuvable.'); return n; }
@@ -77,6 +77,7 @@ export function supprimerNoeud3d(e, id) {
   e.noeuds = e.noeuds.filter(function (n) { return n.id !== id; });
   e.liaisons = e.liaisons.filter(function (l) { return l.noeud !== id; });
   e.charges = e.charges.filter(function (c) { return c.noeud !== id && poutres.indexOf(c.poutre) < 0; });
+  e.masses = (e.masses || []).filter(function (c) { return c.noeud !== id && poutres.indexOf(c.poutre) < 0; });
 }
 export function ajouterPoutre3d(e, a, b, o) {
   noeud3d(e, a); noeud3d(e, b);
@@ -87,7 +88,7 @@ export function ajouterPoutre3d(e, a, b, o) {
   e.poutres.push(p);
   return p.id;
 }
-export function supprimerPoutre3d(e, id) { poutre3d(e, id); e.poutres = e.poutres.filter(function (p) { return p.id !== id; }); e.charges = e.charges.filter(function (c) { return c.poutre !== id; }); }
+export function supprimerPoutre3d(e, id) { poutre3d(e, id); e.poutres = e.poutres.filter(function (p) { return p.id !== id; }); e.charges = e.charges.filter(function (c) { return c.poutre !== id; }); e.masses = (e.masses || []).filter(function (c) { return c.poutre !== id; }); }
 /** Coupe une poutre en son milieu : un nœud de plus, deux poutres de mêmes caractéristiques. */
 export function couperPoutre3d(e, id) {
   var p = poutre3d(e, id), A = noeud3d(e, p.a), B = noeud3d(e, p.b), L = longueur3d(e, p);
@@ -99,6 +100,7 @@ export function couperPoutre3d(e, id) {
     if (c.type === 'repartie') e.charges.push(Object.assign({}, c, { id: nouvelId(e, 'c'), poutre: q.id }));
     else if (c.type === 'travee' && c.d > L / 2) { c.poutre = q.id; c.d = arr3(c.d - L / 2); }
   });
+  (e.masses || []).forEach(function (c) { if (c.poutre === id) e.masses.push(Object.assign({}, c, { id: nouvelId(e, 'm'), poutre: q.id })); });
   return m;
 }
 export function modifierPoutre3d(e, id, o) {
@@ -135,7 +137,21 @@ export function poserLiaison3d(e, noeud, type, ddl) {
   e.liaisons.push({ id: nouvelId(e, 'l'), noeud: noeud, type: type, ddl: 'uvwxyz'.split('').filter(function (k) { return d.indexOf(k) >= 0; }).join('') });
   return !ancien;
 }
-export function supprimer3d(e, id) { e.liaisons = e.liaisons.filter(function (l) { return l.id !== id; }); e.charges = e.charges.filter(function (c) { return c.id !== id; }); }
+export function supprimer3d(e, id) { e.liaisons = e.liaisons.filter(function (l) { return l.id !== id; }); e.charges = e.charges.filter(function (c) { return c.id !== id; }); e.masses = (e.masses || []).filter(function (c) { return c.id !== id; }); }
+/* ---------------- masses ajoutées (pour les modes propres seulement) ---------------- */
+export const MASSES_3D = { noeud: { nom: 'Masse sur un nœud', unite: 'kg', aide: 'Une machine, un réservoir… posé sur un nœud.' }, poutre: { nom: 'Masse répartie sur une poutre', unite: 'kg/m', aide: 'Un plancher, une cloison… portés par la poutre, par mètre.' } };
+/** Pose une masse ; un nouveau clic au même endroit la remplace. Retourne vrai si elle est nouvelle. */
+export function poserMasse3d(e, genre, cible, valeur) {
+  if (!MASSES_3D[genre]) throw new Error('Masse inconnue.');
+  if (!(valeur > 0)) throw new Error('La masse doit être positive.');
+  if (genre === 'noeud') noeud3d(e, cible); else poutre3d(e, cible);
+  e.masses = e.masses || [];
+  var o = { id: null, genre: genre, valeur: valeur }; o[genre] = cible;
+  var ancien = e.masses.find(function (c) { return c[genre] === cible; });
+  if (ancien) { o.id = ancien.id; e.masses[e.masses.indexOf(ancien)] = o; } else { o.id = nouvelId(e, 'm'); e.masses.push(o); }
+  return !ancien;
+}
+export function texteMasse3d(e, c) { return c.genre === 'noeud' ? 'Masse de ' + frCourt(c.valeur, 5) + ' kg au nœud ' + numN(e, c.noeud) : 'Masse de ' + frCourt(c.valeur, 5) + ' kg/m sur la poutre ' + nomPoutre(e, poutre3d(e, c.poutre)); }
 export function poserCharge3d(e, type, cible, v) {
   var o = { id: null, type: type }, d = CHARGES_3D[type];
   if (!d) throw new Error('Charge inconnue.');
@@ -201,7 +217,7 @@ function exemple3(o) {
   (o.charges || []).forEach(function (c) { poserCharge3d(e, c[0], c[0] === 'force' ? ids[c[1] - 1] : e.poutres[c[1] - 1].id, c[2]); });
   return e;
 }
-var perso3 = function (E, G, nom, source) { return { code: null, nom: nom, E: E, G: G, rho: 7850, sigmaE: null, resistance: null, source: source }; };
+var perso3 = function (E, G, nom, source, rho) { return { code: null, nom: nom, E: E, G: G, rho: rho || 7850, sigmaE: null, resistance: null, source: source }; };
 export const EXEMPLES_3D = [
   { nom: 'Portique de hangar', aide: 'quatre poteaux HEA 200, traverses IPE 300, neige sur deux traverses et vent', creer: function () {
     return exemple3({ titre: 'Portique de hangar', section: { type: 'profil', nom: 'HEA 200' }, poids: true,
@@ -243,6 +259,16 @@ export const EXEMPLES_3D = [
       noeuds: [[3, 0, 0], [0, 0, 3], [-3, 0, 0], [3, 5, 0], [-3, 5, 0], [0, 5, -3]],
       poutres: [[4, 5, pet, art], [4, 6, pet, art], [5, 6, pet, art], [1, 4, gros, art], [1, 6, gros, art], [3, 5, gros, art], [3, 6, gros, art], [2, 4, gros, art], [2, 5, gros, art]],
       liaisons: [[1, 'rotule'], [2, 'rotule'], [3, 'rotule']], charges: [['force', 6, { Fx: 48000, Fy: 24000, Fz: -24000 }], ['travee', 4, { d: 2.5, Fz: -24000 }], ['repartie', 1, { qz: 24000 }]] });
+  } },
+  { nom: 'Console mince qui déverse (F4)', aide: 'exercice F4 du manuel RDM 7 : une lame de 100 × 6 mm se couche et tourne (onglet Flambement)', creer: function () {
+    return exemple3({ titre: 'Déversement d’une console (F4 du manuel)', vue: { az: 25, el: 50 }, section: { type: 'rect', h: 100, b: 6 }, materiau: perso3(200000, +(200000 / 2.6).toPrecision(6), 'Acier du manuel F4', 'manuel d\'exercices RDM – Ossatures, F4'),
+      noeuds: [[0, 0, 0], [0, 1.2, 0]], poutres: [[1, 2]], liaisons: [[1, 'encastrement']], charges: [['force', 2, { Fz: -100 }]] });
+  } },
+  { nom: 'Console et masses (D8)', aide: 'exercice D8 du manuel RDM 7 : masse de 2 kg au bout et 4 kg/m le long (onglet Modes propres)', creer: function () {
+    var e = exemple3({ titre: 'Console avec masses (D8 du manuel)', poids: true, section: { type: 'rect', h: 10, b: 100 }, materiau: perso3(200000, +(200000 / 2.6).toPrecision(6), 'Acier du manuel D8', 'manuel d\'exercices RDM – Ossatures, D8', 7800),
+      noeuds: [[0, 0, 0], [0.8, 0, 0]], poutres: [[1, 2]], liaisons: [[1, 'encastrement']] });
+    poserMasse3d(e, 'noeud', e.noeuds[1].id, 2); poserMasse3d(e, 'poutre', e.poutres[0].id, 4);
+    return e;
   } }
 ];
 
@@ -273,7 +299,8 @@ export function modele3d(e) {
     return { type: 'travee', p: ip, d: c.d, F: [c.Fx, c.Fy, c.Fz] };
   });
   if (e.poids) C.push({ type: 'poids' });
-  return { g: 10, plancher: e.type === 'plancher', idx: idx, noeuds: e.noeuds.map(function (n) { return { x: n.x, y: n.y, z: n.z }; }), poutres: P, liaisons: L, charges: C };
+  var Ms = (e.masses || []).map(function (c) { return c.genre === 'noeud' ? { n: idx[c.noeud], M: c.valeur } : { p: e.poutres.findIndex(function (p) { return p.id === c.poutre; }), m: c.valeur }; });
+  return { g: 10, plancher: e.type === 'plancher', idx: idx, noeuds: e.noeuds.map(function (n) { return { x: n.x, y: n.y, z: n.z }; }), poutres: P, liaisons: L, charges: C, masses: Ms };
 }
 export function resoudre3d(e) {
   var m = manque3d(e);
@@ -289,7 +316,8 @@ export function resoudre3d(e) {
 /** Flambement sous les charges de l'étude (r : résultat de resoudre3d). */
 export function flambement3d(e, r) {
   if (!r || !r.ok) return { ok: false, message: r ? r.message : 'Calcul impossible.' };
-  return flambementSpatial(modele3d(e), r, { nb: 3 });
+  if (e.type === 'plancher') return { ok: false, message: 'Ossature plancher : les poutres ne peuvent pas bouger dans le plan horizontal, elles ne peuvent donc ni flamber ni déverser. Passe en ossature spatiale pour l\'étudier.' };
+  return flambementSpatial(modele3d(e), r, { nb: 3, rotations: e.rotations === 'petites' ? 'petites' : 'moderees' });
 }
 /** Modes propres : il suffit des poutres et des liaisons (les charges ne comptent pas). */
 export function modes3d(e) {
@@ -370,6 +398,7 @@ export function decrire3d(e) {
   e.liaisons.forEach(function (l) { t.push('Nœud ' + numN(e, l.noeud) + ' : ' + texteLiaison3d(l).toLowerCase() + '.'); });
   e.charges.forEach(function (c) { t.push(texteCharge3d(e, c) + '.'); });
   if (e.poids) t.push('Poids propre compté (g = 10 m/s²).');
+  (e.masses || []).forEach(function (c) { t.push(texteMasse3d(e, c) + ' (modes propres seulement).'); });
   return t;
 }
 /** Phrase à annoncer après une modification. */

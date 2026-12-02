@@ -20,7 +20,7 @@ import { ordonner, produit, factoriserProfil, sousEspace } from '../ossature/val
 var GAUSS3 = [[0.5 - 0.4305681557970263, 0.17392742256872692], [0.5 - 0.16999052179242813, 0.32607257743127305], [0.5 + 0.16999052179242813, 0.32607257743127305], [0.5 + 0.4305681557970263, 0.17392742256872692]];
 
 /** Nombre d'éléments par poutre : assez pour 0,1 %, sans ralentir les grandes ossatures. */
-export function finesseSpatiale(nbPoutres) { return nbPoutres <= 12 ? 12 : (nbPoutres <= 40 ? 8 : 4); }
+export function finesseSpatiale(nbPoutres) { return nbPoutres <= 4 ? 20 : (nbPoutres <= 12 ? 12 : (nbPoutres <= 40 ? 8 : 4)); }
 
 /* ---------------- découpage ---------------- */
 /** Éléments : { p, x1, L, R, idx (12 ou 6 ddl), local : [vrai si le groupe de 3 ddl est en repère local], barre }. */

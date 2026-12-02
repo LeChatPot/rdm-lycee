@@ -78,21 +78,39 @@ await page.click('#b-editer'); ok((await texte('#boite')).includes('Notice – O
 
 console.log('\nFlambement et modes propres');
 await exemple(0); await page.click('#onglet-flambement');
-ok((await texte('#message')).startsWith('Coefficient critique λ = 90,29'), 'hangar : flambement : ' + await texte('#message'));
-ok((await texte('#tableauFlambement')).includes('1-2') && (await texte('#tableauFlambement')).includes('(axe Y)'), 'poutres comprimées et longueurs de flambement');
+// avec le déversement, ce sont les traverses chargées par la neige qui se couchent (λ = 7,53) avant que les poteaux flambent
+ok((await texte('#message')).startsWith('Coefficient critique λ = 7,528'), 'hangar : flambement : ' + await texte('#message'));
+ok((await texte('#tableauFlambement')).includes('2-4') && (await texte('#tableauFlambement')).includes('(axe'), 'poutres comprimées et longueurs de flambement');
+ok((await texte('#resultats')).includes('gauchissement n\'est pas compté'), 'profilés en I : limite du déversement signalée');
 ok((await page.textContent('#dessin')).includes('Mode 1 de flambement'), 'forme du mode 1 tracée'); ok(!(await recouvre()).length, 'flambement : rien ne se recouvre'); await photo('O3_30_flambement');
-await page.click('[data-mode="1"]'); ok((await page.textContent('#dessin')).includes('Mode 2 de flambement : λ = 95,16'), 'mode 2 choisi');
+await page.click('[data-mode="1"]'); ok((await page.textContent('#dessin')).includes('Mode 2 de flambement : λ = 8,383'), 'mode 2 choisi');
 await page.click('#onglet-modes'); ok((await texte('#message')).startsWith('Première fréquence propre : 6,125 Hz'), 'hangar : modes : ' + await texte('#message'));
 ok((await texte('#tableauModes')).includes('Période'), 'tableau des fréquences'); await photo('O3_31_modes');
 const d1 = await page.getAttribute('#dessin .deformee3d', 'points'); await page.click('#animer'); await page.waitForTimeout(400); const d2 = await page.getAttribute('#dessin .deformee3d', 'points');
 ok(d1 !== d2, 'animer : la forme bouge'); await page.click('#onglet-modele'); await page.waitForTimeout(200); const d3 = await page.innerHTML('#dessin'); await page.waitForTimeout(200); ok(d3 === await page.innerHTML('#dessin'), 'l\'animation s\'arrête en quittant la vue'); await page.click('#onglet-modes'); await page.click('#animer');
-await exemple(1); await page.click('#onglet-flambement'); ok((await texte('#message')).includes('Aucune poutre n\'est comprimée') && await page.locator('#onglet-modele.actif').count() === 1, 'mezzanine : pas de flambement, on reste sur le modèle');
+await exemple(1); await page.click('#onglet-flambement'); ok((await texte('#message')).includes('Ossature plancher : les poutres ne peuvent pas bouger dans le plan') && await page.locator('#onglet-modele.actif').count() === 1, 'mezzanine (plancher) : pas de flambement, expliqué, on reste sur le modèle');
 await page.click('#onglet-modes'); ok((await texte('#message')).startsWith('Première fréquence propre : 40,72 Hz'), 'mezzanine : modes : ' + await texte('#message'));
 await page.click('#b-nouvelle'); await page.click('#boite [data-action=ok]'); await page.click('#b-libre'); await boiteNoeud('0', '0', '0'); await page.click('#b-noeud'); await boiteNoeud('2', '0', '0');
 await etape('poutres'); await page.click('[data-outil=poutre]'); await surNoeud(1); await surNoeud(2); await page.keyboard.press('Escape'); await etape('liaisons'); await page.click('[data-outil=liaison-encastrement]'); await surNoeud(1); await page.keyboard.press('Escape');
 // console IPE 200 de 2 m sans charge : les modes se calculent quand même ; 1re fréquence (3,516 / 2π) √(EIy / ρAL⁴) sur l'axe faible
 await page.click('#onglet-modes'); const f = parseFloat((await texte('#message')).match(/: ([\d,]+) Hz/)[1].replace(',', '.')), fth = 3.516 / (2 * Math.PI) * Math.sqrt(210000e6 * 142.4e-8 / (7850 * 28.48e-4 * 16));
 ok(Math.abs(f / fth - 1) < 2e-3, 'console sans charge : modes calculés, f1 = ' + f + ' Hz (théorie ' + fth.toFixed(3) + ' Hz)');
+
+console.log('\nMasses et déversement');
+await page.click('#onglet-modele'); await etape('charges'); await page.click('[data-outil=masse-noeud]'); await page.fill('[data-outilchamp=masse]', '100');
+ok((await texte('#outil')).includes('masse 100 kg : clique sur un nœud'), 'outil masse : ' + await texte('#outil'));
+await surNoeud(2); ok((await texte('#message')).includes('Masse posée : Masse de 100 kg au nœud 2'), 'masse posée : ' + await texte('#message'));
+await page.fill('[data-outilchamp=masse]', '50'); await surNoeud(2); await page.keyboard.press('Escape');
+ok((await page.locator('#listes .poses li').count()) === 1 && (await texte('#listes')).includes('Masse de 50 kg au nœud 2'), 'un nouveau clic remplace la masse');
+ok(await page.locator('#dessin .masse3d').count() === 1, 'masse dessinée');
+// masse en bout : f ≈ (1/2π) √(3EI / (L³ (M + 0,2427 ρAL))) (Blevins, formule approchée, à 1 %)
+await page.click('#onglet-modes'); const fm = parseFloat((await texte('#message')).match(/: ([\d,]+) Hz/)[1].replace(',', '.')), fmt = Math.sqrt(3 * 210000e6 * 142.4e-8 / (8 * (50 + 0.2427 * 7850 * 28.48e-4 * 2))) / (2 * Math.PI);
+ok(fm < f && Math.abs(fm / fmt - 1) < 1e-2, 'masse de 50 kg en bout : ' + fm + ' Hz (formule ' + fmt.toFixed(3) + ' Hz)'); await photo('O3_33_masse');
+await exemple(6); await page.click('#onglet-flambement'); ok((await texte('#message')).startsWith('Coefficient critique λ = 12,21'), 'F4 : déversement λ = 12,21 : ' + await texte('#message'));
+ok((await texte('#resultats')).includes('déversement') && !(await texte('#resultats')).includes('Ncr = λ'), 'pas de poutre comprimée : le déversement est expliqué'); await photo('O3_32_deversement');
+await page.click('[data-rotations=petites]'); ok((await texte('#message')).startsWith('Coefficient critique λ = 12,21') && (await page.getAttribute('[data-rotations=petites]', 'aria-pressed')) === 'true', 'hypothèse petites rotations choisie (même λ pour une force)');
+await page.click('[data-rotations=moderees]');
+await exemple(7); ok(await page.locator('#dessin .masse3d').count() === 1 && await page.locator('#dessin .masse3dLigne').count() === 1, 'D8 : masses dessinées'); await page.click('#onglet-modes'); ok((await texte('#message')).startsWith('Première fréquence propre : 7,62 Hz'), 'D8 : 7,62 Hz : ' + await texte('#message'));
 
 console.log('\nÉcrans, lecture facilitée, clavier');
 for (const [n, w, h, o] of [['1024x600', 1024, 600, {}], ['tablette', 800, 1100, { hasTouch: true }]]) { const p = await ouvrirPage(w, h, o); await exemple(0, p); await photo('O3_40_' + n, p); const x = await depasse(p); ok(!x.length, n + ' : ' + x.join(' ; ')); }

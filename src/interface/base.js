@@ -22,6 +22,7 @@ export function html(tag, attrs, ...enfants) {
   const e = document.createElement(tag);
   for (const k in attrs || {}) {
     if (k === 'class') e.className = attrs[k];
+    else if (k.startsWith('aria-') && typeof attrs[k] === 'boolean') e.setAttribute(k, String(attrs[k])); // aria-pressed="true" ou "false", lu par le lecteur d'écran
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), attrs[k]);
     else if (attrs[k] === true) e.setAttribute(k, '');
     else if (attrs[k] !== false && attrs[k] !== undefined && attrs[k] !== null) e.setAttribute(k, attrs[k]);

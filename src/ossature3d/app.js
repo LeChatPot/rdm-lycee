@@ -18,7 +18,7 @@ import {
   ossature3dVide, materiau3d, MATERIAUX_3D, LIAISONS_3D, NOMS_DDL, CHARGES_3D, TYPES_3D, FORMES_3D, EXEMPLES_3D, SECTIONS_3D, GRANDEURS_3D,
   ajouterNoeud3d, deplacerNoeud3d, supprimerNoeud3d, ajouterPoutre3d, supprimerPoutre3d, couperPoutre3d, modifierPoutre3d, definirSection3d, definirMateriau3d, definirType3d,
   poserLiaison3d, supprimer3d, poserCharge3d, choisirForme3d, resoudre3d, manque3d, phrase3d, lignes3d, texteLiaison3d, texteCharge3d, decrire3d, annoncer3d,
-  versFichier3d, depuisFichier3d, noeud3d, poutre3d, numN, nomPoutre, longueur3d, valeur3d, propre3d, reference3d, flambement3d, modes3d, phraseFlambement3d, phraseModes3d
+  versFichier3d, depuisFichier3d, MASSES_3D, poserMasse3d, texteMasse3d, noeud3d, poutre3d, numN, nomPoutre, longueur3d, valeur3d, propre3d, reference3d, flambement3d, modes3d, phraseFlambement3d, phraseModes3d
 } from './etude.js';
 
 const CLE_3D = 'rdm-lycee-ossatures-3d', historique = creerHistorique(ossature3dVide());
@@ -28,7 +28,7 @@ const POINTS_DE_VUE = { perspective: ['Perspective', 35, 25], dessus: ['Dessus (
 const geo = { k: 1, ox: 0, oy: 0, W: 1, H: 1 };
 let et = historique.courant(), res = null, vue = 'modele', etape = 'noeuds', outil = null, message = null, choisi = null, debut = null, grandeur = 'MfZ', sonde = null;
 let cam = { az: 35, el: 25 }, zoom = 1, glisse = null, auClavier = false, garde = true, menuOuvert = null, origineMenu = null, brouillon = null, voirNumeros = true;
-const valeurs = { Fx: 0, Fy: 0, Fz: -10000, Mx: 0, My: 0, Mz: 0, qx: 0, qy: 0, qz: -5000, d: 1 };
+const valeurs = { Fx: 0, Fy: 0, Fz: -10000, Mx: 0, My: 0, Mz: 0, qx: 0, qy: 0, qz: -5000, d: 1, masse: 100 };
 let ddlPerso = 'uvw';
 
 function stockage() { try { return window.localStorage; } catch (err) { return null; } }
@@ -59,7 +59,7 @@ function lancerAnimation() {
 
 /* ---------------- calcul : à chaque modification ---------------- */
 function calculer() {
-  const cle = JSON.stringify([et.type, et.noeuds, et.poutres, et.liaisons, et.charges, et.poids, et.timoshenko, et.materiau]);
+  const cle = JSON.stringify([et.type, et.noeuds, et.poutres, et.liaisons, et.charges, et.masses, et.rotations, et.poids, et.timoshenko, et.materiau]);
   if (res && res.cle === cle) return;
   let R;
   try { R = resoudre3d(et); } catch (err) { R = { ok: false, message: 'Le calcul a échoué : ' + err.message }; }
@@ -158,12 +158,16 @@ function listeCharges(z) {
   z.append(html('h2', {}, 'Poser une charge'), html('div', { class: 'choixCarte' }, Object.keys(CHARGES_3D).map(k => boutonOutil({ t: 'charge', d: k }, CHARGES_3D[k].nom))));
   if (o) z.append(...o.champs.filter(c => !plan || ['Fz', 'Mx', 'My', 'qz', 'd'].indexOf(c[0]) >= 0).map(c => saisieOutil(c[0], c[1], c[2])), html('p', { class: 'aide' }, o.aide + ' Un nouveau clic au même endroit remplace la charge.'));
   z.append(caseACocher('poids', 'Poids propre (g = 10 m/s²)', et.poids, v => essayer(q => { q.poids = v; })));
+  z.append(html('h2', {}, 'Masses (modes propres seulement)'), html('div', { class: 'choixCarte' }, Object.keys(MASSES_3D).map(k => boutonOutil({ t: 'masse', d: k }, MASSES_3D[k].nom))));
+  if (outil && outil.t === 'masse') z.append(saisieOutil('masse', 'Masse', MASSES_3D[outil.d].unite), html('p', { class: 'aide' }, MASSES_3D[outil.d].aide + ' Elle compte pour les vibrations, pas pour les efforts : pour qu\'elle pèse, pose aussi une charge.'));
+  if ((et.masses || []).length) z.append(html('h2', {}, 'Masses posées'), html('ul', { class: 'poses' }, et.masses.map(c => html('li', {}, html('span', {}, texteMasse3d(et, c)), retirer(texteMasse3d(et, c), () => essayer(q => supprimer3d(q, c.id)))))));
   if (et.charges.length) z.append(html('h2', {}, 'Charges posées'), html('ul', { class: 'poses' }, et.charges.map(c => html('li', {}, html('span', {}, texteCharge3d(et, c)), retirer(texteCharge3d(et, c), () => essayer(q => supprimer3d(q, c.id)))))));
 }
 function listePropre(z) {
   const q = resultatPropre(), fl = vue === 'flambement';
   z.append(html('h2', {}, fl ? 'Modes de flambement' : 'Modes propres'), html('div', { class: 'choixCarte' }, q.modes.map((m, i) => html('button', { type: 'button', 'data-mode': i, class: i === modeChoisi ? 'actif' : '', 'aria-pressed': i === modeChoisi, onclick: () => { modeChoisi = i; afficher(); } }, 'Mode ' + (i + 1) + ' : ' + (fl ? 'λ = ' + frCourt(m.lambda, 4) : (m.rigide ? 'mouvement libre' : frCourt(m.f, 4) + ' Hz'))))),
     caseACocher('animer', 'Animer la forme', animer, v => { animer = v; lancerAnimation(); }),
+    fl ? html('div', {}, html('h2', {}, 'Hypothèse'), html('div', { class: 'choixCarte' }, [['moderees', 'Rotations modérées'], ['petites', 'Petites rotations']].map(([k, n]) => html('button', { type: 'button', 'data-rotations': k, class: (et.rotations || 'moderees') === k ? 'actif' : '', 'aria-pressed': (et.rotations || 'moderees') === k, onclick: () => essayer(e => { e.rotations = k; }) }, n))), html('p', { class: 'aide' }, 'Elles ne changent que le déversement sous des couples appliqués. Rotations modérées : le couple suit la section qui tourne (RDM 7 les propose aussi).')) : '',
     html('p', { class: 'aide' }, fl ? 'λ multiplie toutes les charges posées. La forme montre comment l\'ossature se dérobe : son ampleur n\'a pas de sens.' : 'Les poutres vibrent sous leur propre masse (masse volumique du matériau), sans les charges. La forme montre le mouvement : son ampleur n\'a pas de sens.'));
 }
 function listeEfforts(z) {
@@ -230,11 +234,12 @@ function texteOutil() {
   if (t === 'poutre') return debut ? 'origine : nœud ' + numN(et, debut) + '. Clique le nœud d\'arrivée.' : 'clique le nœud de départ.';
   if (t === 'couper') return 'clique sur la poutre à couper en son milieu.';
   if (t === 'section') return 'section ' + sectionSpatiale(brouillon).description.split(' (')[0] + ' : clique sur une poutre.';
+  if (t === 'masse') return 'masse ' + fr(v.masse) + ' ' + MASSES_3D[outil.d].unite + ' : clique sur ' + (outil.d === 'noeud' ? 'un nœud.' : 'une poutre.');
   if (t === 'liaison') return (outil.d === 'perso' ? 'bloque ' + (ddlPerso.split('').map(k => NOMS_DDL[k]).join(', ') || 'rien') : LIAISONS_3D[outil.d].nom.toLowerCase()) + ' : clique sur un nœud.';
   const c = CHARGES_3D[outil.d], plan = et.type === 'plancher', l = c.champs.filter(q => q[0] === 'd' || (v[q[0]] && (!plan || ['Fz', 'Mx', 'My', 'qz'].indexOf(q[0]) >= 0))).map(q => q[0] + ' = ' + fr(v[q[0]]) + ' ' + q[2]);
   return (l.length ? l.join(', ') : 'toutes les composantes sont nulles') + ' : clique sur ' + (c.sur === 'noeud' ? 'un nœud.' : 'une poutre.');
 }
-const nomOutil = () => (outil.t === 'charge' ? CHARGES_3D[outil.d].nom.toLowerCase() : { poutre: 'nouvelle poutre', couper: 'nœud au milieu', section: 'section', liaison: 'liaison' }[outil.t]);
+const nomOutil = () => (outil.t === 'charge' ? CHARGES_3D[outil.d].nom.toLowerCase() : outil.t === 'masse' ? MASSES_3D[outil.d].nom.toLowerCase() : { poutre: 'nouvelle poutre', couper: 'nœud au milieu', section: 'section', liaison: 'liaison' }[outil.t]);
 function afficherOutil() {
   const o = $('#outil');
   o.classList.toggle('actif', !!outil); o.replaceChildren();
@@ -287,10 +292,12 @@ function resultatsPropres() {
   const q = resultatPropre(), f = v => frCourt(v, 4), fl = vue === 'flambement', l = [];
   l.push(html('table', { id: 'tableauModes' }, html('caption', {}, fl ? 'Coefficients critiques' : 'Fréquences propres'), html('thead', {}, html('tr', {}, (fl ? ['Mode', 'λ'] : ['Mode', 'f (Hz)', 'Période (s)']).map(t => html('th', { scope: 'col' }, t)))),
     html('tbody', {}, q.modes.map((m, i) => html('tr', { class: i === modeChoisi ? 'choisi' : '' }, html('th', { scope: 'row' }, String(i + 1)), fl ? html('td', {}, f(m.lambda)) : [html('td', {}, m.rigide ? 'libre' : f(m.f)), html('td', {}, m.rigide ? '–' : frCourt(1 / m.f, 3))])))));
-  if (fl) l.push(html('table', { id: 'tableauFlambement' }, html('caption', {}, 'Poutres comprimées (mode 1)'), html('thead', {}, html('tr', {}, ['Poutre', 'N (N)', 'Ncr (N)', 'Lk (m)', 'Lk / L'].map(t => html('th', { scope: 'col' }, t)))),
+  const comprimees = fl && q.poutres.some(Boolean);
+  if (fl && !comprimees) l.push(html('p', {}, 'Aucune poutre n\'est comprimée : l\'instabilité vient des moments. Les poutres se couchent sur le côté en tournant sur elles-mêmes : c\'est le déversement.'));
+  if (comprimees) l.push(html('table', { id: 'tableauFlambement' }, html('caption', {}, 'Poutres comprimées (mode 1)'), html('thead', {}, html('tr', {}, ['Poutre', 'N (N)', 'Ncr (N)', 'Lk (m)', 'Lk / L'].map(t => html('th', { scope: 'col' }, t)))),
     html('tbody', {}, et.poutres.map((p, i) => { const x = q.poutres[i]; return x ? html('tr', {}, html('th', { scope: 'row' }, nomPoutre(et, p)), html('td', {}, f(x.N)), html('td', {}, x.Ncr ? f(-x.Ncr) : '–'), html('td', {}, x.Lk ? f(x.Lk) + (x.axe ? ' (axe ' + x.axe + ')' : '') : '–'), html('td', {}, x.Lk ? frCourt(x.rapport, 3) : '–')) : null; }).filter(Boolean))));
-  else l.push(html('p', {}, 'Masse des poutres : ' + frCourt(q.masse, 4) + ' kg.'));
-  l.push(html('p', { class: 'aide' }, (fl ? 'Ncr = λ × N : effort normal au moment du flambement. Lk = π √(E·I / Ncr), avec l\'inertie autour de l\'axe où la poutre fléchit ; « – » : la poutre ne participe presque pas au mode. Hypothèses : flambement par flexion ou par torsion, sans déversement ni gauchissement, petits déplacements.' : 'Masses consistantes, inertie de rotation et de torsion des sections comprises. Modèle de Bernoulli.') + (q.ecart > 2e-3 ? ' Maillage : ' + frCourt(100 * q.ecart, 2) + ' % d\'écart avec un découpage deux fois moins fin.' : ' Découpage : ' + q.n + ' éléments par poutre, résultat stable.')));
+  if (!fl) l.push(html('p', {}, 'Masse qui vibre : ' + frCourt(q.masse, 4) + ' kg' + ((et.masses || []).length ? ' (poutres et masses ajoutées).' : ' (poutres).')));
+  l.push(html('p', { class: 'aide' }, (fl ? (comprimees ? 'Ncr = λ × N : effort normal au moment du flambement. Lk = π √(E·I / Ncr), avec l\'inertie autour de l\'axe où la poutre fléchit ; « – » : la poutre ne participe presque pas au mode. ' : '') + 'Hypothèses : flambement par flexion, par torsion ou par déversement, ' + ((et.rotations || 'moderees') === 'petites' ? 'petites rotations' : 'rotations modérées') + ', section sans gauchissement, charges au centre de gravité.' + (et.poutres.some(p => p.section.type === 'profil') ? ' Pour un profilé en I, le gauchissement n\'est pas compté : la charge de déversement est un peu sous-estimée (du côté de la sécurité).' : '') : 'Masses consistantes, inertie de rotation et de torsion des sections comprises. Modèle de Bernoulli.') + (q.ecart > 2e-3 ? ' Maillage : ' + frCourt(100 * q.ecart, 2) + ' % d\'écart avec un découpage deux fois moins fin.' : ' Découpage : ' + q.n + ' éléments par poutre, résultat stable.')));
   return l;
 }
 /** Extrêmes de la grandeur affichée, poutre par poutre. */
@@ -346,7 +353,7 @@ function dessiner() {
   s.innerHTML = ''; s.classList.toggle('outil', !!outil);
   const g = svg('g', {}, s);
   repere(g);
-  if (vue === 'modele') { dessinerPoutres(g, true); dessinerLiaisons(g); dessinerCharges(g); dessinerNoeuds(g); }
+  if (vue === 'modele') { dessinerPoutres(g, true); dessinerLiaisons(g); dessinerMasses(g); dessinerCharges(g); dessinerNoeuds(g); }
   else if (vue === 'deformee') { dessinerPoutres(g, false); dessinerDeformee(g); dessinerLiaisons(g); dessinerNoeuds(g, amplification()); }
   else if (vuePropre()) { dessinerPoutres(g, false); dessinerMode(g); dessinerLiaisons(g); dessinerNoeuds(g, i => deplacementMode(i).map(v => v * ampliMode())); }
   else { dessinerPoutres(g, false); dessinerEfforts(g); dessinerNoeuds(g); }
@@ -403,6 +410,16 @@ function vecteur(g, P, v, txt, double) {
   const ux = p[0] / d, uy = -p[1] / d;
   fleche(g, P[0] - L * ux, P[1] - L * uy, P[0] - 3 * ux, P[1] - 3 * uy, 'charge epais', double);
   etiquette(g, txt, P[0] - L * ux + (ux > 0 ? -4 : 4), P[1] - L * uy + (uy > 0 ? -6 : 14), 'valeurCharge', ux > 0 ? 'end' : 'start');
+}
+/** Masses ajoutées : carré au nœud, bande hachurée le long de la poutre ; valeur écrite. */
+function dessinerMasses(g) {
+  (et.masses || []).forEach(c => {
+    const q = svg('g', { 'data-bulle': texteMasse3d(et, c) + ' (modes propres seulement)' }, g);
+    if (c.genre === 'noeud') { const P = P2(n3(c.noeud)); svg('rect', { x: P[0] - 19, y: P[1] - 19, width: 11, height: 11, class: 'masse3d' }, q); etiquette(q, frCourt(c.valeur, 4) + ' kg', P[0] - 22, P[1] - 22, 'valeurCharge', 'end'); return; }
+    const p = poutre3d(et, c.poutre), a = P2(n3(p.a)), b = P2(n3(p.b));
+    svg('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: 'masse3dLigne' }, q);
+    etiquette(q, frCourt(c.valeur, 4) + ' kg/m', (a[0] + b[0]) / 2 + 8, (a[1] + b[1]) / 2 + 18, 'valeurCharge');
+  });
 }
 function dessinerCharges(g) {
   const kN = (v, u) => frCourt(v, 4) + ' ' + u;
@@ -528,6 +545,7 @@ function appliquer(genre, id) {
   const o = outil;
   if (o.t === 'poutre') { if (genre !== 'noeud') { signaler('Clique sur un nœud.', 'info'); return; } if (!debut) { debut = id; afficherCentre(); annoncerTexte('Origine : nœud ' + numN(et, id) + '. Choisis le nœud d\'arrivée.'); return; } const a = debut; debut = null; essayer(q => ajouterPoutre3d(q, a, id), () => signaler('Poutre ' + numN(et, a) + '-' + numN(et, id) + ' ajoutée.', 'info')); return; }
   if (o.t === 'liaison') { if (genre !== 'noeud') { signaler('Clique sur un nœud.', 'info'); return; } let neuf = true; essayer(q => { neuf = poserLiaison3d(q, id, o.d, ddlPerso); }, () => signaler((neuf ? 'Liaison posée au nœud ' : 'Liaison remplacée au nœud ') + numN(et, id) + ' : ' + texteLiaison3d(et.liaisons.find(l => l.noeud === id)) + '.', 'info')); return; }
+  if (o.t === 'masse') { if (genre !== o.d) { signaler(o.d === 'noeud' ? 'Clique sur un nœud.' : 'Clique sur une poutre.', 'info'); return; } let neuf = true; essayer(q => { neuf = poserMasse3d(q, o.d, id, valeurs.masse); }, () => signaler((neuf ? 'Masse posée : ' : 'Masse remplacée : ') + texteMasse3d(et, et.masses.find(x => x[o.d] === id)) + '.', 'info')); return; }
   if (o.t === 'charge') { const c = CHARGES_3D[o.d]; if (genre !== c.sur) { signaler(c.sur === 'noeud' ? 'Clique sur un nœud.' : 'Clique sur une poutre.', 'info'); return; } let neuf = true; essayer(q => { neuf = poserCharge3d(q, o.d, id, valeurs); }, () => signaler((neuf ? 'Charge posée : ' : 'Charge remplacée : ') + texteCharge3d(et, et.charges.find(x => x.type === o.d && (x.noeud === id || x.poutre === id))) + '.', 'info')); return; }
   if (genre !== 'poutre') { signaler('Clique sur une poutre.', 'info'); return; }
   if (o.t === 'couper') essayer(q => couperPoutre3d(q, id), () => signaler('Nœud ' + et.noeuds.length + ' ajouté au milieu de la poutre.', 'info'));
@@ -539,7 +557,7 @@ function clic(ev) {
   const c = cible(ev);
   if (vue === 'efforts' && bon()) { if (c && c[0] === 'poutre') sonderPoutre(c[1], position(ev)); return; }
   if (vue !== 'modele') return;
-  if (outil) { if (c) appliquer(c[0], c[1]); else signaler(outil.t === 'poutre' || outil.t === 'liaison' || (outil.t === 'charge' && CHARGES_3D[outil.d].sur === 'noeud') ? 'Clique sur un nœud.' : 'Clique sur une poutre.', 'info'); return; }
+  if (outil) { if (c) appliquer(c[0], c[1]); else signaler(outil.t === 'poutre' || outil.t === 'liaison' || (outil.t === 'charge' && CHARGES_3D[outil.d].sur === 'noeud') || (outil.t === 'masse' && outil.d === 'noeud') ? 'Clique sur un nœud.' : 'Clique sur une poutre.', 'info'); return; }
   if (c) choisir(c[0], c[1]);
 }
 /** Sonde : point de la poutre le plus proche du clic. */
