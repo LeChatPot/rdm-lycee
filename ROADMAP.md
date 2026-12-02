@@ -83,7 +83,9 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
   Critère : exercices de sections des manuels RDM 7 retrouvés à 0,1 % (0,2 % sur J quand le maillage du manuel n'est pas convergé, justifié dans le test).
 - [x] Section dessinée utilisée dans Flexion et Ossatures.
   Critère : même Iz dans les trois pages ; test d'interface dédié vert.
-- [ ] Section en plusieurs matériaux (mixte) et flexion déviée dans Flexion.
+- [x] **Section en plusieurs matériaux** : bois-acier, acier-béton, béton armé fissuré, lamellé-collé panaché.
+  Critère : cinq sections calculées à la main (Huygens avec n, inserts, béton armé b·x²/2 = n·As·(d − x)) retrouvées à 0,1 % ; recette Sections verte.
+- [ ] Flexion déviée dans Flexion ; torsion et cisaillement des sections en plusieurs matériaux.
 
 ## v4 — Mode professeur
 
