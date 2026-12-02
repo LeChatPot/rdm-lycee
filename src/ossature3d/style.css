@@ -1,4 +1,5 @@
 /* page Ossatures 3D */
+.ruban3d { stroke: var(--courbe); stroke-width: 2; stroke-opacity: .8; pointer-events: none; }
 .masse3d { fill: var(--charge); fill-opacity: .55; stroke: var(--charge); stroke-width: 1.5; } .masse3dLigne { stroke: var(--charge); stroke-width: 7; stroke-opacity: .35; stroke-dasharray: 3 5; fill: none; }
 .etapes { display: flex; flex-direction: column; gap: 2px; margin-bottom: .7rem; } .etapes button { text-align: left; } .etapes button.actif { font-weight: 600; }
 .outil3d.actif { background: var(--accent); color: #fff; }

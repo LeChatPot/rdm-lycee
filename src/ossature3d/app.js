@@ -329,7 +329,9 @@ function cadrer(extra) {
   const t = Math.max(x1 - x0, y1 - y0, 1e-3); if (x1 - x0 < t / 4) { x0 -= t / 8; x1 += t / 8; } if (y1 - y0 < t / 4) { y0 -= t / 8; y1 += t / 8; }
   const marge = 70 * D.echelle(affichage.reg);
   geo.W = W; geo.H = H; geo.k = zoom * Math.min((W - 2 * marge) / (x1 - x0), (H - 2 * marge) / (y1 - y0));
-  geo.ox = W / 2 - geo.k * (x0 + x1) / 2; geo.oy = H / 2 + geo.k * (y0 + y1) / 2; geo.taille = t;
+  geo.ox = W / 2 - geo.k * (x0 + x1) / 2; geo.oy = H / 2 + geo.k * (y0 + y1) / 2;
+  // taille de l'ossature elle-même (et non de sa projection) : les amplifications ne changent pas quand la vue tourne
+  geo.taille = Math.max(1e-3, ...[0, 1, 2].map(j => { const v = et.noeuds.map(n => xyz(n)[j]); return Math.max(...v) - Math.min(...v); }));
   s.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
 }
 function fleche(g, x1, y1, x2, y2, cl, double) {
@@ -448,15 +450,19 @@ function deplacementMode(i) {
 const ampliMode = () => 0.12 * geo.taille * (animer ? Math.sin(phase) : 1);
 function dessinerMode(g) {
   const q = resultatPropre(), m = q.modes[modeChoisi], a = ampliMode(), fl = vue === 'flambement';
+  // rotation des sections : agrandie au plus 4 fois pour se voir (au plus 0,6 rad) ; une torsion négligeable reste invisible
+  const phiMax = Math.max(1e-12, ...m.forme.map(t => Math.max(...t.map(g => Math.abs(g[4] || 0))))), kPhi = Math.min(4, 0.6 / (0.12 * geo.taille * phiMax));
   et.poutres.forEach((p, k) => {
     const A = n3(p.a), B = n3(p.b), L = longueur3d(et, p), pts = m.forme[k].map(t => P2(A.map((c, j) => c + (B[j] - c) * t[0] / L + a * t[1 + j])).join(','));
     svg('polyline', { points: pts.join(' '), class: 'deformee3d', 'data-poutre': p.id }, g);
+    // ruban : un trait suivant la hauteur de la section (axe Y), qui tourne avec elle
+    const R = res.R && res.R.ok ? res.R.poutres[k].R : null, h = 0.035 * geo.taille, pas = Math.max(1, Math.floor(m.forme[k].length / 9));
+    if (R && !(p.rotA && p.rotB)) m.forme[k].forEach((t, i) => { if (i % pas || i === 0 || i === m.forme[k].length - 1) return; const c = A.map((v, j) => v + (B[j] - v) * t[0] / L + a * t[1 + j]), ang = kPhi * a * (t[4] || 0), d = [0, 1, 2].map(j => h * (Math.cos(ang) * R[1][j] + Math.sin(ang) * R[2][j])); const u = P2(c.map((v, j) => v - d[j])), w = P2(c.map((v, j) => v + d[j])); svg('line', { x1: u[0], y1: u[1], x2: w[0], y2: w[1], class: 'ruban3d' }, g); });
   });
   etiquette(g, 'Mode ' + (modeChoisi + 1) + (fl ? ' de flambement : λ = ' + frCourt(m.lambda, 4) : ' : ' + (m.rigide ? 'mouvement libre' : frCourt(m.f, 4) + ' Hz')) + ' (forme sans échelle)', 12, 22, 'valeurExtreme');
 }
 function amplification() { const d = res.R.dMax.d; return d > 0 ? 0.08 * geo.taille / d : 1; }
 function dessinerDeformee(g) {
-  if (!geo.taille) cadrer();
   const a = amplification(), R = res.R;
   R.poutres.forEach((p, i) => {
     const A = n3(et.poutres[i].a), l = [];

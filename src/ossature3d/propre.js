@@ -151,7 +151,7 @@ function raideurs3(m, pr, r) {
 }
 
 /* ---------------- formes des modes ---------------- */
-/** Par poutre, points [x, ux, uy, uz] (déplacement global), plus grand déplacement ramené à 1. */
+/** Par poutre, points [x, ux, uy, uz, θx] (déplacement global et rotation de la section), plus grand déplacement ramené à 1. */
 function formeMode3(r, pr, x) {
   function val(d) { return d < 0 ? 0 : (pr.rang[d] >= 0 ? x[pr.rang[d]] : 0); }
   var mx = 0, l = r.poutres.map(function (els) {
@@ -166,7 +166,9 @@ function formeMode3(r, pr, x) {
         if (el.barre) loc = [0, 1, 2].map(function (c) { return (1 - tt) * w[c] + tt * w[3 + c]; });
         else { var s = formes3(el, tt); loc = ['u', 'v', 'w'].map(function (c) { var z = 0; for (var j = 0; j < 12; j++) z += s[c][j] * w[j]; return z; }); }
         var gl = [0, 1, 2].map(function (c) { return R[0][c] * loc[0] + R[1][c] * loc[1] + R[2][c] * loc[2]; });
-        mx = Math.max(mx, Math.hypot(gl[0], gl[1], gl[2])); t.push([el.x1 + el.L * tt].concat(gl));
+        // rotation de la section autour de l'axe de la poutre (torsion), pour montrer le déversement
+        var phi = el.barre ? 0 : (1 - tt) * w[3] + tt * w[9];
+        mx = Math.max(mx, Math.hypot(gl[0], gl[1], gl[2])); t.push([el.x1 + el.L * tt].concat(gl, [phi]));
       }
     });
     return t;
