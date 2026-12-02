@@ -72,7 +72,9 @@ function surSegment(p, a, b, tol) {
 export function verifierSection(s) {
   var pleins = s.contours.filter(function (c) { return !c.trou; });
   if (!pleins.length) return 'Dessine le contour de la section.';
-  if (pleins.length > 1) return 'La section doit être d\'un seul morceau : garde un seul contour plein.';
+  // section en plusieurs matériaux : plusieurs contours pleins (leurs positions sont vérifiées par verifierMixte)
+  var mixte = pleins.some(function (c) { return c.mat; });
+  if (pleins.length > 1 && !mixte) return 'La section doit être d\'un seul morceau : garde un seul contour plein.';
   for (var i = 0; i < s.contours.length; i++) {
     var c = s.contours[i], nom = c.trou ? 'Trou ' + s.contours.filter(function (q, k) { return q.trou && k <= i; }).length : 'Contour';
     if (c.type === 'cercle') { if (!(c.r > 0)) return nom + ' : le rayon doit être plus grand que 0.'; continue; }
@@ -90,6 +92,7 @@ export function verifierSection(s) {
     if (Math.abs(aireSignee(l)) < 1e-6) return nom + ' : l\'aire est nulle.';
     for (var a = 0; a < l.length; a++) for (var b = a + 2; b < l.length; b++) if (!(a === 0 && b === l.length - 1) && croisent(l[a], l[a + 1], l[b], l[(b + 1) % l.length])) return nom + ' : le tracé se recoupe.';
   }
+  if (mixte) return '';
   var ext = ligneBrisee(pleins[0], 8), trous = s.contours.filter(function (c) { return c.trou; });
   for (i = 0; i < trous.length; i++) {
     var t = ligneBrisee(trous[i], 8);
@@ -163,6 +166,19 @@ export function caracteristiques(s) {
   r.iz = Math.sqrt(Iz / A); r.iy = Math.sqrt(Iy / A);
   var pz = plastique(s, 0, 1, A), py = plastique(s, 1, 0, A);
   r.WplZ = pz.W; r.WplY = py.W; r.yPlastique = pz.d; r.xPlastique = py.d;
+  return r;
+}
+/** Intégrales d'un seul contour, compté positif quel que soit son sens : { A, Sx = ∫x, Sy = ∫y, Ixx = ∫x², Iyy = ∫y², Ixy = ∫xy } (mm). */
+export function integralesContour(ct) {
+  var sens = aireSignee(ligneBrisee(ct, 8)) > 0 ? 1 : -1, r = { A: 0, Sx: 0, Sy: 0, Ixx: 0, Iyy: 0, Ixy: 0 };
+  aretes(ct).forEach(function (e) {
+    var n = e.t === 'l' ? 1 : Math.max(1, Math.ceil(Math.abs(e.d1 - e.d0) / (Math.PI / 8)));
+    for (var k = 0; k < n; k++) G5.forEach(function (g) {
+      var t = (k + g[0]) / n, w = g[1] / n, p = pointArete(e, t), d = e.t === 'l' ? { x: e.b.x - e.a.x, y: e.b.y - e.a.y } : { x: -e.r * Math.sin(e.d0 + (e.d1 - e.d0) * t) * (e.d1 - e.d0), y: e.r * Math.cos(e.d0 + (e.d1 - e.d0) * t) * (e.d1 - e.d0) };
+      var v = sens * (p.x * d.y - p.y * d.x) * w;
+      r.A += v / 2; r.Sx += p.x * v / 3; r.Sy += p.y * v / 3; r.Ixx += p.x * p.x * v / 4; r.Iyy += p.y * p.y * v / 4; r.Ixy += p.x * p.y * v / 4;
+    });
+  });
   return r;
 }
 /** Aire et moment statique de la partie où x·ux + y·uy > d (lignes brisées fines). */
