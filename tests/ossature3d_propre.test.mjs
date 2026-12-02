@@ -127,3 +127,40 @@ test('D8 : console avec masse en bout et masse répartie', () => {
   const f = (M, m2) => modesSpatiaux({ noeuds: N3([[0, 0, 0], [0.8, 0, 0]]), poutres: [{ a: 0, b: 1, ...s }], liaisons: [lie(1, 'u v w tx ty tz')], masses: [M ? { n: 1, M } : null, m2 ? { p: 0, m: m2 } : null].filter(Boolean) }, { n: 20, nb: 1 }).modes[0].f;
   pres(f(0, 0), 12.78, 'sans masse', 0.006); pres(f(2, 0), 8.42, 'M = 2 kg', 0.006); pres(f(0, 4), 10.39, 'm = 4 kg/m', 0.006); pres(f(2, 4), 7.62, 'M et m', 0.006);
 });
+
+// ---------------- gauchissement (torsion de Vlasov) ----------------
+// IPE 300 : A, Iz (fort) de NF EN 10365 ; Iy (faible), J, Iω de la bibliothèque de RDM 7 (bibli/Ipe.pro)
+const IPE300 = { E: 2.1e11, G: 2.1e11 / 2.6, A: 53.81e-4, Iz: 8356e-8, Iy: 603.8e-8, J: 19.75e-8, Iw: 124300e-12, rho: 7850 };
+test('déversement d\'un IPE 300 sous moment constant, appuis à fourche : formule de Vlasov', () => {
+  // Mcr = π/L √(E·Iy·G·J) √(1 + π² E·Iω / (L² G·J)) ; appuis à fourche : flèche, flèche latérale et torsion bloquées, gauchissement libre
+  for (const L of [3, 6, 10]) {
+    const p = IPE300, M = 1000, m = { g: 10, noeuds: N3([[0, 0, 0], [L, 0, 0]]), poutres: [{ a: 0, b: 1, ...p }], liaisons: [lie(1, 'u v w tx'), lie(2, 'v w tx')], charges: [{ type: 'force', n: 0, M: [0, M, 0] }, { type: 'force', n: 1, M: [0, -M, 0] }] };
+    const r = calculerSpatiale(m), Mcr = Math.PI / L * Math.sqrt(p.E * p.Iy * p.G * p.J * (1 + Math.PI ** 2 * p.E * p.Iw / (L * L * p.G * p.J)));
+    // 20 éléments : écart de l'ordre de 10⁻⁶ avec la formule (torsion et flexion cubiques)
+    const f = flambementSpatial(m, r, { n: 20 }); assert.ok(f.ok, f.message);
+    pres(f.modes[0].lambda * M, Mcr, 'L = ' + L + ' m', 1e-5 * Mcr);
+    assert.ok(Math.abs(f.modes[0].lambda * M / Mcr - 1) < 1e-5, 'L = ' + L + ' m : ' + (f.modes[0].lambda * M / Mcr - 1));
+    // sans gauchissement, la charge critique serait plus basse (de 15 % à 6 m)
+    const s = flambementSpatial({ ...m, poutres: [{ a: 0, b: 1, ...p, Iw: 0 }] }, r, { n: 40 });
+    pres(s.modes[0].lambda * M, Math.PI / L * Math.sqrt(p.E * p.Iy * p.G * p.J), 'L = ' + L + ' m, sans gauchissement');
+  }
+});
+test('vibrations de torsion d\'un IPE 300 sur appuis à fourche, avec gauchissement', () => {
+  // ω² = k² (G·J + E·Iω k²) / (ρ (Iy + Iz) + ρ Iω k²), k = nπ/L (torsion bloquée aux bouts, gauchissement libre)
+  const p = { ...IPE300, Iz: 1e3, Iy: 1e3, A: 1e3 }, L = 4; // flexion et allongement très raides : seuls les modes de torsion restent
+  const pr = { ...IPE300 }, m = { noeuds: N3([[0, 0, 0], [L, 0, 0]]), poutres: [{ a: 0, b: 1, ...p, rho: 7850, Iy: p.Iy, Iz: p.Iz }], liaisons: [lie(1, 'u v w tx'), lie(2, 'v w tx')] };
+  // masse et inertie polaire de l'IPE 300 réel : on garde ρ·(Iy + Iz) réel en divisant ρ
+  m.poutres[0].rho = 7850 * (pr.Iy + pr.Iz) / (p.Iy + p.Iz); m.poutres[0].Iw = pr.Iw * (p.Iy + p.Iz) / (pr.Iy + pr.Iz);
+  const r = modesSpatiaux(m, { n: 20, nb: 2 }); assert.ok(r.ok, r.message);
+  [1, 2].forEach((n, i) => { const k = n * Math.PI / L, rho = m.poutres[0].rho, w2 = k * k * (pr.G * pr.J + pr.E * m.poutres[0].Iw * k * k) / (rho * (p.Iy + p.Iz) + rho * m.poutres[0].Iw * k * k); pres(r.modes[i].f, Math.sqrt(w2) / (2 * Math.PI), 'mode de torsion ' + n); });
+});
+test('gauchissement : le résultat ne dépend pas de la direction de la poutre', () => {
+  // même console IPE 300 de 4 m encastrée (gauchissement bloqué), force au bout perpendiculaire à l'âme, posée suivant x, y, z et en biais
+  const L = 4, cas = [[[1, 0, 0], [0, 0, -1]], [[0, 1, 0], [0, 0, -1]], [[0, 0, 1], [1, 0, 0]], [[0.6, 0.8, 0], [0, 0, -1]]];
+  const res = cas.map(([d, F]) => {
+    const m = { g: 10, noeuds: N3([[0, 0, 0], d.map(v => v * L)]), poutres: [{ a: 0, b: 1, ...IPE300 }], liaisons: [lie(1, 'u v w tx ty tz')], charges: [{ type: 'force', n: 1, F: F.map(v => v * 1000) }] };
+    const f = flambementSpatial(m, calculerSpatiale(m), { n: 16 }), o = modesSpatiaux(m, { n: 8, nb: 3 }); assert.ok(f.ok && o.ok);
+    return [f.modes[0].lambda, ...o.modes.map(q => q.f)];
+  });
+  res.slice(1).forEach((r, i) => r.forEach((v, j) => pres(v, res[0][j], 'direction ' + (i + 2) + ', valeur ' + (j + 1), 1e-9)));
+});

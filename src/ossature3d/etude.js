@@ -288,7 +288,7 @@ export function modele3d(e) {
   var mat = e.materiau, P = e.poutres.map(function (p) {
     var s = sectionSpatiale(p.section), G = mat.G * 1e6;
     var t = e.timoshenko && s.kY ? { GAkY: G * s.A * s.kY, GAkZ: G * s.A * s.kZ } : {};
-    return Object.assign({ a: idx[p.a], b: idx[p.b], rotA: p.rotA, rotB: p.rotB, phi: (p.phi || 0) * Math.PI / 180, E: mat.E * 1e6, G: G, A: s.A, Iy: s.Iy, Iz: s.Iz, J: s.J, rho: mat.rho, vY: s.vY, vZ: s.vZ, rond: s.rond }, t);
+    return Object.assign({ a: idx[p.a], b: idx[p.b], rotA: p.rotA, rotB: p.rotB, phi: (p.phi || 0) * Math.PI / 180, E: mat.E * 1e6, G: G, A: s.A, Iy: s.Iy, Iz: s.Iz, J: s.J, Iw: s.Iw, rho: mat.rho, vY: s.vY, vZ: s.vZ, rond: s.rond }, t);
   });
   var L = e.liaisons.map(function (l) { var o = { n: idx[l.noeud] }; l.ddl.split('').forEach(function (k) { o[{ u: 'u', v: 'v', w: 'w', x: 'tx', y: 'ty', z: 'tz' }[k]] = {}; }); return o; });
   if (e.type === 'plancher') e.noeuds.forEach(function (n, i) { var o = L.find(function (q) { return q.n === i; }); if (!o) { o = { n: i }; L.push(o); } o.u = {}; o.v = {}; o.tz = {}; });

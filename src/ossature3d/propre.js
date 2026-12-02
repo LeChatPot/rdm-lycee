@@ -23,9 +23,12 @@ var GAUSS3 = [[0.5 - 0.4305681557970263, 0.17392742256872692], [0.5 - 0.16999052
 export function finesseSpatiale(nbPoutres) { return nbPoutres <= 4 ? 20 : (nbPoutres <= 12 ? 12 : (nbPoutres <= 40 ? 8 : 4)); }
 
 /* ---------------- découpage ---------------- */
-/** Éléments : { p, x1, L, R, idx (12 ou 6 ddl), local : [vrai si le groupe de 3 ddl est en repère local], barre }. */
+/** Éléments : { p, x1, L, R, idx (12, 14 avec le gauchissement, ou 6 ddl), local : [vrai si le groupe de 3 ddl est en repère local], barre, gauch }.
+ *  Gauchissement (poutre de section Iω > 0) : un ddl θx' à chaque bout d'élément, propre à la poutre (il n'est pas transmis
+ *  aux autres poutres du nœud) ; bloqué si le nœud a ses trois rotations bloquées (encastrement), libre sinon. */
 function reseau3(m, res, o) {
   var nd = 6 * m.noeuds.length, els = [], poutres = [];
+  var encastre = m.noeuds.map(function (q, i) { return m.liaisons.some(function (l) { return l.n === i && l.tx && l.ty && l.tz && !l.tx.k && !l.ty.k && !l.tz.k; }); });
   function ddl() { nd += 1; return nd - 1; }
   function trois(a) { return [a, a + 1, a + 2]; }
   m.poutres.forEach(function (p, ip) {
@@ -41,23 +44,28 @@ function reseau3(m, res, o) {
     xs[xs.length - 1] = L;
     // rotations libérées : ddl propres, en repère local ; une barre garde la torsion fixe à son origine
     var rotG = p.rotA ? [art ? -1 : ddl(), ddl(), ddl()] : trois(6 * p.a + 3), rotD = p.rotB ? [ddl(), ddl(), ddl()] : trois(6 * p.b + 3);
-    var g = trois(6 * p.a).concat(rotG), locG = !!p.rotA;
+    var g = trois(6 * p.a).concat(rotG), locG = !!p.rotA, gauch = (p.Iw || 0) > 0 && !art;
+    var wg = gauch ? (encastre[p.a] && !p.rotA ? -1 : ddl()) : null;
     for (k = 0; k + 1 < xs.length; k++) {
       var fin = k + 2 === xs.length, dd = fin ? trois(6 * p.b).concat(rotD) : [ddl(), ddl(), ddl(), ddl(), ddl(), ddl()];
-      var el = { p: ip, x1: xs[k], L: xs[k + 1] - xs[k], R: R, idx: g.concat(dd), local: [locG, fin && !!p.rotB] };
-      els.push(el); l.push(el); g = dd; locG = false;
+      var wd = gauch ? (fin && encastre[p.b] && !p.rotB ? -1 : ddl()) : null;
+      var el = { p: ip, x1: xs[k], L: xs[k + 1] - xs[k], R: R, idx: g.concat(dd, gauch ? [wg, wd] : []), local: [locG, fin && !!p.rotB], gauch: gauch };
+      els.push(el); l.push(el); g = dd; locG = false; wg = wd;
     }
     poutres.push(l);
   });
   return { nd: nd, els: els, poutres: poutres };
 }
-/** Fonctions de forme sur les 12 ddl locaux (u v w θx θy θz à gauche puis à droite) au point t ∈ [0, 1]. */
+/** Fonctions de forme sur les 12 ddl locaux (u v w θx θy θz à gauche puis à droite), plus θx' aux deux bouts (ddl 12 et 13)
+ *  quand la poutre gauchit : la torsion est alors cubique (Hermite). Point t ∈ [0, 1]. */
 function formes3(el, t) {
-  var L = el.L, z = function () { return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; }, s = { u: z(), v: z(), w: z(), tx: z(), dv: z(), dw: z(), dtx: z(), ddv: z(), ddw: z() };
+  var L = el.L, n = el.gauch ? 14 : 12, z = function () { return new Array(n).fill(0); }, s = { u: z(), v: z(), w: z(), tx: z(), dv: z(), dw: z(), dtx: z(), ddv: z(), ddw: z(), ddtx: z() };
   var H = [1 - 3 * t * t + 2 * t * t * t, L * (t - 2 * t * t + t * t * t), 3 * t * t - 2 * t * t * t, L * (t * t * t - t * t)];
   var dH = [(-6 * t + 6 * t * t) / L, 1 - 4 * t + 3 * t * t, (6 * t - 6 * t * t) / L, 3 * t * t - 2 * t];
   var ddH = [(-6 + 12 * t) / (L * L), (-4 + 6 * t) / L, (6 - 12 * t) / (L * L), (6 * t - 2) / L];
-  s.u[0] = 1 - t; s.u[6] = t; s.tx[3] = 1 - t; s.tx[9] = t; s.dtx[3] = -1 / L; s.dtx[9] = 1 / L;
+  s.u[0] = 1 - t; s.u[6] = t;
+  if (el.gauch) [3, 12, 9, 13].forEach(function (i, j) { s.tx[i] = H[j]; s.dtx[i] = dH[j]; s.ddtx[i] = ddH[j]; });
+  else { s.tx[3] = 1 - t; s.tx[9] = t; s.dtx[3] = -1 / L; s.dtx[9] = 1 / L; }
   [[1, 5, 7, 11, 1], [2, 4, 8, 10, -1]].forEach(function (q, j) { // plan XY (v, θz) ; plan XZ (w, θ = −θy)
     var f = j ? s.w : s.v, df = j ? s.dw : s.dv, ddf = j ? s.ddw : s.ddv;
     ddf[q[0]] = ddH[0]; ddf[q[1]] = q[4] * ddH[1]; ddf[q[2]] = ddH[2]; ddf[q[3]] = q[4] * ddH[3];
@@ -69,10 +77,10 @@ function formes3(el, t) {
 function vide3(n) { var k = []; for (var i = 0; i < n; i++) k.push(new Array(n).fill(0)); return k; }
 /** Intègre Σ poids·sᵀs sur l'élément ; f(x) donne [poids par champ]. */
 function integrer3(el, f, champs) {
-  var k = vide3(12);
+  var n = el.idx.length, k = vide3(n);
   GAUSS3.forEach(function (g) {
     var s = formes3(el, g[0]), w = f(el.x1 + g[0] * el.L);
-    champs.forEach(function (q, c) { var v = w[c] * g[1] * el.L; if (!v) return; var a = s[q]; for (var i = 0; i < 12; i++) if (a[i]) for (var j = 0; j < 12; j++) if (a[j]) k[i][j] += v * a[i] * a[j]; });
+    champs.forEach(function (q, c) { var v = w[c] * g[1] * el.L; if (!v) return; var a = s[q]; for (var i = 0; i < n; i++) if (a[i]) for (var j = 0; j < n; j++) if (a[j]) k[i][j] += v * a[i] * a[j]; });
   });
   return k;
 }
@@ -85,13 +93,13 @@ function integrer3(el, f, champs) {
  *  Choix vérifié sur l'exercice F6 du manuel RDM – Ossatures (équerre : 315,79 et 937,84 ; 624,77 et 624,77). */
 function geom3(el, p, v, rotations) {
   var forme = rotations === 'petites' ? 'B' : 'C';
-  var B = vide3(12), r = (p.Iy + p.Iz) / p.A;
+  var n = el.idx.length, B = vide3(n), r = (p.Iy + p.Iz) / p.A;
   GAUSS3.forEach(function (g) {
     var s = formes3(el, g[0]), e = v(el.x1 + g[0] * el.L), poids = g[1] * el.L, termes = [[e.N, 'dv', 'dv'], [e.N, 'dw', 'dw'], [e.N * r, 'dtx', 'dtx']];
     var a = forme === 'A' ? 1 : (forme === 'B' ? 0 : 0.5), b = 1 - a;
     if (a) termes.push([2 * a * e.MfY, 'tx', 'ddv'], [2 * a * e.MfZ, 'tx', 'ddw'], [a * e.Mt, 'dv', 'ddw'], [-a * e.Mt, 'dw', 'ddv']);
     if (b) termes.push([-2 * b * e.TZ, 'tx', 'dv'], [-2 * b * e.MfY, 'dtx', 'dv'], [2 * b * e.TY, 'tx', 'dw'], [-2 * b * e.MfZ, 'dtx', 'dw'], [b * e.Mt, 'dw', 'ddv'], [-b * e.Mt, 'dv', 'ddw']);
-    termes.forEach(function (q) { var c = q[0] * poids, x = s[q[1]], y = s[q[2]]; if (!c) return; for (var i = 0; i < 12; i++) if (x[i]) for (var j = 0; j < 12; j++) if (y[j]) B[i][j] += c * x[i] * y[j]; });
+    termes.forEach(function (q) { var c = q[0] * poids, x = s[q[1]], y = s[q[2]]; if (!c) return; for (var i = 0; i < n; i++) if (x[i]) for (var j = 0; j < n; j++) if (y[j]) B[i][j] += c * x[i] * y[j]; });
   });
   // symétrique, et changée de signe : G = −Kσ
   return B.map(function (l, i) { return l.map(function (q, j) { return -(q + B[j][i]) / 2; }); });
@@ -106,10 +114,16 @@ function barre3(el, p, N, rhoA) {
 }
 /** Repère global (ou local de la poutre, pour les rotations libérées) : Tᵗ k T par blocs de 3. */
 function enGlobal3(el, k) {
-  var n = k.length, nb = n / 3, R = el.R, T = [];
+  var n = k.length, nb = Math.floor(n / 3), R = el.R, T = []; // ddl 12 et 13 (gauchissement) : scalaires, sans changement de repère
   for (var b = 0; b < nb; b++) T.push(el.barre || b % 2 === 0 || !el.local[b > 1 ? 1 : 0] ? R : null); // null : identité
   var r = vide3(n);
   for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) {
+    if (i >= 3 * nb && j >= 3 * nb) { r[i][j] = k[i][j]; continue; }
+    if (i >= 3 * nb || j >= 3 * nb) { // couplage gauchissement – ddl d'un bloc : changement de repère d'un seul côté
+      var e = i >= 3 * nb ? j : i, x = i >= 3 * nb ? i : j, be = Math.floor(e / 3), Te = T[be], s2 = 0;
+      for (var c2 = 0; c2 < 3; c2++) { var t2 = Te ? Te[c2][e % 3] : (c2 === e % 3 ? 1 : 0); if (t2) s2 += t2 * k[x][3 * be + c2]; }
+      r[i][j] = s2; continue;
+    }
     var bi = Math.floor(i / 3), bj = Math.floor(j / 3), Ti = T[bi], Tj = T[bj], v = 0;
     for (var a = 0; a < 3; a++) {
       var ta = Ti ? Ti[a][i % 3] : (a === i % 3 ? 1 : 0); if (!ta) continue;
@@ -145,7 +159,15 @@ function matrice3(pr, r, parEl) {
   return M;
 }
 function raideurs3(m, pr, r) {
-  var K = matrice3(pr, r, function (el) { var p = m.poutres[el.p]; return el.barre ? barre3(el, p, 0, 0).k : raideur3({ L: el.L, EA: p.E * p.A, EIy: p.E * p.Iy, EIz: p.E * p.Iz, GJ: p.G * p.J }); });
+  var K = matrice3(pr, r, function (el) {
+    var p = m.poutres[el.p];
+    if (el.barre) return barre3(el, p, 0, 0).k;
+    if (!el.gauch) return raideur3({ L: el.L, EA: p.E * p.A, EIy: p.E * p.Iy, EIz: p.E * p.Iz, GJ: p.G * p.J });
+    // torsion non uniforme (Vlasov) : ∫ G·J θx'² + E·Iω θx''², θx cubique
+    var k12 = raideur3({ L: el.L, EA: p.E * p.A, EIy: p.E * p.Iy, EIz: p.E * p.Iz, GJ: 0 }), k = vide3(14), t = integrer3(el, function () { return [p.G * p.J, p.E * p.Iw]; }, ['dtx', 'ddtx']);
+    for (var i = 0; i < 14; i++) for (var j = 0; j < 14; j++) k[i][j] = (i < 12 && j < 12 ? k12[i][j] : 0) + t[i][j];
+    return k;
+  });
   K.diag = pr.ressorts.filter(function (q) { return pr.rang[q[0]] >= 0; }).map(function (q) { return [pr.rang[q[0]], q[1]]; });
   return K;
 }
@@ -160,14 +182,14 @@ function formeMode3(r, pr, x) {
       var q = el.idx.map(val), R = el.R, lo;
       if (el.barre) lo = [0, 1].map(function (b) { var v = q.slice(3 * b, 3 * b + 3); return R.map(function (e) { return e[0] * v[0] + e[1] * v[1] + e[2] * v[2]; }); });
       else lo = [0, 1, 2, 3].map(function (b) { var v = q.slice(3 * b, 3 * b + 3); return b % 2 && el.local[b > 1 ? 1 : 0] ? v : R.map(function (e) { return e[0] * v[0] + e[1] * v[1] + e[2] * v[2]; }); });
-      var w = [].concat.apply([], lo);
+      var w = [].concat.apply([], lo).concat(el.gauch ? q.slice(12) : []);
       for (var i = k ? 1 : 0; i <= 4; i++) {
         var tt = i / 4, loc;
         if (el.barre) loc = [0, 1, 2].map(function (c) { return (1 - tt) * w[c] + tt * w[3 + c]; });
-        else { var s = formes3(el, tt); loc = ['u', 'v', 'w'].map(function (c) { var z = 0; for (var j = 0; j < 12; j++) z += s[c][j] * w[j]; return z; }); }
+        else { var s = formes3(el, tt); loc = ['u', 'v', 'w'].map(function (c) { var z = 0; for (var j = 0; j < w.length; j++) z += s[c][j] * w[j]; return z; }); }
         var gl = [0, 1, 2].map(function (c) { return R[0][c] * loc[0] + R[1][c] * loc[1] + R[2][c] * loc[2]; });
         // rotation de la section autour de l'axe de la poutre (torsion), pour montrer le déversement
-        var phi = el.barre ? 0 : (1 - tt) * w[3] + tt * w[9];
+        var phi = 0; if (!el.barre) { var sf = formes3(el, tt); for (var jj = 0; jj < w.length; jj++) phi += sf.tx[jj] * w[jj]; }
         mx = Math.max(mx, Math.hypot(gl[0], gl[1], gl[2])); t.push([el.x1 + el.L * tt].concat(gl, [phi]));
       }
     });
@@ -242,7 +264,7 @@ function modes3(m, n, nb, barres) {
   var M = matrice3(pr, r, function (el) {
     var p = m.poutres[el.p], rho = p.rho || 0;
     if (el.barre) return barre3(el, p, 0, lin[el.p]).m;
-    return integrer3(el, function () { return [lin[el.p], lin[el.p], lin[el.p], rho * (p.Iy + p.Iz), rho * p.Iz, rho * p.Iy]; }, ['u', 'v', 'w', 'tx', 'dv', 'dw']);
+    return integrer3(el, function () { return [lin[el.p], lin[el.p], lin[el.p], rho * (p.Iy + p.Iz), rho * p.Iz, rho * p.Iy, rho * (p.Iw || 0)]; }, ['u', 'v', 'w', 'tx', 'dv', 'dw', 'dtx']);
   });
   (m.masses || []).forEach(function (q) { if (q.n !== undefined) [0, 1, 2].forEach(function (j) { var k = pr.rang[6 * q.n + j]; if (k >= 0) M.diag.push([k, q.M]); }); });
   var F = factoriserProfil(K), s = 0;
