@@ -109,7 +109,7 @@ Données matériaux, profilés et charges (citées aussi dans le code, à côté
 - NF EN 1992-1-1 — calcul des structures en béton (C25/30).
 - ISO 10211 (cas 1 et 2) et ISO 13786 (mur de béton), valeurs publiées par QuickField : <https://quickfield.com/advanced/iso_10211_2007_case2.htm> ; géométrie du cas 2 : documentation COMSOL.
 - Y. Debard, *RDM – Éléments finis*, exercices TS L1, TS L8, TT L1 et PLA 1.
-- Y. Debard, *RDM – Ossatures, manuel d'exercices* (2011) : exemples 4 (plancher), 5 (ossature spatiale), E10 (treillis spatial), S10, S11, F7, F8, D3, D5 et D6 ; bibliothèque de profilés de RDM 7.04 (Iy, J, coefficients d'aire cisaillée des IPE, HEA, HEB).
+- Y. Debard, *RDM – Ossatures, manuel d'exercices* (2011) : exemples 4 (plancher), 5 (ossature spatiale), E10 (treillis spatial), S10, S11, F4, F6, F7, F8, D3, D5, D6 et D8 ; bibliothèque de profilés de RDM 7.04 (Iy, J, coefficients d'aire cisaillée des IPE, HEA, HEB).
 - S. Timoshenko, J. N. Goodier, *Theory of elasticity*, § 109 : torsion du rectangle (constante J).
 - J.-L. Batoz, K.-J. Bathe, L.-W. Ho, « A study of three-node triangular plate bending elements », *Int. J. Numer. Meth. Eng.* 15 (1980) : élément DKT.
 - S. Timoshenko, S. Woinowsky-Krieger, *Theory of plates and shells* : plaque circulaire encastrée, série de Navier.
