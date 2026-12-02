@@ -71,7 +71,9 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
   Critère : F7, F8 (4 cas), D3, D5 et D6 du manuel RDM – Ossatures à 0,1 % (ou à l'arrondi imprimé) ; fréquence d'une console calculée à l'écran égale à la formule ; recette verte.
 - [x] Ossatures 3D : **déversement** (petites rotations ou rotations modérées) et **masses ajoutées**.
   Critère : F4 (3 chargements, 2 hypothèses) et F6 (couples et force, 2 hypothèses) du manuel RDM – Ossatures avec les valeurs de RDM 7 maillage par maillage ; D8 à 20 éléments ; recette verte.
-- [ ] Ossatures 3D : gauchissement des profilés en I (déversement), cas de charges et combinaisons, fichiers `.por` spatiaux de RDM 7, comparaison A / B.
+- [x] Ossatures 3D : **gauchissement des profilés en I** (flambement et modes).
+  Critère : déversement d'un IPE 300 sous moment constant sur appuis à fourche égal à la formule de Vlasov (écart < 10⁻⁵ avec 20 éléments) ; vibrations de torsion avec gauchissement égales à la formule ; résultat indépendant de la direction de la poutre (test).
+- [ ] Ossatures 3D : gauchissement dans les efforts (bimoment), cas de charges et combinaisons, fichiers `.por` spatiaux de RDM 7, comparaison A / B.
 - [x] Ergonomie identique au module Poutre (Annuler, outils explicites, tutoiement).
   Critère : test d'interface dédié vert.
 

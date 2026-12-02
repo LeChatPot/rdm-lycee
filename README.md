@@ -111,6 +111,7 @@ Données matériaux, profilés et charges (citées aussi dans le code, à côté
 - Y. Debard, *RDM – Éléments finis*, exercices TS L1, TS L8, TT L1 et PLA 1.
 - Y. Debard, *RDM – Ossatures, manuel d'exercices* (2011) : exemples 4 (plancher), 5 (ossature spatiale), E10 (treillis spatial), S10, S11, F4, F6, F7, F8, D3, D5, D6 et D8 ; bibliothèque de profilés de RDM 7.04 (Iy, J, coefficients d'aire cisaillée des IPE, HEA, HEB).
 - S. Timoshenko, J. N. Goodier, *Theory of elasticity*, § 109 : torsion du rectangle (constante J).
+- S. Timoshenko, J. Gere, *Theory of elastic stability*, chap. 6 : déversement d'une poutre en I sous moment constant (torsion de Vlasov, gauchissement).
 - J.-L. Batoz, K.-J. Bathe, L.-W. Ho, « A study of three-node triangular plate bending elements », *Int. J. Numer. Meth. Eng.* 15 (1980) : élément DKT.
 - S. Timoshenko, S. Woinowsky-Krieger, *Theory of plates and shells* : plaque circulaire encastrée, série de Navier.
 - Règles Th-Bat 2020, version du 29 avril 2026 (ministère chargé de la construction) — λ, μ, ρ, Cp, Rsi, Rse, lames d'air, exemples d'inertie, valeurs repères de ψ.
