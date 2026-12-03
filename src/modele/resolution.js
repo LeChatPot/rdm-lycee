@@ -167,6 +167,8 @@ function extremesListe(xs, ys) {
 /** Deux calculs plans (axes y et z de la section), puis superposition. */
 function resoudreDeviee(e) {
   var manque = sectionsIncompletes(e);
+  var penchee = partiesSection(e).map(function (p) { return M.section(p.section); }).find(function (q) { return q.Iy > 0 && Math.abs(q.Iyz) > 1e-6 * Math.max(q.Iz, q.Iy); });
+  if (penchee) return { etat: 'erreur', message: 'Flexion déviée : les axes principaux de la section « ' + penchee.description + ' » sont inclinés (Iyz non nul, comme une cornière). Ce cas n’est pas encore traité : choisis une section symétrique.' };
   if (manque.length) return { etat: 'erreur', message: 'Flexion déviée : le moment quadratique Iy de la section « ' + manque[0].description + ' » est inconnu. Choisis une section du catalogue, ou dessine-la dans la page Sections.' };
   var a = (e.orientation || 0) * Math.PI / 180, x0 = e.noeuds[0].x;
   var m1 = versMoteur(e, 1), m2 = versMoteur(e, 2);

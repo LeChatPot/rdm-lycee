@@ -100,7 +100,7 @@ export function rectanglesDe(s) {
     trace : contours en lignes brisées autour de G (mm), pour le croquis des autres pages. */
 export function versDefinition(e, c) {
   var trace = e.contours.map(function (q) { return ligneBrisee(q, 6).map(function (p) { return [+(p.x - c.x).toFixed(2), +(p.y - c.y).toFixed(2)]; }); });
-  return { type: 'quelconque', nom: e.titre || 'Section dessinée', A: arrondi10(c.A / 100), Iz: arrondi10(c.Iz / 1e4), vsup: arrondi10(c.haut), vinf: arrondi10(c.bas), trace: trace, contours: JSON.parse(JSON.stringify(e.contours)) };
+  return { type: 'quelconque', nom: e.titre || 'Section dessinée', A: arrondi10(c.A / 100), Iz: arrondi10(c.Iz / 1e4), Iy: arrondi10(c.Iy / 1e4), Iyz: arrondi10((c.Iyz || 0) / 1e4), vsup: arrondi10(c.haut), vinf: arrondi10(c.bas), trace: trace, contours: JSON.parse(JSON.stringify(e.contours)) };
 }
 
 /** Étude de section tirée d'une définition de Flexion ou d'Ossatures. */

@@ -126,3 +126,10 @@ test('section quelconque sans Iy : message clair', () => {
   const r2 = D.resoudre(e); assert.equal(r2.etat, 'ok');
   proche(r2.sigmaMax, 100 * 3 * 0.06 / 500e-8 + 10 * 3 * 0.03 / 200e-8, 'σ aux angles');
 });
+
+test('section dessinée avec Iyz non nul (cornière) : refus expliqué', () => {
+  const e = D.etudeVide(); D.creerNoeuds(e, [0, 2]);
+  D.poserSection(e, { type: 'quelconque', A: 9.4, Iz: 35, Iy: 35, Iyz: -20, vsup: 40, vinf: 20, trace: [[[-20, -20], [40, -20], [40, -14], [-14, -14], [-14, 40], [-20, 40]]] });
+  D.poserLiaison(e, e.noeuds[0].id, 'encastrement'); D.poserForce(e, e.noeuds[1].id, -100, 0, undefined, 10);
+  const r = D.resoudre(e); assert.equal(r.etat, 'erreur'); assert.match(r.message, /cornière/);
+});

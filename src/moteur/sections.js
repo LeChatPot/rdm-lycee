@@ -182,6 +182,7 @@ export function section(def) {
     s.vsup = def.vsup; s.vinf = def.vinf; s.h = def.vsup + def.vinf;
     // Iy (cm⁴) et contour (mm, repère en G) : connus si la section vient de la page Sections
     if (def.Iy > 0) s.Iy = def.Iy * 1e4;
+    if (def.Iyz) s.Iyz = def.Iyz * 1e4;
     if (Array.isArray(def.trace)) s.points = [].concat.apply([], def.trace.map(function (l) { return l.map(function (p) { return [p[1], p[0]]; }); }));
     s.description = (def.nom || 'Section quelconque') + ' (A = ' + def.A + ' cm², Iz = ' + def.Iz + ' cm⁴)';
   } else {
@@ -193,7 +194,7 @@ export function section(def) {
   var r = {
     A: s.A * mm * mm, Iz: s.Iz * Math.pow(mm, 4), h: s.h * mm,
     vsup: s.vsup * mm, vinf: s.vinf * mm, description: s.description, profil: s.profil,
-    Iy: s.Iy > 0 ? s.Iy * Math.pow(mm, 4) : null,
+    Iy: s.Iy > 0 ? s.Iy * Math.pow(mm, 4) : null, Iyz: (s.Iyz || 0) * Math.pow(mm, 4),
     bord: (s.points || s.cercles) ? {
       points: (s.points || []).map(function (p) { return [p[0] * mm, p[1] * mm]; }),
       cercles: (s.cercles || []).map(function (c) { return [c[0] * mm, c[1] * mm, c[2] * mm]; })
