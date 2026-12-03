@@ -8,6 +8,7 @@
    le moment est négatif au milieu d'une plaque appuyée. Sans DOM.
    ===================================================================== */
 import { renumeroter, matriceProfil } from './solveur.js';
+import { ordonner, factoriserProfil, sousEspace } from '../ossature/valeurs_propres.js';
 
 /** Les 4 triangles DKT d'un triangle à 6 nœuds (sommets 0, 1, 2 ; milieux 3 = 01, 4 = 12, 5 = 20). */
 export function sousTriangles(tri) { var l = []; tri.forEach(function (t) { l.push([t[0], t[3], t[5]], [t[3], t[1], t[4]], [t[5], t[4], t[2]], [t[3], t[4], t[5]]); }); return l; }
@@ -99,3 +100,45 @@ export function calculerFlexion(p) {
 }
 /** Moments principaux et angle de M1 (rad) à partir de [Mxx, Myy, Mxy]. */
 export function momentsPrincipaux(M) { var c = (M[0] + M[1]) / 2, r = Math.hypot((M[0] - M[1]) / 2, M[2]); return { M1: c + r, M2: c - r, angle: Math.atan2(2 * M[2], M[0] - M[1]) / 2 }; }
+
+/** Modes propres de la plaque. p : { maillage, E, nu, t, rho (kg/m³), blocages [{ n, d }] }, nb modes.
+ *  Masse de chaque triangle DKT concentrée en parts égales sur la flèche de ses 3 sommets (inertie de rotation
+ *  négligée, comme la théorie de Kirchhoff). Plaque libre ou mal tenue : décalage spectral (K + s M), puis retiré ;
+ *  les modes de corps rigide (fréquence nulle) sont signalés. Retourne { ok, modes [{ w2, f, rigide, w }] }. */
+export function modesPlaque(p, nb) {
+  var m = p.maillage, N = m.noeuds, n = N.length, el = sousTriangles(m.tri), R = rigiditePlaque(p.E, p.nu, p.t), fixe = new Uint8Array(3 * n), i, d;
+  (p.blocages || []).forEach(function (b) { fixe[3 * b.n + b.d] = 1; });
+  var vois = []; for (i = 0; i < n; i++) vois.push([]);
+  el.forEach(function (t) { t.forEach(function (a) { t.forEach(function (b) { if (a !== b && vois[a].indexOf(b) < 0) vois[a].push(b); }); }); });
+  var rang = new Int32Array(3 * n).fill(-1), k = 0;
+  ordonner(n, vois).forEach(function (j) { for (d = 0; d < 3; d++) if (!fixe[3 * j + d]) rang[3 * j + d] = k++; });
+  if (!k) return { ok: false, message: 'La plaque est bloquée partout : elle ne peut pas vibrer.' };
+  var K = { n: k, els: [], diag: [] }, M = { n: k, els: [], diag: [] }, mw = new Float64Array(n), mt = (p.rho || 0) * 1e-12 * p.t; // t/mm² (N, mm, s)
+  el.forEach(function (t) {
+    var P = [N[t[0]], N[t[1]], N[t[2]]], rg = [];
+    t.forEach(function (j) { rg.push(rang[3 * j], rang[3 * j + 1], rang[3 * j + 2]); });
+    K.els.push({ rg: rg, k: rigiditeDKT(P, R.Db) });
+    var A = ((P[1].x - P[0].x) * (P[2].y - P[0].y) - (P[2].x - P[0].x) * (P[1].y - P[0].y)) / 2;
+    t.forEach(function (j) { mw[j] += mt * A / 3; });
+  });
+  for (i = 0; i < n; i++) if (rang[3 * i] >= 0 && mw[i] > 0) M.diag.push([rang[3 * i], mw[i]]);
+  // les pentes n'ont pas de masse : leurs « modes » ont une fréquence infinie et ne sont jamais retenus
+  var F = factoriserProfil(K), s = 0;
+  if (!F) { // plaque libre ou mal tenue
+    var kd = 0, md = 0;
+    K.els.forEach(function (e) { e.rg.forEach(function (a, j) { if (a >= 0 && j % 3 === 0) kd += e.k[j][j]; }); });
+    M.diag.forEach(function (q) { md += q[1]; });
+    s = 1e-6 * kd / md;
+    F = factoriserProfil(K, s, M);
+    if (!F) return { ok: false, message: 'Le calcul des modes a échoué.' };
+  }
+  var Ks = s ? { n: k, els: K.els, diag: M.diag.map(function (q) { return [q[0], q[1] * s]; }) } : K;
+  var v = sousEspace(F, Ks, M, nb, function (mu) { return mu > 0; });
+  if (!v.length) return { ok: false, message: 'Pas de mode propre trouvé.' };
+  return { ok: true, decalage: s, modes: v.map(function (q) {
+    var w2 = 1 / q.mu - s, rigide = !!s && w2 < 1e-3 * s, w = new Float64Array(n), a = 0;
+    for (i = 0; i < n; i++) { w[i] = rang[3 * i] >= 0 ? q.x[rang[3 * i]] : 0; if (Math.abs(w[i]) > Math.abs(a)) a = w[i]; }
+    for (i = 0; i < n; i++) w[i] = a ? w[i] / a : 0;
+    return { w2: rigide ? 0 : w2, f: rigide ? 0 : Math.sqrt(Math.max(0, w2)) / (2 * Math.PI), rigide: rigide, w: w };
+  }) };
+}
