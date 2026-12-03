@@ -20,7 +20,7 @@ import {
   plaqueVide, FORMES_EF, TYPES_EF, MATERIAUX_EF, materiauEf, BLOCAGES_EF, CHARGES_EF, FINESSES, EXEMPLES_EF, choisirFormeEf, tracerLibreEf, ajouterPointEf, modifierPointEf, supprimerPointEf, ajouterTrouEf, supprimerTrouEf,
   ajouterPointLibre, deplacerPointLibre, supprimerPointLibre, supports, supportEf, nomSupport, poserBlocage, poserCharge, supprimerCharge, definirEf, garderReferenceEf, resoudrePlaque, grandeursEf, valeursPiece, coupeEf, verifierPiece,
   decrirePlaque, lignesPlaque, phrasePlaque, mohrEf, texteMohr, ktEf, snomAuto, directionsEf, annoncerPlaque, texteCharge, texteBlocage, versFichierEf, depuisFichierEf,
-  FAMILLES_EF, familleEf, revolutionEf, THERMO_EF, thermoEf, definirTransitoire, instantEf, ajouterZoneEf, modifierZoneEf, supprimerZoneEf
+  FAMILLES_EF, familleEf, revolutionEf, THERMO_EF, thermoEf, definirTransitoire, instantEf, definirModesEf, modeEf, ajouterZoneEf, modifierZoneEf, supprimerZoneEf
 } from './etude.js';
 
 const CLE_EF = 'rdm-lycee-elements-finis', historique = creerHistorique(plaqueVide());
@@ -42,7 +42,7 @@ function signaler(texte, genre, pose) { message = texte ? { texte, genre: genre 
 function remplacer(e) { modifier(q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, e); }); outil = null; choisi = null; sonde = null; coupe = null; zoom.z = 1; vueE = 'modele'; etape = 'forme'; afficher(); }
 const vide = () => !et.contours.length, bon = () => !!(res && res.R && res.R.ok);
 /** Ce qui change le calcul (ni le titre, ni la comparaison). */
-const cleC = e => JSON.stringify([e.type, e.epaisseur, e.materiau, e.contours, e.points, e.blocages, e.charges, e.poids, e.rotation, e.T0, e.dT, e.finesse, e.thermo, e.zones, e.Q, e.q, e.transitoire]);
+const cleC = e => JSON.stringify([e.type, e.epaisseur, e.materiau, e.contours, e.points, e.blocages, e.charges, e.poids, e.rotation, e.T0, e.dT, e.finesse, e.thermo, e.zones, e.Q, e.q, e.transitoire, e.modes]);
 
 /* ---------------- calcul, juste après la saisie ---------------- */
 function calculer() {
@@ -170,6 +170,9 @@ function listeCharges(z) {
   if (o) z.append(...o.champs.filter(c => et.type !== 'AXI' || c[0] !== 'Fx').map(c => saisieOutil(c[0], c[1], c[2])), html('p', { class: 'aide' }, o.aide));
   if (fam() === 'th') { listeEchanges(z); return; }
   if (fam() === 'pla') {
+    const mo = et.modes;
+    z.append(html('h2', {}, 'Calcul'), html('div', { class: 'choixCarte' }, [['flexion', 'Flexion sous les charges'], ['modes', 'Modes propres (vibrations)']].map(([k, n]) => html('button', { type: 'button', 'data-calcul': k, class: (k === 'modes') === !!mo ? 'actif' : '', 'aria-pressed': (k === 'modes') === !!mo, onclick: () => essayer(q => definirModesEf(q, k === 'modes' ? {} : null)) }, n))));
+    if (mo) { z.append(ligne('Nombre de modes', saisie('nbModes', mo.nb, 'Nombre de modes propres à calculer, de 1 à 20', (q, v) => definirModesEf(q, { nb: v }), 1), ''), html('p', { class: 'aide' }, 'La plaque vibre seule, sans charge : le calcul donne ses fréquences propres et la forme de chaque mode. Seuls comptent les appuis, l\'épaisseur, E, ν et la masse volumique ρ. Sans appui, les 3 premiers modes sont des mouvements d\'ensemble (fréquence nulle).')); return; }
     z.append(ligne('Charge sur toute la plaque', saisie('q', et.q, 'Charge sur toute la plaque en kilonewtons par mètre carré, négative vers le bas', (q, v) => definirEf(q, 'q', v), 0.5), 'kN/m²'), html('p', { class: 'aide' }, 'Négative : vers le bas. 1 kN/m² = 100 kg par mètre carré.'), html('label', { class: 'ligneChamp' }, html('span', {}, 'Poids propre (g = 10 m/s²)'), html('input', { type: 'checkbox', id: 'poids', checked: et.poids, onchange: ev => { const v = ev.currentTarget.checked; essayer(q => { q.poids = v; }); } })));
     posees(z); return;
   }
@@ -205,11 +208,13 @@ function blocKt() {
   if (et.snom) d.append(html('button', { type: 'button', id: 'snomAuto', onclick: () => essayer(q => { q.snom = null; }) }, 'Reprendre la valeur proposée'));
   return d;
 }
+function texteMode() { const q = res.R.modesP[res.R.mode]; return 'Mode ' + (res.R.mode + 1) + ' : ' + (q.rigide ? '0 Hz, corps rigide' : frCourt(q.f, 4) + ' Hz'); }
 function listeCarte(z) {
   if (!bon()) return;
   const g = grandeursEf(et, res.R.T);
   if (!g[grandeur]) grandeur = Object.keys(g)[0];
   z.append(html('h2', {}, 'Afficher'), html('div', { class: 'choixCarte' }, Object.keys(g).map(k => html('button', { type: 'button', 'data-grandeur': k, class: k === grandeur ? 'actif' : '', 'aria-pressed': k === grandeur, onclick: () => { grandeur = k; afficher(); } }, g[k][0]))));
+  if (res.R.modal) z.append(html('h2', {}, 'Mode'), html('label', { class: 'ligneChamp' }, html('span', { id: 'texteMode' }, texteMode()), html('input', { type: 'range', id: 'mode', min: 0, max: res.R.modesP.length - 1, step: 1, value: res.R.mode, 'aria-label': 'Numéro du mode', 'aria-valuetext': texteMode(), oninput: ev => { modeEf(res.R, +ev.currentTarget.value); $('#texteMode').textContent = texteMode(); ev.currentTarget.setAttribute('aria-valuetext', texteMode()); afficherCentre(); afficherResultats(); } })), html('p', { class: 'aide' }, 'Couleurs : flèche relative du mode (la plus grande vaut 1, le signe change d\'une bosse à l\'autre). Une vibration n\'a pas d\'amplitude fixée : seule la forme compte.'));
   if (res.R.famille === 'th' && et.transitoire) z.append(html('h2', {}, 'Instant'), html('label', { class: 'ligneChamp' }, html('span', { id: 'texteInstant' }, 't = ' + fr(+res.R.temps.toPrecision(6)) + ' s'), html('input', { type: 'range', id: 'instant', min: 0, max: res.R.instants.length - 1, step: 1, value: res.R.instant, 'aria-label': 'Instant, en pas de temps', 'aria-valuetext': fr(+res.R.temps.toPrecision(6)) + ' secondes', oninput: ev => { instantEf(res.R, +ev.currentTarget.value); const t = fr(+res.R.temps.toPrecision(6)); $('#texteInstant').textContent = 't = ' + t + ' s'; ev.currentTarget.setAttribute('aria-valuetext', t + ' secondes'); afficherCentre(); afficherResultats(); } })));
   if (vueE === 'carte' && res.R.famille) { z.append(html('label', { class: 'ligneChamp' }, html('span', {}, 'Voir le maillage'), html('input', { type: 'checkbox', id: 'voirMaillage', checked: voirMaillage, onchange: ev => { voirMaillage = ev.currentTarget.checked; afficherCentre(); } })), res.R.famille === 'th' ? html('label', { class: 'ligneChamp' }, html('span', {}, 'Sens de la chaleur'), html('input', { type: 'checkbox', id: 'voirDirections', checked: voirDirections, onchange: ev => { voirDirections = ev.currentTarget.checked; afficherCentre(); } })) : '', html('div', { class: 'ligneBoutons' }, html('button', { type: 'button', id: 'voirMax', onclick: voirMaximum }, 'Voir le maximum de près')), html('p', { class: 'aide' }, 'Clique dans la pièce : les valeurs du point s\'affichent en bas.')); return; }
   if (vueE === 'carte') { z.append(html('label', { class: 'ligneChamp' }, html('span', {}, 'Voir le maillage'), html('input', { type: 'checkbox', id: 'voirMaillage', checked: voirMaillage, onchange: ev => { voirMaillage = ev.currentTarget.checked; afficherCentre(); } })), html('label', { class: 'ligneChamp' }, html('span', {}, 'Directions principales'), html('input', { type: 'checkbox', id: 'voirDirections', checked: voirDirections, onchange: ev => { voirDirections = ev.currentTarget.checked; afficherCentre(); } })), html('div', { class: 'ligneBoutons' }, html('button', { type: 'button', id: 'voirMax', onclick: voirMaximum }, 'Voir le maximum de près')), blocKt(), html('p', { class: 'aide' }, 'Clique dans la pièce : les valeurs du point s\'affichent en bas.')); return; }
@@ -282,7 +287,7 @@ function afficherOutil() {
   const o = $('#outil');
   o.classList.toggle('actif', !!outil); o.replaceChildren();
   if (outil) o.append(html('strong', {}, 'Outil : ' + nomOutil()), ' – ' + texteOutil() + ' ', html('span', { class: 'fin' }, 'Échap ou clic droit pour arrêter.'), html('button', { type: 'button', id: 'arreter', onclick: arreterOutil }, 'Arrêter'));
-  else o.append(vide() ? 'Choisis une forme ou un exemple.' : (vueE === 'carte' ? 'Clique dans la pièce pour lire les valeurs.' + (res && res.R && res.R.famille === 'th' && et.transitoire ? ' Choisis l\'instant dans la liste.' : '') : (vueE === 'coupe' ? 'Déplace les deux bouts de la ligne de coupe.' : (vueE === 'modele' ? 'Suis les étapes, de 1 à 5, dans la liste. Le calcul se fait tout seul.' : 'Résultat à jour.'))));
+  else o.append(vide() ? 'Choisis une forme ou un exemple.' : (vueE === 'carte' ? 'Clique dans la pièce pour lire les valeurs.' + (res && res.R && res.R.famille === 'th' && et.transitoire ? ' Choisis l\'instant dans la liste.' : '') + (res && res.R && res.R.modal ? ' Choisis le mode dans la liste.' : '') : (vueE === 'coupe' ? 'Déplace les deux bouts de la ligne de coupe.' : (vueE === 'modele' ? 'Suis les étapes, de 1 à 5, dans la liste. Le calcul se fait tout seul.' : 'Résultat à jour.'))));
 }
 const tracant = () => et.contours.length === 1 && et.contours[0].type === 'poly' && et.contours[0].pts.length < 3;
 function afficherCentre() {
@@ -340,7 +345,7 @@ function afficherResultats() {
   else z.append(sonde && vueE === 'carte' ? blocPoint() : '', html('table', {}, html('tbody', {}, lignesKt().concat(lignesPlaque(et, res.R)).map(l => html('tr', {}, html('th', { scope: 'row' }, l[0], l[2] ? html('em', {}, ' ' + l[2]) : ''), html('td', {}, l[1]))))), html('p', { class: 'aide' }, hypotheses()));
   if (affichage.reg.facile) z.append(html('h2', {}, 'Description'), html('ul', {}, decrirePlaque(et).map(t => html('li', {}, t))));
 }
-function hypotheses() { return 'Hypothèses : ' + TYPES_EF[et.type].court + ({ ela: ', matériau élastique et isotrope, petits déplacements.', th: (et.zones.length ? ', ' + (et.zones.length + 1) + ' matériaux, conductivité constante dans chacun, ' : ', matériau homogène, conductivité constante, ') + (et.charges.some(c => c.type === 'rayonnement') ? 'rayonnement vers un milieu qui entoure la pièce (corps gris, facteur de forme 1), recalculé jusqu\'à ce que les températures ne bougent plus, ' : '') + (et.transitoire ? 'méthode de Crank-Nicolson en temps.' : 'régime permanent.'), pla: ' : épaisseur petite devant la portée, matériau élastique isotrope, petites flèches.' })[fam()]; }
+function hypotheses() { return 'Hypothèses : ' + TYPES_EF[et.type].court + ({ ela: ', matériau élastique et isotrope, petits déplacements.', th: (et.zones.length ? ', ' + (et.zones.length + 1) + ' matériaux, conductivité constante dans chacun, ' : ', matériau homogène, conductivité constante, ') + (et.charges.some(c => c.type === 'rayonnement') ? 'rayonnement vers un milieu qui entoure la pièce (corps gris, facteur de forme 1), recalculé jusqu\'à ce que les températures ne bougent plus, ' : '') + (et.transitoire ? 'méthode de Crank-Nicolson en temps.' : 'régime permanent.'), pla: et.modes ? ', épaisseur petite devant la portée, matériau élastique isotrope, vibrations libres de faible amplitude, masse concentrée aux nœuds, sans amortissement.' : ' : épaisseur petite devant la portée, matériau élastique isotrope, petites flèches.' })[fam()]; }
 function galerie() {
   const z = $('#galerie');
   if (z.childElementCount) return;
@@ -473,7 +478,7 @@ function dessinerSupports(g) {
   });
   if (et.poids && fam() === 'ela') { const x = geo.W - 60, y = 26; fleche(g, x, y, x, y + 36, 'flecheCharge'); texteSvg(g, x - 8, y + 20, 'poids propre', { class: 'texteCharge', 'text-anchor': 'end' }); plan.rect([x - 110, y - 6, x + 10, y + 42]); }
   if (et.rotation) { texteSvg(g, 12, geo.H - 12, 'rotation ' + fr(et.rotation) + ' tr/min', { class: 'texteCharge' }); plan.rect([4, geo.H - 28, 200, geo.H]); }
-  const glob = [fam() === 'th' && et.Q ? 'source ' + fr(et.Q) + ' W/m³' : '', fam() === 'pla' && et.q ? 'charge ' + fr(et.q) + ' kN/m² sur toute la plaque' : '', fam() === 'pla' && et.poids ? 'poids propre' : '', fam() === 'th' && et.transitoire ? 'transitoire : ' + fr(et.transitoire.duree) + ' s, départ à ' + fr(et.transitoire.Ti) + ' °C' : ''].filter(Boolean);
+  const glob = [fam() === 'th' && et.Q ? 'source ' + fr(et.Q) + ' W/m³' : '', fam() === 'pla' && et.modes ? 'modes propres : ' + et.modes.nb + ' mode' + (et.modes.nb > 1 ? 's' : '') + ' (les charges ne comptent pas)' : '', fam() === 'pla' && et.q && !et.modes ? 'charge ' + fr(et.q) + ' kN/m² sur toute la plaque' : '', fam() === 'pla' && et.poids && !et.modes ? 'poids propre' : '', fam() === 'th' && et.transitoire ? 'transitoire : ' + fr(et.transitoire.duree) + ' s, départ à ' + fr(et.transitoire.Ti) + ' °C' : ''].filter(Boolean);
   glob.forEach((t, i) => { texteSvg(g, 12, geo.H - 12 - 20 * i, t, { class: 'texteCharge' }); plan.rect([4, geo.H - 28 - 20 * i, 20 + largeurT(t, 13), geo.H - 8 - 20 * i]); });
   if (et.dT) { texteSvg(g, 12, geo.H - 32, 'échauffement ' + fr(et.dT) + ' °C', { class: 'texteCharge' }); plan.rect([4, geo.H - 48, 200, geo.H - 26]); }
   // zones cliquables
@@ -536,7 +541,7 @@ function dessinerCarte(g) {
   if (voirMaillage) dessinerMaillage(g, R.m.noeuds);
   svg('path', { d: chemin(et.contours, X, Y), class: 'contourCarte', 'fill-rule': 'evenodd' }, g);
   dessinerZones(g, false);
-  const L = [], f = x => (Math.abs(x) < 1e-9 * etend ? '0' : frCourt(x, 3)), titre = gr[0] + ' (' + gr[1] + ')' + (signe && /σ|principale/.test(gr[0]) ? ', + traction, − compression' : '');
+  const L = [], f = x => (Math.abs(x) < 1e-9 * etend ? '0' : frCourt(x, 3)), titre = gr[0] + (gr[1] ? ' (' + gr[1] + ')' : '') + (signe && /σ|principale/.test(gr[0]) ? ', + traction, − compression' : '');
   if (signe) { for (let i = n; i >= 1; i--) L.push(['bt' + i, '+' + f(m * i / n)]); for (let i = 1; i <= n; i++) L.push(['bc' + i, '−' + f(m * i / n)]); } else for (let i = n; i >= 1; i--) L.push([noms[i - 1], f(bas + etend * i / n)]);
   texteSvg(g, 12, 20, titre, { class: 'titreDiagramme', style: 'font-size:13px' });
   L.forEach(([c, t], i) => { svg('rect', { x: 12, y: 30 + 17 * i, width: 16, height: 14, class: 'bande ' + c }, g); texteSvg(g, 34, 41 + 17 * i, t, { style: 'font-size:12px' }); });
@@ -593,7 +598,7 @@ function dessinerGraphe() {
   let d = '', leve = true;
   l.forEach(q => { if (!q.g) { leve = true; return; } d += (leve ? 'M' : 'L') + px(q.d).toFixed(1) + ',' + py(q.g[grandeur]).toFixed(1); leve = false; });
   svg('path', { d, class: 'courbeCoupe' }, s);
-  texteSvg(s, 10, 16, gr[0] + ' (' + gr[1] + ') de A vers B', { class: 'titreDiagramme' });
+  texteSvg(s, 10, 16, gr[0] + (gr[1] ? ' (' + gr[1] + ')' : '') + ' de A vers B', { class: 'titreDiagramme' });
   texteSvg(s, g0, H - 8, 'A', { class: 'numero', 'text-anchor': 'middle' }); texteSvg(s, W - d0, H - 8, 'B : ' + fr(+L.toPrecision(5)) + ' mm', { class: 'numero', 'text-anchor': 'end' });
   const im = val.indexOf(Math.max(...val)), in2 = val.indexOf(Math.min(...val));
   [...new Set(echelle > 1e-12 ? [im, in2] : [])].forEach(i => { const q = dedans[i], x = px(q.d), y = py(q.g[grandeur]); svg('circle', { cx: x, cy: y, r: 4, class: 'extreme' }, s); texteSvg(s, Math.min(W - d0 - 4, Math.max(g0 + 8, x + (x > W / 2 ? -8 : 8))), Math.max(28, Math.min(H - b0 - 2, y + (q.g[grandeur] >= 0 ? 14 : -6))), frCourt(q.g[grandeur], 4) + ' ' + gr[1], { class: 'valeurExtreme', 'text-anchor': x > W / 2 ? 'end' : 'start' }); });

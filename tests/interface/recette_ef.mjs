@@ -83,7 +83,7 @@ console.log('\nThermique et plaques');
   await page.click('#onglet-modele'); await etape('charges'); await page.click('[data-regime=transitoire]'); await ecrire('duree', '600'); await ecrire('Ti', '0'); await pret(); await page.click('#onglet-carte'); ok(await page.isVisible('#instant'), 'curseur du temps');
   await page.evaluate(() => { const i = document.querySelector('#instant'); i.value = '6'; i.dispatchEvent(new Event('input', { bubbles: true })); }); ok((await texte('#texteInstant')) === 't = 60 s' && (await resultat('Instant')).startsWith('60 s'), 'instant choisi : ' + await texte('#texteInstant')); await photo('F62_transitoire');
 }
-const attendusTP = { 9: 'Chaleur qui traverse', 10: 'Température de 0 à 10', 11: 'Température de 53,1', 12: 'À 60 s', 13: 'Flèche maximale −0,85', 14: 'Flèche maximale −0,61', 15: 'Température de 52,76 à 59,05', 16: 'Température de −9,386 à 18,27', 17: 'Température de 66,29 à 482,9', 18: 'À 1 000 s' };
+const attendusTP = { 9: 'Chaleur qui traverse', 10: 'Température de 0 à 10', 11: 'Température de 53,1', 12: 'À 60 s', 13: 'Flèche maximale −0,85', 14: 'Flèche maximale −0,61', 15: 'Température de 52,76 à 59,05', 16: 'Température de −9,386 à 18,27', 17: 'Température de 66,29 à 482,9', 18: 'À 1 000 s', 19: 'Mode 1 : 8,35', 20: 'Mode 4 : 32,8' };
 for (const i of Object.keys(attendusTP)) {
   await exemple(i); ok((await texte('#message')).includes(attendusTP[i]), 'exemple ' + i + ' : ' + await texte('#message')); const x = await recouvre(); ok(!x.length, 'exemple ' + i + ' : rien ne se recouvre ' + x.join(' ; ')); await photo('F64_' + i);
   await page.click('#onglet-carte'); const y = await recouvre(); ok(!y.length, 'exemple ' + i + ' carte ' + y.join(' ; ')); await photo('F65_' + i + '_carte');
@@ -128,6 +128,24 @@ await exemple(9); await page.click('#onglet-carte'); await page.click('#voirDire
   await page.keyboard.press('Escape'); await page.click('#b-annuler'); await pret(); ok(await page.locator('#dessin .traitRayon').count() >= 2 && (await texte('#message')).includes('66,29'), 'Annuler');
   await exemple(18); await page.click('#onglet-carte'); ok(await page.isVisible('#instant'), 'TT NL2 : curseur du temps'); const x = await recouvre(); ok(!x.length, 'TT NL2 carte : rien ne se recouvre ' + x.join(' ; ')); await photo('F74_rayonnement_transitoire');
   await page.click('#onglet-modele'); const y = await recouvre(); ok(!y.length, 'TT NL2 modèle (rayonnement et convection sur le même côté) : rien ne se recouvre ' + y.join(' ; ')); await photo('F75_rayonnement_convection');
+}
+
+{ // modes propres des plaques (PLA 2, PLA 3)
+  console.log('\nModes propres des plaques');
+  await exemple(20); await page.click('#onglet-carte');
+  ok(await page.isVisible('#mode') && (await texte('#texteMode')).startsWith('Mode 4 : 32,8'), 'curseur du mode : ' + await texte('#texteMode'));
+  ok((await resultat('Modes de corps rigide')).startsWith('3'), '3 modes de corps rigide'); ok((await texte('#resultats')).includes('vibrations libres'), 'hypothèses des modes');
+  await page.evaluate(() => { const i = document.querySelector('#mode'); i.value = '0'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+  ok((await texte('#texteMode')).includes('corps rigide') && (await resultat('Mode affiché')).startsWith('mode 1 sur 9'), 'mode rigide affiché : ' + await texte('#texteMode'));
+  await page.evaluate(() => { const i = document.querySelector('#mode'); i.value = '4'; i.dispatchEvent(new Event('input', { bubbles: true })); }); await photo('F76_mode_plaque_libre');
+  const x = await recouvre(); ok(!x.length, 'carte du mode : rien ne se recouvre ' + x.join(' ; '));
+  await exemple(19); await page.click('#onglet-modele'); await etape('charges'); ok(await page.locator('[data-calcul=modes].actif').count() === 1, 'calcul « modes propres » choisi');
+  await ecrire('nbModes', '3'); await pret(); ok((await resultat('Mode affiché')).includes('sur 3'), '3 modes demandés'); await photo('F77_modes_reglage');
+  await ecrire('nbModes', '30'); ok((await texte('#message')).includes('de 1 à 20'), 'trop de modes refusé : ' + await texte('#message'));
+  await page.click('[data-calcul=flexion]'); await calcule(); ok((await texte('#message')).includes('Pose une charge'), 'retour à la flexion : ' + await texte('#message'));
+  await page.click('#b-annuler'); await pret(); ok((await texte('#message')).includes('Mode 1'), 'Annuler');
+  const p = await ouvrirPage(1366, 768, {}, '?mode=facile'); await p.click('#b-exemples2'); await p.click('[data-exemple="20"]'); await pret(p); await p.click('#onglet-carte');
+  const y = (await recouvre(p)).concat(await depasse(p)); ok(!y.length, 'facile : rien ne se recouvre ' + y.join(' ; ')); ok((await texte('#resultats', p)).includes('Fréquence du mode 4'), 'facile : fréquences écrites'); await photo('F78_modes_facile', p);
 }
 
 console.log('\nÉcrans, lecture facilitée, clavier');
