@@ -32,6 +32,20 @@ export const MATERIAUX_SECTION = {
   // E : NF EN 1999-1-1 § 3.2.5 ; f0 indicative (profilé filé 6060 T6)
   ALU: { nom: 'Aluminium 6060 T6', nature: 'alu', E: 70000, f: 140, nomF: 'f0', indicatif: true, source: 'NF EN 1999-1-1 (§ 3.2.5, tab. 3.2b) — f0 indicative' }
 };
+/* Module de cisaillement G (MPa), pour la torsion et l'effort tranchant (comme la page Ossatures 3D) :
+   acier, armatures et aluminium G = E / (2(1 + ν)) avec ν = 0,3 (NF EN 1993-1-1 § 3.2.6, NF EN 1999-1-1 § 3.2.5) ;
+   béton non fissuré ν = 0,2 (NF EN 1992-1-1 § 3.1.3 (4)) ;
+   bois : Gmean = 690 MPa pour C24 (NF EN 338 tab. 1), Gg,mean = 650 MPa pour GL24h (NF EN 14080 tab. 5).
+   C30 et GL28h : valeurs à relire dans la norme, marquées indicatives. */
+var CISAILLEMENT = { S235: { nu: 0.3 }, S355: { nu: 0.3 }, B500: { nu: 0.3 }, ALU: { nu: 0.3 }, C25: { nu: 0.2 }, C30_37: { nu: 0.2 },
+  C24: { G: 690, source: 'NF EN 338 (tab. 1)' }, GL24h: { G: 650, source: 'NF EN 14080 (tab. 5)' },
+  C30: { G: 750, indicatif: true, source: 'NF EN 338 (tab. 1), valeur à relire' }, GL28h: { G: 650, indicatif: true, source: 'NF EN 14080 (tab. 5), valeur à relire' } };
+Object.keys(CISAILLEMENT).forEach(function (k) {
+  var c = CISAILLEMENT[k], m = MATERIAUX_SECTION[k];
+  m.G = c.G || +(m.E / (2 * (1 + c.nu))).toPrecision(6);
+  m.sourceG = c.source || (c.nu === 0.2 ? 'NF EN 1992-1-1 (§ 3.1.3), ν = 0,2' : (m.nature === 'alu' ? 'NF EN 1999-1-1 (§ 3.2.5)' : 'NF EN 1993-1-1 (§ 3.2.6)') + ', ν = 0,3');
+  m.indicatifG = !!c.indicatif;
+});
 export function materiauSection(code) { var m = MATERIAUX_SECTION[code]; if (!m) throw new Error('Matériau inconnu : ' + code); return m; }
 /** Vrai si la section a des matériaux (au moins un contour plein porte c.mat). */
 export function estMixte(s) { return s.contours.some(function (c) { return !c.trou && c.mat; }); }

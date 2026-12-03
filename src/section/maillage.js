@@ -12,7 +12,7 @@ function distSeg(p, a, b) {
   return Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
 }
 /** Triangulation de Delaunay d'un nuage de points : [[i, j, k]], sens trigonométrique. */
-function delaunay(P) {
+export function delaunay(P) {
   var n = P.length, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   P.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
   var d = Math.max(x1 - x0, y1 - y0) || 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, g = 12345;
@@ -41,7 +41,7 @@ function delaunay(P) {
   });
 }
 /** Triangles aplatis sur un bord droit (trois points alignés) : fondus dans leur voisin. */
-function sansPlats(P, T) {
+export function sansPlats(P, T) {
   for (var tour = 0; tour < 20; tour++) {
     var k = T.findIndex(function (t) { var a = P[t[0]], b = P[t[1]], c = P[t[2]], l = Math.max(Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(c.x - b.x, c.y - b.y), Math.hypot(a.x - c.x, a.y - c.y)); return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 1e-5 * l * l; });
     if (k < 0) return T;

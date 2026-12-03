@@ -13,7 +13,7 @@ import { mailler } from './maillage.js';
 import { caracteristiques, anglesVifs } from './geometrie.js';
 
 /* points d'intégration : 6 points, exact au degré 4 */
-var Q6 = [], a1 = 0.445948490915965, b1 = 0.091576213509771, w1 = 0.223381589678011 / 2, w2 = 0.109951743655322 / 2;
+export var Q6 = [], a1 = 0.445948490915965, b1 = 0.091576213509771, w1 = 0.223381589678011 / 2, w2 = 0.109951743655322 / 2;
 [[a1, a1], [1 - 2 * a1, a1], [a1, 1 - 2 * a1]].forEach(function (p) { Q6.push([p[0], p[1], w1]); });
 [[b1, b1], [1 - 2 * b1, b1], [b1, 1 - 2 * b1]].forEach(function (p) { Q6.push([p[0], p[1], w2]); });
 function forme6(r, s) {
@@ -22,20 +22,21 @@ function forme6(r, s) {
     r: [1 - 4 * t, 4 * r - 1, 0, 4 * (t - r), 4 * s, -4 * s], s: [1 - 4 * t, 0, 4 * s - 1, -4 * r, 4 * r, 4 * (t - s)] };
 }
 /** Fonctions de forme et leurs gradients en un point d'un triangle. */
-function enPoint(m, t, r, s) {
+export function enPoint(m, t, r, s) {
   var f = forme6(r, s), xr = 0, xs = 0, yr = 0, ys = 0, x = 0, y = 0;
   for (var i = 0; i < 6; i++) { var p = m.noeuds[t[i]]; x += f.N[i] * p.x; y += f.N[i] * p.y; xr += f.r[i] * p.x; xs += f.s[i] * p.x; yr += f.r[i] * p.y; ys += f.s[i] * p.y; }
   var d = xr * ys - xs * yr, gx = [], gy = [];
   for (i = 0; i < 6; i++) { gx.push((f.r[i] * ys - f.s[i] * yr) / d); gy.push((f.s[i] * xr - f.r[i] * xs) / d); }
   return { N: f.N, gx: gx, gy: gy, d: d, x: x, y: y };
 }
-/** Système creux symétrique défini positif (un nœud fixé), gradient conjugué préconditionné. */
-function systeme(m) {
+/** Système creux symétrique défini positif (un nœud fixé), gradient conjugué préconditionné.
+ *  poids (facultatif) : un coefficient par triangle (module de cisaillement relatif des sections en plusieurs matériaux). */
+export function systeme(m, poids) {
   var n = m.noeuds.length, L = [];
   for (var i = 0; i < n; i++) L.push(new Map());
-  m.tri.forEach(function (t) {
-    var k = [0, 1, 2, 3, 4, 5].map(function () { return [0, 0, 0, 0, 0, 0]; });
-    Q6.forEach(function (q) { var p = enPoint(m, t, q[0], q[1]), w = q[2] * p.d; for (var a = 0; a < 6; a++) for (var b = 0; b < 6; b++) k[a][b] += w * (p.gx[a] * p.gx[b] + p.gy[a] * p.gy[b]); });
+  m.tri.forEach(function (t, it) {
+    var k = [0, 1, 2, 3, 4, 5].map(function () { return [0, 0, 0, 0, 0, 0]; }), g = poids ? poids[it] : 1;
+    Q6.forEach(function (q) { var p = enPoint(m, t, q[0], q[1]), w = g * q[2] * p.d; for (var a = 0; a < 6; a++) for (var b = 0; b < 6; b++) k[a][b] += w * (p.gx[a] * p.gx[b] + p.gy[a] * p.gy[b]); });
     for (var a = 0; a < 6; a++) for (var b = 0; b < 6; b++) L[t[a]].set(t[b], (L[t[a]].get(t[b]) || 0) + k[a][b]);
   });
   var col = L.map(function (q) { return Int32Array.from(q.keys()); }), val = L.map(function (q) { return Float64Array.from(q.values()); }), diag = L.map(function (q, j) { return q.get(j); });
@@ -105,7 +106,7 @@ function tauMaxTorsion(m, om, xc, yc) {
   var t = champNoeuds(m, function (p, tr) { var gx = 0, gy = 0; for (var i = 0; i < 6; i++) { gx += p.gx[i] * om[tr[i]]; gy += p.gy[i] * om[tr[i]]; } return [gx - (p.y - yc), gy + (p.x - xc)]; });
   return Math.max.apply(null, t.map(function (v) { return Math.hypot(v[0], v[1]); }));
 }
-var SOMMETS = [[0, 0], [1, 0], [0, 1], [0.5, 0], [0.5, 0.5], [0, 0.5]];
+export var SOMMETS = [[0, 0], [1, 0], [0, 1], [0.5, 0], [0.5, 0.5], [0, 0.5]];
 /** Moyenne aux nœuds d'un champ vectoriel calculé dans chaque triangle. */
 function champNoeuds(m, g) {
   var s = m.noeuds.map(function () { return [0, 0, 0]; });
