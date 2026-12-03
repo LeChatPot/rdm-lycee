@@ -4,7 +4,7 @@
    thermique (températures, flux) et plaque en flexion (flèche, moments).
    ===================================================================== */
 import { $, html, svg, texteSvg } from '../interface/base.js';
-import { ouvrirBoite, champ } from '../interface/boite.js';
+import { ouvrirBoite, champ, lire } from '../interface/boite.js';
 import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
 import { lireVoixHaute, arreterLecture, lectureEnCours } from '../interface/voix.js';
 import { loupeOuverte, basculerLoupe, copierDessin, viserLoupe } from '../interface/loupe.js';
@@ -20,7 +20,7 @@ import {
   plaqueVide, FORMES_EF, TYPES_EF, MATERIAUX_EF, materiauEf, BLOCAGES_EF, CHARGES_EF, FINESSES, EXEMPLES_EF, choisirFormeEf, tracerLibreEf, ajouterPointEf, modifierPointEf, supprimerPointEf, ajouterTrouEf, supprimerTrouEf,
   ajouterPointLibre, deplacerPointLibre, supprimerPointLibre, supports, supportEf, nomSupport, poserBlocage, poserCharge, supprimerCharge, definirEf, garderReferenceEf, resoudrePlaque, grandeursEf, valeursPiece, coupeEf, verifierPiece,
   decrirePlaque, lignesPlaque, phrasePlaque, mohrEf, texteMohr, ktEf, snomAuto, directionsEf, annoncerPlaque, texteCharge, texteBlocage, versFichierEf, depuisFichierEf,
-  FAMILLES_EF, familleEf, revolutionEf, THERMO_EF, thermoEf, definirTransitoire, instantEf
+  FAMILLES_EF, familleEf, revolutionEf, THERMO_EF, thermoEf, definirTransitoire, instantEf, ajouterZoneEf, modifierZoneEf, supprimerZoneEf
 } from './etude.js';
 
 const CLE_EF = 'rdm-lycee-elements-finis', historique = creerHistorique(plaqueVide());
@@ -42,7 +42,7 @@ function signaler(texte, genre, pose) { message = texte ? { texte, genre: genre 
 function remplacer(e) { modifier(q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, e); }); outil = null; choisi = null; sonde = null; coupe = null; zoom.z = 1; vueE = 'modele'; etape = 'forme'; afficher(); }
 const vide = () => !et.contours.length, bon = () => !!(res && res.R && res.R.ok);
 /** Ce qui change le calcul (ni le titre, ni la comparaison). */
-const cleC = e => JSON.stringify([e.type, e.epaisseur, e.materiau, e.contours, e.points, e.blocages, e.charges, e.poids, e.rotation, e.T0, e.dT, e.finesse, e.thermo, e.Q, e.q, e.transitoire]);
+const cleC = e => JSON.stringify([e.type, e.epaisseur, e.materiau, e.contours, e.points, e.blocages, e.charges, e.poids, e.rotation, e.T0, e.dT, e.finesse, e.thermo, e.zones, e.Q, e.q, e.transitoire]);
 
 /* ---------------- calcul, juste après la saisie ---------------- */
 function calculer() {
@@ -125,9 +125,38 @@ function listeMateriau(z) {
 /** Matériau de la thermique : bibliothèque des Règles Th-Bat ou valeurs tapées. */
 function listeThermo(z) {
   const m = et.thermo, c = (k, nom, unite, pas, v) => ligne(nom, saisie('t-' + k, v, nom, (q, x) => definirEf(q, k, x), pas), unite);
-  z.append(html('h2', {}, 'Matériau'), html('label', { class: 'ligneChamp' }, html('span', {}, 'Bibliothèque'), html('select', { id: 'thermo', 'aria-label': 'Matériau', onchange: ev => { const v = ev.currentTarget.value; if (v) essayer(q => { q.thermo = thermoEf(v); }); } }, [html('option', { value: '', selected: !m.code }, m.code ? 'Choisir…' : m.nom)].concat(THERMO_EF.map(k => html('option', { value: k, selected: m.code === k }, k))))),
+  z.append(html('h2', {}, et.zones.length ? 'Matériau de la pièce' : 'Matériau'), html('label', { class: 'ligneChamp' }, html('span', {}, 'Bibliothèque'), html('select', { id: 'thermo', 'aria-label': 'Matériau', onchange: ev => { const v = ev.currentTarget.value; if (v) essayer(q => { q.thermo = thermoEf(v); }); } }, [html('option', { value: '', selected: !m.code }, m.code ? 'Choisir…' : m.nom)].concat(THERMO_EF.map(k => html('option', { value: k, selected: m.code === k }, k))))),
     c('lambda', 'Conductivité λ', 'W/(m·K)', 0.01, m.lambda), c('rhoTh', 'Masse volumique ρ', 'kg/m³', 50, m.rho), c('cp', 'Capacité thermique Cp', 'J/(kg·K)', 50, m.cp),
     html('p', { class: 'aide' }, (m.source ? 'Source : ' + m.source + '. ' : 'Valeurs données par toi. ') + 'ρ et Cp ne servent qu\'en régime transitoire.'));
+  listeZones(z);
+}
+/** Zones d'un autre matériau (couches d'un mur, d'un tube) : un rectangle et son matériau chacune. */
+function listeZones(z) {
+  z.append(html('h2', {}, 'Autres matériaux'));
+  et.zones.forEach((q, k) => {
+    const nom = 'Zone ' + (k + 1), m = q.thermo, c = (cle, lib, unite, pas, v, o) => ligne(lib, saisie('z' + q.id + '-' + cle, v, nom + ', ' + lib, (e, x) => modifierZoneEf(e, q.id, { [o]: x }), pas), unite);
+    z.append(html('fieldset', { class: 'zoneEf', 'data-zone': q.id }, html('legend', {}, html('span', { class: 'puceZone zm' + (k % 4), 'aria-hidden': 'true' }), nom + ' '),
+      html('label', { class: 'ligneChamp' }, html('span', {}, 'Bibliothèque'), html('select', { 'aria-label': nom + ', matériau', 'data-cle': 'z' + q.id + '-mat', onchange: ev => { const v = ev.currentTarget.value; if (v) essayer(e => modifierZoneEf(e, q.id, { materiau: v })); } }, [html('option', { value: '', selected: !m.code }, m.code ? 'Choisir…' : m.nom)].concat(THERMO_EF.map(n => html('option', { value: n, selected: m.code === n }, n))))),
+      c('lambda', 'Conductivité λ', 'W/(m·K)', 0.01, m.lambda, 'lambda'), c('rho', 'Masse volumique ρ', 'kg/m³', 50, m.rho, 'rho'), c('cp', 'Capacité thermique Cp', 'J/(kg·K)', 50, m.cp, 'cp'),
+      c('x', 'Coin en bas à gauche, x', 'mm', 1, q.x, 'x'), c('y', 'Coin en bas à gauche, y', 'mm', 1, q.y, 'y'), c('b', 'Largeur', 'mm', 1, q.b, 'b'), c('h', 'Hauteur', 'mm', 1, q.h, 'h'),
+      html('button', { type: 'button', class: 'retirerZone', onclick: () => essayer(e => supprimerZoneEf(e, q.id)) }, 'Supprimer la zone ' + (k + 1))));
+  });
+  z.append(html('button', { type: 'button', id: 'b-zone', onclick: boiteZone }, 'Ajouter une zone d\'un autre matériau'),
+    html('p', { class: 'aide' }, 'Une zone est un rectangle de la pièce fait d\'un autre matériau : couche d\'isolant, brique, enduit. Son bord devient une ligne du maillage. Une zone posée dans une autre la remplace.'));
+}
+/** Boîte : nouvelle zone. Valeurs proposées : une couche au tiers de la pièce, sur toute sa hauteur. */
+function boiteZone() {
+  const c = cadreEf(), w = c.x1 - c.x0, r = v => +(+v).toPrecision(4), defaut = THERMO_EF.find(n => /^Laine de verre/.test(n)) || THERMO_EF[0];
+  ouvrirBoite({ id: 'zone', titre: 'Zone d\'un autre matériau', corps: [
+    html('p', { class: 'aide' }, 'Rectangle de la pièce fait d\'un autre matériau. Donne son coin en bas à gauche, sa largeur et sa hauteur.'),
+    html('label', { class: 'champ' }, html('span', {}, 'Matériau'), html('select', { name: 'materiau', autofocus: true }, THERMO_EF.map(n => html('option', { value: n, selected: n === defaut }, n)))),
+    champ('x', 'Coin, x', r(c.x0 + w / 3), 'mm', { inputmode: 'decimal' }), champ('y', 'Coin, y', r(c.y0), 'mm', { inputmode: 'decimal' }),
+    champ('b', 'Largeur', r(w / 3), 'mm', { inputmode: 'decimal' }), champ('h', 'Hauteur', r(c.y1 - c.y0), 'mm', { inputmode: 'decimal' })],
+  valider: bo => {
+    const z = { x: lire(bo, 'x', 'Coin, x'), y: lire(bo, 'y', 'Coin, y'), b: lire(bo, 'b', 'Largeur'), h: lire(bo, 'h', 'Hauteur') }, mat = bo.querySelector('[name=materiau]').value;
+    const essai = JSON.parse(JSON.stringify(et)); ajouterZoneEf(essai, z, mat);
+    modifier(e => ajouterZoneEf(e, z, mat)); afficher();
+  } });
 }
 const AIDE_LIAISONS = { ela: 'Choisis la liaison, puis clique sur un côté ou un point. Symétrie : glissière sur le côté du plan de symétrie.', th: 'Tape la température, puis clique sur un côté ou un point. Un côté sans rien est isolé : la chaleur ne le traverse pas.', pla: 'La plaque est vue de dessus. Choisis l\'appui, puis clique sur un côté ou un point. Symétrie : sur le côté coupé d\'une demi-plaque ou d\'un quart de plaque.' };
 function listeLiaisons(z) {
@@ -311,7 +340,7 @@ function afficherResultats() {
   else z.append(sonde && vueE === 'carte' ? blocPoint() : '', html('table', {}, html('tbody', {}, lignesKt().concat(lignesPlaque(et, res.R)).map(l => html('tr', {}, html('th', { scope: 'row' }, l[0], l[2] ? html('em', {}, ' ' + l[2]) : ''), html('td', {}, l[1]))))), html('p', { class: 'aide' }, hypotheses()));
   if (affichage.reg.facile) z.append(html('h2', {}, 'Description'), html('ul', {}, decrirePlaque(et).map(t => html('li', {}, t))));
 }
-function hypotheses() { return 'Hypothèses : ' + TYPES_EF[et.type].court + ({ ela: ', matériau élastique et isotrope, petits déplacements.', th: ', matériau homogène, conductivité constante, ' + (et.transitoire ? 'méthode de Crank-Nicolson en temps.' : 'régime permanent.'), pla: ' : épaisseur petite devant la portée, matériau élastique isotrope, petites flèches.' })[fam()]; }
+function hypotheses() { return 'Hypothèses : ' + TYPES_EF[et.type].court + ({ ela: ', matériau élastique et isotrope, petits déplacements.', th: (et.zones.length ? ', ' + (et.zones.length + 1) + ' matériaux, conductivité constante dans chacun, ' : ', matériau homogène, conductivité constante, ') + (et.transitoire ? 'méthode de Crank-Nicolson en temps.' : 'régime permanent.'), pla: ' : épaisseur petite devant la portée, matériau élastique isotrope, petites flèches.' })[fam()]; }
 function galerie() {
   const z = $('#galerie');
   if (z.childElementCount) return;
@@ -357,9 +386,9 @@ function dessiner() {
   geo.W = cw * kz; geo.H = ch * kz;
   s.setAttribute('viewBox', `0 0 ${geo.W} ${geo.H}`);
   s.classList.toggle('outil', !!outil);
-  const carteVue = bon() && vueE === 'carte', legende = carteVue ? Math.min(96, geo.W * 0.2) : 0, mx = Math.min(70, geo.W * 0.14), my = Math.min(58, geo.H * 0.18);
-  geo.k = Math.min((geo.W - 2 * mx - legende) / Math.max(b.x1 - b.x0, 1e-6), (geo.H - 2 * my) / Math.max(b.y1 - b.y0, 1e-6));
-  geo.ox = legende + (geo.W - legende) / 2 - geo.k * (b.x0 + b.x1) / 2; geo.oy = geo.H / 2 + geo.k * (b.y0 + b.y1) / 2; geo.cadre = b;
+  const carteVue = bon() && vueE === 'carte', legende = carteVue ? Math.min(96, geo.W * 0.2) : 0, mx = Math.min(70, geo.W * 0.14), my = Math.min(58, geo.H * 0.18), basZ = fam() === 'th' && et.zones.length && !carteVue && vueE !== 'deformee' ? Math.min(18 * (et.zones.length + 1), geo.H * 0.25) : 0;
+  geo.k = Math.min((geo.W - 2 * mx - legende) / Math.max(b.x1 - b.x0, 1e-6), (geo.H - 2 * my - basZ) / Math.max(b.y1 - b.y0, 1e-6));
+  geo.ox = legende + (geo.W - legende) / 2 - geo.k * (b.x0 + b.x1) / 2; geo.oy = (geo.H - basZ) / 2 + geo.k * (b.y0 + b.y1) / 2; geo.cadre = b;
   if (zoom.z > 1) { geo.k *= zoom.z; geo.ox = legende + (geo.W - legende) / 2 - geo.k * zoom.x; geo.oy = geo.H / 2 + geo.k * zoom.y; }
   geo.pas = rond(16 / geo.k); geo.base = geo.k / zoom.z;
   plan = D.creerPlan([2, 2, geo.W - 2, geo.H - 2], 2);
@@ -370,10 +399,28 @@ function dessiner() {
   else if (bon() && vueE === 'deformee') dessinerDeformee(g);
   else {
     svg('path', { d: chemin(et.contours, X, Y), class: 'matiereSection', 'fill-rule': 'evenodd' }, g);
+    dessinerZones(g, true);
     if (voirMaillage && bon()) dessinerMaillage(g, res.R.m.noeuds);
     if (vueE === 'coupe') dessinerCoupe(g); else { dessinerSupports(g); dessinerPoints(g); }
   }
   copierDessin();
+}
+/** Zones d'un autre matériau (thermique) : couleur ET motif, numéro dans la zone, légende écrite ; sur la carte, bords en tirets seulement. */
+const MOTIFS_ZONE = ['M0,8L8,0', 'M2,2h0.1M6,6h0.1', 'M0,4H8', 'M0,0L8,8M0,8L8,0'];
+function dessinerZones(g, plein) {
+  if (fam() !== 'th' || !et.zones.length) return;
+  if (plein) { const defs = svg('defs', {}, g); MOTIFS_ZONE.forEach((d, i) => { const p = svg('pattern', { id: 'motifZone' + i, width: 8, height: 8, patternUnits: 'userSpaceOnUse' }, defs); svg('path', { d, class: 'traitMotif' }, p); }); }
+  et.zones.forEach((z, k) => {
+    const x = X(z.x), y = Y(z.y + z.h), w = z.b * geo.k, h = z.h * geo.k;
+    if (!plein) { svg('rect', { x, y, width: w, height: h, class: 'bordZone' }, g); return; }
+    svg('rect', { x, y, width: w, height: h, class: 'zoneMatiere zm' + (k % 4), 'data-zone': z.id }, g);
+    svg('rect', { x, y, width: w, height: h, fill: 'url(#motifZone' + (k % 4) + ')', class: 'motifMatiere' }, g);
+  });
+  if (!plein) return;
+  // numéros après toutes les zones : jamais cachés par une autre zone
+  et.zones.forEach((z, k) => etiquette(g, 'zone ' + (k + 1), X(z.x + z.b / 2), Y(z.y + z.h / 2), { classe: 'numeroZone', ecart: 0 }));
+  const l = [['', 'pièce : ' + et.thermo.nom + ', λ = ' + fr(et.thermo.lambda)]].concat(et.zones.map((z, k) => [k % 4, 'zone ' + (k + 1) + ' : ' + z.thermo.nom + ', λ = ' + fr(z.thermo.lambda)]));
+  l.forEach(([m, txt], i) => { const y = geo.H - 14 - 18 * (l.length - 1 - i); svg('rect', { x: 12, y: y - 11, width: 16, height: 13, class: m === '' ? 'matiereSection' : 'zoneMatiere zm' + m }, g); if (m !== '') svg('rect', { x: 12, y: y - 11, width: 16, height: 13, fill: 'url(#motifZone' + m + ')', class: 'motifMatiere' }, g); texteSvg(g, 34, y, txt + ' W/(m·K)', { style: 'font-size:12px' }); plan.rect([8, y - 14, 34 + largeurT(txt + ' W/(m·K)', 12), y + 4]); });
 }
 function grille(g) {
   const p = geo.pas;
@@ -488,6 +535,7 @@ function dessinerCarte(g) {
   if (!R.nulle || grandeur === 'T' || grandeur === 'u' || grandeur === 'v' || grandeur === 'dep') { const c = cheminsBandes(R.m.tri, k => [X(R.m.noeuds[k].x), Y(R.m.noeuds[k].y), v[k]], seuils); Object.keys(c).forEach(k => svg('path', { d: c[k], class: 'bande ' + noms[k] }, g)); }
   if (voirMaillage) dessinerMaillage(g, R.m.noeuds);
   svg('path', { d: chemin(et.contours, X, Y), class: 'contourCarte', 'fill-rule': 'evenodd' }, g);
+  dessinerZones(g, false);
   const L = [], f = x => (Math.abs(x) < 1e-9 * etend ? '0' : frCourt(x, 3)), titre = gr[0] + ' (' + gr[1] + ')' + (signe && /σ|principale/.test(gr[0]) ? ', + traction, − compression' : '');
   if (signe) { for (let i = n; i >= 1; i--) L.push(['bt' + i, '+' + f(m * i / n)]); for (let i = 1; i <= n; i++) L.push(['bc' + i, '−' + f(m * i / n)]); } else for (let i = n; i >= 1; i--) L.push([noms[i - 1], f(bas + etend * i / n)]);
   texteSvg(g, 12, 20, titre, { class: 'titreDiagramme', style: 'font-size:13px' });

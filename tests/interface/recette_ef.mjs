@@ -83,7 +83,7 @@ console.log('\nThermique et plaques');
   await page.click('#onglet-modele'); await etape('charges'); await page.click('[data-regime=transitoire]'); await ecrire('duree', '600'); await ecrire('Ti', '0'); await pret(); await page.click('#onglet-carte'); ok(await page.isVisible('#instant'), 'curseur du temps');
   await page.evaluate(() => { const i = document.querySelector('#instant'); i.value = '6'; i.dispatchEvent(new Event('input', { bubbles: true })); }); ok((await texte('#texteInstant')) === 't = 60 s' && (await resultat('Instant')).startsWith('60 s'), 'instant choisi : ' + await texte('#texteInstant')); await photo('F62_transitoire');
 }
-const attendusTP = { 9: 'Chaleur qui traverse', 10: 'Température de 0 à 10', 11: 'Température de 53,1', 12: 'À 60 s', 13: 'Flèche maximale −0,85', 14: 'Flèche maximale −0,61' };
+const attendusTP = { 9: 'Chaleur qui traverse', 10: 'Température de 0 à 10', 11: 'Température de 53,1', 12: 'À 60 s', 13: 'Flèche maximale −0,85', 14: 'Flèche maximale −0,61', 15: 'Température de 52,76 à 59,05', 16: 'Température de −9,386 à 18,27' };
 for (const i of Object.keys(attendusTP)) {
   await exemple(i); ok((await texte('#message')).includes(attendusTP[i]), 'exemple ' + i + ' : ' + await texte('#message')); const x = await recouvre(); ok(!x.length, 'exemple ' + i + ' : rien ne se recouvre ' + x.join(' ; ')); await photo('F64_' + i);
   await page.click('#onglet-carte'); const y = await recouvre(); ok(!y.length, 'exemple ' + i + ' carte ' + y.join(' ; ')); await photo('F65_' + i + '_carte');
@@ -94,6 +94,25 @@ await exemple(9); await page.click('#onglet-carte'); await page.click('#voirDire
   for (const c of ['0-0s', '0-1s', '0-2s', '0-3s']) await cote(c); ok((await texte('#message')).includes('appuyé'), 'appuis posés'); await etape('charges'); await ecrire('q', '-5'); await pret();
   ok((await texte('#message')).startsWith('Flèche maximale −'), 'plaque : ' + await texte('#message')); ok((await resultat('Équilibre vertical')).includes('charges −90 N'), 'charge 5 kN/m² × 0,018 m² = 90 N : ' + await resultat('Équilibre vertical')); await photo('F66_plaque_modele');
   await page.click('[data-outil=charge-forceZ]'); ok((await texte('#outil')).includes('Fz = −1 000 N'), 'outil force Fz'); await page.keyboard.press('Escape'); await page.click('#onglet-carte'); ok(await page.isHidden('#onglet-deformee'), 'plaque : la flèche est sur la carte'); await page.click('[data-grandeur=Mxx]'); await photo('F67_plaque_moments');
+}
+
+{ // pièce en plusieurs matériaux (zones) : mur brique, plâtre, isolant (TS L8)
+  console.log('\nThermique en plusieurs matériaux');
+  await exemple(16); await page.click('#onglet-modele');
+  ok((await resultat('Chaleur reçue, côté 4–1')).includes('4,356 W') && (await texte('#resultats')).includes('17,42 W/m²'), 'TS L8 : 17,42 W/m²');
+  ok(await page.locator('#dessin .zoneMatiere').count() === 2 + 2, 'zones dessinées (et leur légende)'); ok((await page.textContent('#dessin')).replace(/[  ]/g, ' ').includes('zone 1 : Isolant (manuel), λ = 0,026'), 'légende des matériaux écrite');
+  ok((await texte('#resultats')).includes('3 matériaux'), 'hypothèses : 3 matériaux'); await photo('F70_zones_modele');
+  await etape('materiau'); const id = await page.getAttribute('fieldset.zoneEf', 'data-zone'); await ecrire('z' + id + '-lambda', '0.04'); await pret();
+  ok(!(await texte('#resultats')).includes('17,42 W/m²') && (await texte('#annonce')).includes('Données modifiées'), 'λ de l’isolant changé : ' + await resultat('Chaleur reçue, côté 4–1'));
+  await page.click('#b-annuler'); await pret(); ok((await texte('#resultats')).includes('17,42 W/m²'), 'Annuler');
+  await page.click('#b-zone'); await page.fill('#boite [name=x]', '200'); await page.fill('#boite [name=b]', '80'); await page.click('#boite [data-action=ok]');
+  ok((await texte('#boite .erreur')).includes('entièrement dans la pièce'), 'zone hors de la pièce refusée : ' + await texte('#boite .erreur'));
+  await page.fill('#boite [name=x]', '210'); await page.fill('#boite [name=b]', '20'); await page.selectOption('#boite [name=materiau]', { label: 'Enduit plâtre courant' }); await page.click('#boite [data-action=ok]'); await pret();
+  ok(await page.locator('fieldset.zoneEf').count() === 3 && (await page.textContent('#dessin')).replace(/[  ]/g, ' ').includes('zone 3 : Enduit plâtre courant'), 'zone ajoutée par la boîte');
+  await page.click('fieldset.zoneEf >> nth=2 >> .retirerZone'); await pret(); ok(await page.locator('fieldset.zoneEf').count() === 2, 'zone supprimée');
+  await page.click('#onglet-carte'); ok(await page.locator('#dessin .bordZone').count() === 2, 'carte : bord des zones en tirets'); const x = await recouvre(); ok(!x.length, 'carte : rien ne se recouvre ' + x.join(' ; ')); await photo('F71_zones_carte');
+  const p = await ouvrirPage(1366, 768, {}, '?mode=facile'); await p.click('#b-exemples2'); await p.click('[data-exemple="16"]'); await pret(p);
+  const y = (await recouvre(p)).concat(await depasse(p)); ok(!y.length, 'facile : rien ne se recouvre ' + y.join(' ; ')); ok((await texte('#resultats', p)).includes('Autres matériaux : Zone 1 : Isolant (manuel)'), 'facile : description des zones'); await photo('F72_zones_facile', p);
 }
 
 console.log('\nÉcrans, lecture facilitée, clavier');
