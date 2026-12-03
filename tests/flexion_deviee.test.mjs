@@ -127,11 +127,66 @@ test('section quelconque sans Iy : message clair', () => {
   proche(r2.sigmaMax, 100 * 3 * 0.06 / 500e-8 + 10 * 3 * 0.03 / 200e-8, 'σ aux angles');
 });
 
-test('section dessinée avec Iyz non nul (cornière) : refus expliqué', () => {
-  const e = D.etudeVide(); D.creerNoeuds(e, [0, 2]);
-  D.poserSection(e, { type: 'quelconque', A: 9.4, Iz: 35, Iy: 35, Iyz: -20, vsup: 40, vinf: 20, trace: [[[-20, -20], [40, -20], [40, -14], [-14, -14], [-14, 40], [-20, 40]]] });
-  D.poserLiaison(e, e.noeuds[0].id, 'encastrement'); D.poserForce(e, e.noeuds[1].id, -100, 0, undefined, 10);
-  const r = D.resoudre(e); assert.equal(r.etat, 'erreur'); assert.match(r.message, /cornière/);
+// Cornière L 60 × 60 × 6 à angles vifs (deux rectangles), repère en G : y vers le haut, z vers la droite.
+// Iz, Iy, Iyz par le théorème de Huygens ; la section est donnée comme si elle venait de la page Sections.
+function corniere() {
+  const R = [[0, 60, 0, 6], [0, 6, 6, 60]]; // [z1, z2, y1, y2] (mm)
+  const A = R.reduce((s, [a, b, c, d]) => s + (b - a) * (d - c), 0);
+  const zG = R.reduce((s, [a, b, c, d]) => s + (b - a) * (d - c) * (a + b) / 2, 0) / A, yG = R.reduce((s, [a, b, c, d]) => s + (b - a) * (d - c) * (c + d) / 2, 0) / A;
+  let Iz = 0, Iy = 0, Iyz = 0;
+  R.forEach(([a, b, c, d]) => { const bz = b - a, hy = d - c, Ar = bz * hy, dz = (a + b) / 2 - zG, dy = (c + d) / 2 - yG; Iz += bz * hy ** 3 / 12 + Ar * dy * dy; Iy += hy * bz ** 3 / 12 + Ar * dz * dz; Iyz += Ar * dy * dz; });
+  const trace = [[[0, 0], [60, 0], [60, 6], [6, 6], [6, 60], [0, 60]].map(([z, y]) => [z - zG, y - yG])];
+  return { A, Iz, Iy, Iyz, yG, def: { type: 'quelconque', nom: 'Cornière 60 × 60 × 6', A: A / 100, Iz: Iz / 1e4, Iy: Iy / 1e4, Iyz: Iyz / 1e4, vsup: 60 - yG, vinf: yG, trace } };
+}
+// Flexion dissymétrique (axes y, z non principaux) : E·K·(v'', w'') = (M1, M2), K = [[Iz, Iyz], [Iyz, Iy]]
+// (énergie ½ ∫ E (Iz v''² + 2 Iyz v'' w'' + Iy w''²) dx). Chaque formule plane reste valable avec K⁻¹ à la place de 1/I :
+// console δ = L³/(3E) · K⁻¹ · F, poutre sur deux appuis δ = 5 L⁴/(384 E) · K⁻¹ · p, σ(y, z) = −(y, z) · K⁻¹ · M.
+// Calcul indépendant des axes principaux utilisés par le logiciel (vérifie aussi θ et I1, I2 par le cercle de Mohr).
+const inverse = (c, F) => { const d = c.Iz * c.Iy - c.Iyz * c.Iyz; return [(c.Iy * F[0] - c.Iyz * F[1]) / d, (-c.Iyz * F[0] + c.Iz * F[1]) / d]; };
+
+test('cornière en console sous une force verticale : elle fléchit de travers', () => {
+  const c = corniere(), mm4 = 1e-12, K = { Iz: c.Iz * mm4, Iy: c.Iy * mm4, Iyz: c.Iyz * mm4 }, E = 210e9, L = 2, F = -1000;
+  // cornière à ailes égales : Iz = Iy, axes principaux à 45°, I1,2 = Iz ± |Iyz| (cercle de Mohr)
+  proche(c.Iz, c.Iy, 'Iz = Iy'); assert.ok(c.Iyz < 0);
+  const ap = M.axesPrincipaux(K.Iz, K.Iy, K.Iyz);
+  proche(ap.theta, -Math.PI / 4, 'θ = −45°'); proche(ap.I1, K.Iz - K.Iyz, 'I1'); proche(ap.I2, K.Iz + K.Iyz, 'I2');
+  proche(M.inertiesTournees(K.Iz, K.Iy, K.Iyz, ap.theta).I12 + 1, 1, 'produit d\'inertie nul dans les axes principaux');
+  const e = D.etudeVide(); D.creerNoeuds(e, [0, L]); D.poserSection(e, c.def);
+  D.poserLiaison(e, e.noeuds[0].id, 'encastrement'); D.poserForce(e, e.noeuds[1].id, F, 0);
+  assert.ok(D.estDeviee(e), 'cornière : flexion déviée même sans inclinaison ni charge horizontale');
+  const r = D.resoudre(e); assert.equal(r.etat, 'ok');
+  const d = inverse(K, [F, 0]).map(k => k * L ** 3 / (3 * E)), o = r.valeur(L);
+  proche(o.v, d[0], 'v en bout'); proche(o.w, d[1], 'w en bout (de côté)'); proche(r.extrema.f.max, Math.hypot(d[0], d[1]), 'flèche totale');
+  proche(r.deviee.fleche.angle, Math.atan2(d[1], -d[0]) * 180 / Math.PI, 'angle de la flèche');
+  proche(r.deviee.principal.theta, -45, 'θ affiché');
+  // contrainte à l'encastrement, aux sommets du contour
+  const m = inverse(K, [F * L, 0]), s = Math.max(...c.def.trace[0].map(([z, y]) => Math.abs(y * 1e-3 * m[0] + z * 1e-3 * m[1])));
+  proche(r.sigmaMax, s, 'σ maximale');
+  // équilibre : la force verticale est reprise verticalement, rien à l'horizontale
+  const R = r.noeuds[0].reaction; proche(R.Fy, -F, 'Fy'); proche(R.Mz * Math.sign(R.Mz), -F * L, '|Mz| = F L'); assert.ok(Math.abs(R.Fz) < 1e-6 && Math.abs(R.My) < 1e-6, 'ni Fz ni My');
+  // axe neutre : perpendiculaire à K⁻¹·M dans le plan (y, z) : y·m0 + z·m1 = 0, angle compté depuis z
+  proche(r.deviee.axeNeutre.angle, Math.atan(-m[1] / m[0]) * 180 / Math.PI, 'axe neutre');
+});
+
+test('cornière inclinée de 30° sur deux appuis, charge verticale uniforme', () => {
+  const c = corniere(), mm4 = 1e-12, K = { Iz: c.Iz * mm4, Iy: c.Iy * mm4, Iyz: c.Iyz * mm4 }, E = 210e9, L = 4, p = -500, a = 30 * Math.PI / 180;
+  const e = D.etudeVide(); D.creerNoeuds(e, [0, 2, 4]); D.poserSection(e, c.def);
+  D.poserLiaison(e, e.noeuds[0].id, 'appui'); D.poserLiaison(e, e.noeuds[2].id, 'appui');
+  D.poserRepartie(e, 'uniforme', e.noeuds[0].id, e.noeuds[2].id, p, p); D.poserOrientation(e, 30);
+  const r = D.resoudre(e); assert.equal(r.etat, 'ok');
+  const d = inverse(K, [p * Math.cos(a), -p * Math.sin(a)]).map(k => 5 * k * L ** 4 / (384 * E)), o = r.valeur(2);
+  proche(o.v, d[0], 'v au milieu'); proche(o.w, d[1], 'w au milieu');
+  proche(o.Mf, -p * Math.cos(a) * L * L / 8, 'Mz au milieu (pL²/8, axe y)'); proche(o.My, p * Math.sin(a) * L * L / 8, 'My au milieu (axe z)');
+  proche(r.extrema.v.min, d[0], 'extrême de v'); proche(r.noeuds[1].w, d[1], 'w au nœud 2');
+  [0, 2].forEach(i => { proche(r.noeuds[i].reaction.Fy, -p * L / 2, 'Fy appui ' + (i + 1)); assert.ok(Math.abs(r.noeuds[i].reaction.Fz) < 1e-6); });
+});
+
+test('sections d\'orientations différentes sur une même poutre : refus expliqué', () => {
+  const c = corniere(), e = D.etudeVide(); D.creerNoeuds(e, [0, 2, 4]); D.poserSection(e, c.def);
+  // un rectangle a ses axes principaux selon y et z, la cornière à 45° : les deux calculs plans ne se séparent plus
+  D.poserSection(e, { type: 'rect', b: 50, h: 80 }, e.noeuds[1].id, e.noeuds[2].id);
+  D.poserLiaison(e, e.noeuds[0].id, 'appui'); D.poserLiaison(e, e.noeuds[2].id, 'appui'); D.poserForce(e, e.noeuds[1].id, -100, 0);
+  const r = D.resoudre(e); assert.equal(r.etat, 'erreur'); assert.match(r.message, /axes principaux/);
 });
 
 test('enregistrement pour RDM 7 refusé en flexion déviée (RDM 7 – Flexion est plane)', () => {

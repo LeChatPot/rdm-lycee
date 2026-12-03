@@ -55,3 +55,38 @@ export function axeNeutre(M1, M2, I1, I2) {
   if (Math.abs(a) < 1e-300) return 90;
   return Math.atan(-b / a) * 180 / Math.PI;
 }
+
+/* ---------- sections à axes principaux inclinés (cornières) ----------
+   Repère de la section : y, z passant par G ; Iz = ∫y² dA, Iy = ∫z² dA, Iyz = ∫y·z dA.
+   Axe principal 1 : y' = y·cos θ + z·sin θ, avec tan 2θ = 2·Iyz / (Iz − Iy) ;
+   I1 = ∫y'² dA (le plus grand), I2 = ∫z'² dA, et ∫y'·z' dA = 0 (cercle de Mohr des moments quadratiques). */
+
+/** Moments quadratiques selon les axes tournés de θ (rad) : { I1 = ∫y'², I2 = ∫z'², I12 = ∫y'z' }. */
+export function inertiesTournees(Iz, Iy, Iyz, theta) {
+  var c = Math.cos(theta), s = Math.sin(theta);
+  return {
+    I1: Iz * c * c + 2 * Iyz * s * c + Iy * s * s,
+    I2: Iz * s * s - 2 * Iyz * s * c + Iy * c * c,
+    I12: (Iy - Iz) * s * c + Iyz * (c * c - s * s)
+  };
+}
+
+/** Axes principaux : { theta (rad, entre −90° et 90°), I1, I2 }. Section symétrique (Iyz nul) : θ = 0, I1 = Iz, I2 = Iy. */
+export function axesPrincipaux(Iz, Iy, Iyz) {
+  if (!Iyz || Math.abs(Iyz) <= 1e-9 * Math.max(Math.abs(Iz), Math.abs(Iy))) return { theta: 0, I1: Iz, I2: Iy };
+  var theta = 0.5 * Math.atan2(2 * Iyz, Iz - Iy), t = inertiesTournees(Iz, Iy, Iyz, theta);
+  return { theta: theta, I1: t.I1, I2: t.I2 };
+}
+
+/** Bord de la section exprimé dans les axes tournés de θ : (y, z) → (y', z'). */
+export function tournerBord(bord, theta) {
+  var c = Math.cos(theta), s = Math.sin(theta);
+  function t(p) { return [p[0] * c + p[1] * s, -p[0] * s + p[1] * c].concat(p.slice(2)); }
+  return { points: bord.points.map(t), cercles: bord.cercles.map(t) };
+}
+
+/** Composantes selon les axes principaux (u1 selon y', u2 selon z') ramenées aux axes y, z de la section. */
+export function versSection(u1, u2, theta) {
+  var c = Math.cos(theta), s = Math.sin(theta);
+  return [u1 * c - u2 * s, u1 * s + u2 * c];
+}

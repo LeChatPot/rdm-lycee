@@ -16,19 +16,30 @@ export function manques(e) {
   return r;
 }
 
-/** Flexion déviée : section inclinée, ou charge hors du plan vertical. */
+/** Flexion déviée : section inclinée, charge hors du plan vertical, ou section dont les axes
+ *  principaux sont inclinés (cornière : elle fléchit de travers même sous une charge verticale). */
 export function estDeviee(e) {
-  return !!e.orientation || e.charges.some(function (c) { return c.Fz || c.dir === 'horizontale'; });
+  return !!e.orientation || e.charges.some(function (c) { return c.Fz || c.dir === 'horizontale'; }) || axesInclines(e);
+}
+/** Une section de la poutre a-t-elle un produit d'inertie Iyz non nul ? */
+function axesInclines(e) {
+  return !!e.section && partiesSection(e).some(function (p) { var q = M.section(p.section); return M.axesPrincipaux(q.Iz, q.Iy || q.Iz, q.Iyz || 0).theta !== 0; });
 }
 
 /** Modèle du moteur (abscisses ramenées à 0).
  *  plan (flexion déviée) : 1 = flexion selon l'axe y de la section (Iz), 2 = selon son axe z (Iy) ;
- *  les charges sont alors décomposées selon ces axes. Sans plan : flexion plane habituelle. */
-export function versMoteur(e, plan) {
-  var s = M.section(e.section), x0 = e.noeuds[0].x, a = (e.orientation || 0) * Math.PI / 180;
+ *  les charges sont alors décomposées selon ces axes. Sans plan : flexion plane habituelle.
+ *  theta (rad) : axes principaux de la section tournés de θ par rapport à y, z (cornière) ;
+ *  le plan 1 est alors la flexion selon l'axe principal 1, le plan 2 selon l'axe principal 2. */
+export function versMoteur(e, plan, theta) {
+  var s = M.section(e.section), x0 = e.noeuds[0].x, a = (e.orientation || 0) * Math.PI / 180 + (theta || 0);
   var pos = function (id) { return noeud(e, id).x - x0; };
   var comp = function (v, dir) { return plan ? M.composantes(v || 0, dir || 'verticale', a)[plan - 1] : v; };
-  var I = function (q) { return plan === 2 ? q.Iy : q.Iz; };
+  var I = function (q) {
+    if (!theta) return plan === 2 ? q.Iy : q.Iz;
+    var t = M.inertiesTournees(q.Iz, q.Iy, q.Iyz || 0, theta);
+    return plan === 2 ? t.I2 : t.I1;
+  };
   var charges = [];
   // flexion déviée : un nœud de calcul à chaque nœud de l'étude, pour que les deux plans soient échantillonnés aux mêmes abscisses
   if (plan) e.noeuds.forEach(function (n) { charges.push({ type: 'force', x: n.x - x0, F: 0 }); });
@@ -167,11 +178,13 @@ function extremesListe(xs, ys) {
 /** Deux calculs plans (axes y et z de la section), puis superposition. */
 function resoudreDeviee(e) {
   var manque = sectionsIncompletes(e);
-  var penchee = partiesSection(e).map(function (p) { return M.section(p.section); }).find(function (q) { return q.Iy > 0 && Math.abs(q.Iyz) > 1e-6 * Math.max(q.Iz, q.Iy); });
-  if (penchee) return { etat: 'erreur', message: 'Flexion déviée : les axes principaux de la section « ' + penchee.description + ' » sont inclinés (Iyz non nul, comme une cornière). Ce cas n’est pas encore traité : choisis une section symétrique.' };
   if (manque.length) return { etat: 'erreur', message: 'Flexion déviée : le moment quadratique Iy de la section « ' + manque[0].description + ' » est inconnu. Choisis une section du catalogue, ou dessine-la dans la page Sections.' };
+  // axes principaux (cornière) : le calcul se fait selon ces axes, puis les résultats sont ramenés aux axes y, z de la section
+  var s0 = M.section(e.section), ap = M.axesPrincipaux(s0.Iz, s0.Iy, s0.Iyz), th = ap.theta;
+  var autre = partiesSection(e).map(function (p) { return M.section(p.section); }).find(function (q) { var t = M.inertiesTournees(q.Iz, q.Iy, q.Iyz || 0, th); return Math.abs(t.I12) > 1e-6 * Math.max(t.I1, t.I2); });
+  if (autre) return { etat: 'erreur', message: 'Flexion déviée : les axes principaux de la section « ' + autre.description + ' » ne sont pas inclinés comme ceux de « ' + s0.description + ' ». Garde la même orientation de section sur toute la poutre.' };
   var a = (e.orientation || 0) * Math.PI / 180, x0 = e.noeuds[0].x;
-  var m1 = versMoteur(e, 1), m2 = versMoteur(e, 2);
+  var m1 = versMoteur(e, 1, th), m2 = versMoteur(e, 2, th);
   var r1 = calculerPlan(e, m1); if (r1.etat) return r1;
   var r2 = calculerPlan(e, m2); if (r2.etat) return r2;
   var res = lireResultats(e, m1, r1), res2 = lireResultats(e, m2, r2);
@@ -183,29 +196,52 @@ function resoudreDeviee(e) {
     for (var i = 0; i + 1 < e.noeuds.length; i++) if (x >= e.noeuds[i].x - 1e-9 && x <= e.noeuds[i + 1].x + 1e-9) l.push(M.section(sectionElement(e, i)));
     return l;
   }
+  /** Moments quadratiques et bord selon les axes principaux de calcul. */
+  function principal(s) { var t = M.inertiesTournees(s.Iz, s.Iy, s.Iyz || 0, th); return { I1: t.I1, I2: t.I2, bord: th ? M.tournerBord(s.bord, th) : s.bord }; }
   function contrainte(x, M1, M2) {
-    return Math.max.apply(null, sectionsEn(x).map(function (s) { var c = M.contraintesSection(s.bord, M1, M2, s.Iz, s.Iy); return Math.max(Math.abs(c.max), Math.abs(c.min)); }));
+    return Math.max.apply(null, sectionsEn(x).map(function (s) { var p = principal(s), c = M.contraintesSection(p.bord, M1, M2, p.I1, p.I2); return Math.max(Math.abs(c.max), Math.abs(c.min)); }));
   }
   var f = e1.x.map(function (x, i) { return Math.hypot(e1.v[i], e2.v[i]); });
   var sDev = e1.x.map(function (x, i) { return contrainte(x, e1.Mf[i], e2.Mf[i]); });
-  Object.assign(e1, { w: e2.v, thz: e2.th, Tz: e2.T, My: e2.Mf, f: f, sDev: sDev });
+  // paires (axe 1, axe 2) ramenées aux axes y, z de la section
+  var PAIRES = [['v', 'w'], ['th', 'thz'], ['T', 'Tz'], ['Mf', 'My']];
+  function ramener(o, o2) {
+    var r = {};
+    PAIRES.forEach(function (p) { var q = M.versSection(o[p[0]], o2[p[0]], th); r[p[0]] = q[0]; r[p[1]] = q[1]; });
+    return r;
+  }
+  if (th) {
+    var ram = e1.x.map(function (x, i) { return ramener({ v: e1.v[i], th: e1.th[i], T: e1.T[i], Mf: e1.Mf[i] }, { v: e2.v[i], th: e2.th[i], T: e2.T[i], Mf: e2.Mf[i] }); });
+    PAIRES.forEach(function (p) { e1[p[0]] = ram.map(function (q) { return q[p[0]]; }); e1[p[1]] = ram.map(function (q) { return q[p[1]]; }); });
+  } else Object.assign(e1, { w: e2.v, thz: e2.th, Tz: e2.T, My: e2.Mf });
+  Object.assign(e1, { f: f, sDev: sDev });
   var ext = res.extrema;
-  ext.w = res2.extrema.v; ext.thz = res2.extrema.th; ext.Tz = res2.extrema.T; ext.My = res2.extrema.Mf;
+  if (th) PAIRES.forEach(function (p) { ext[p[0]] = extremesListe(e1.x, e1[p[0]]); ext[p[1]] = extremesListe(e1.x, e1[p[1]]); });
+  else { ext.w = res2.extrema.v; ext.thz = res2.extrema.th; ext.Tz = res2.extrema.T; ext.My = res2.extrema.Mf; }
   ext.f = extremesListe(e1.x, f); ext.sDev = extremesListe(e1.x, sDev);
   var valeur1 = res.valeur;
+  /** Moments selon les axes principaux de calcul en x. */
+  function momentsPrincipaux(x, cote) { return [valeur1(x, cote).Mf, res2.valeur(x, cote).Mf]; }
   res.valeur = function (x, cote) {
     var o = valeur1(x, cote), o2 = res2.valeur(x, cote);
-    o.w = o2.v; o.thz = o2.th; o.Tz = o2.T; o.My = o2.Mf; o.f = Math.hypot(o.v, o2.v); o.sDev = contrainte(x, o.Mf, o2.Mf);
+    o.f = Math.hypot(o.v, o2.v); o.sDev = contrainte(x, o.Mf, o2.Mf);
+    if (th) Object.assign(o, ramener(o, o2));
+    else { o.w = o2.v; o.thz = o2.th; o.Tz = o2.T; o.My = o2.Mf; }
     return o;
   };
   // nœuds : flèche latérale ; réactions ramenées au repère vertical / horizontal
   res.noeuds.forEach(function (n, i) {
     var n2 = res2.noeuds[i];
-    n.w = n2.v; n.thzG = n2.thG; n.thzD = n2.thD;
+    if (th) {
+      var vw = M.versSection(n.v, n2.v, th), tg = M.versSection(n.thG, n2.thG, th), td = M.versSection(n.thD, n2.thD, th);
+      n.v = vw[0]; n.w = vw[1]; n.thG = tg[0]; n.thzG = tg[1]; n.thD = td[0]; n.thzD = td[1];
+      if (n.gauche) n.gauche = res.valeur(n.x, 'g');
+      if (n.droite) n.droite = res.valeur(n.x, 'd');
+    } else { n.w = n2.v; n.thzG = n2.thG; n.thzD = n2.thD; }
     if (n.reaction) {
       var R = n.reaction, R2 = n2.reaction, F = null, Mo = null;
-      if (R.Fy !== null) F = M.versGlobal(R.Fy, R2.Fy, a);
-      if (R.Mz !== null) Mo = M.versGlobal(R.Mz, R2.Mz, a);
+      if (R.Fy !== null) F = M.versGlobal(R.Fy, R2.Fy, a + th);
+      if (R.Mz !== null) Mo = M.versGlobal(R.Mz, R2.Mz, a + th);
       n.reactionPlans = { Fy1: R.Fy, Fy2: R2.Fy, Mz1: R.Mz, Mz2: R2.Mz };
       n.reaction = { Fy: F ? F[0] : null, Fz: F ? F[1] : null, Mz: Mo ? Mo[0] : null, My: Mo ? Mo[1] : null };
     }
@@ -214,11 +250,15 @@ function resoudreDeviee(e) {
   res.rapport = ref && fm.val > 1e-9 ? { n: Math.floor(ref.L / fm.val), L: ref.L, type: ref.type } : null;
   res.sigmaMax = ext.sDev.max;
   // sens de la flèche au point de flèche maximale : angle avec la verticale (vers +z)
-  var o = res.valeur(fm.x), g = M.versGlobal(o.v, o.w, a), sm = res.valeur(ext.sDev.xmax);
+  var o = res.valeur(fm.x), g = M.versGlobal(o.v, o.w, a), mp = momentsPrincipaux(ext.sDev.xmax), pr = principal(sectionsEn(ext.sDev.xmax)[0]);
+  // axe neutre : calculé selon les axes principaux, puis repéré par rapport à l'axe z de la section (z' est tourné de −θ)
+  var an = M.axeNeutre(mp[0], mp[1], pr.I1, pr.I2);
+  if (an !== null && th) { an -= th * 180 / Math.PI; while (an > 90) an -= 180; while (an <= -90) an += 180; }
   res.deviee = {
     alpha: e.orientation || 0,
     fleche: { verticale: g[0], horizontale: g[1], angle: fm.val > 1e-12 ? Math.atan2(g[1], -g[0]) * 180 / Math.PI : null },
-    axeNeutre: { x: ext.sDev.xmax, angle: M.axeNeutre(sm.Mf, sm.My, sectionsEn(ext.sDev.xmax)[0].Iz, sectionsEn(ext.sDev.xmax)[0].Iy) },
+    axeNeutre: { x: ext.sDev.xmax, angle: an },
+    principal: th ? { theta: th * 180 / Math.PI, I1: ap.I1, I2: ap.I2 } : null,
     equilibre2: r2.equilibre, plan2: res2
   };
   return res;
