@@ -91,7 +91,14 @@ export function boiteSection(app) {
   const s0 = app.etude.section, nd = app.etude.noeuds, choixNoeuds = nd.map((q, i) => [q.id, 'nœud ' + (i + 1) + '  (x = ' + app.aff.x.txt(q.x) + ')']);
   // comme dans RDM 7 : la première section va à toute la poutre, les suivantes du nœud origine au nœud extrémité
   const portee = nd.length > 2 && s0 ? html('div', { class: 'portee' }, liste('de', 'Du', choixNoeuds, nd[0].id), liste('a', 'au', choixNoeuds, nd[nd.length - 1].id)) : null;
-  boiteChoixSection({ section: s0, avant: portee, valider: (d, bo) => { const v = n => (portee ? bo.querySelector('[name=' + n + ']').value : undefined); app.modifier(e => D.poserSection(e, d, v('de'), v('a'))); } });
+  // flexion déviée : inclinaison de la section par rapport à la verticale (panne de toiture)
+  const incl = html('div', { class: 'inclinaison' }, champ('alpha', 'Inclinaison de la section α', D.pourChamp(app.etude.orientation || 0), '°'),
+    html('p', { class: 'aide' }, 'α = 0 : la section est droite. Panne de toiture : α = pente du toit. Si α n\'est pas nul, la flexion est déviée : la poutre est calculée selon les deux axes de la section.'));
+  boiteChoixSection({ section: s0, avant: portee, apres: incl, valider: (d, bo) => {
+    const v = n => (portee ? bo.querySelector('[name=' + n + ']').value : undefined), a = lire(bo, 'alpha', 'Inclinaison α');
+    if (a < -90 || a > 90) { const err = new Error('L\'inclinaison doit être comprise entre −90° et 90°.'); err.champ = bo.querySelector('[name=alpha]'); throw err; }
+    app.modifier(e => { D.poserSection(e, d, v('de'), v('a')); D.poserOrientation(e, a); });
+  } });
 }
 
 /* ---------------- Optimiser ---------------- */
@@ -155,30 +162,44 @@ export function boiteValeurLiaison(type, suite) {
 export function boiteValeurForce(app, suite) {
   const u = app.aff;
   ouvrirBoite({
-    id: 'force', titre: 'Force nodale', corps: [champ('Fy', 'Force Fy', '', u.force.nom, { autofocus: true }), champ('Mz', 'Couple Mz', '0', u.moment.nom),
-      html('p', { class: 'aide' }, 'Fy négatif : vers le bas. Mz positif : sens trigonométrique. Après OK, clique sur le nœud.')],
+    id: 'force', titre: 'Force nodale', corps: [champ('Fy', 'Force Fy', '', u.force.nom, { autofocus: true }), champ('Fz', 'Force Fz (horizontale)', '0', u.force.nom), champ('Mz', 'Couple Mz', '0', u.moment.nom),
+      html('p', { class: 'aide' }, AIDE_FORCE + ' Après OK, clique sur le nœud.')],
     valider: bo => {
       const v = lireForce(bo, u);
-      if (!v.Fy && !v.Mz) throw new Error('La force et le couple sont nuls : écris au moins une valeur.');
+      if (!v.Fy && !v.Mz && !v.Fz) throw new Error('La force et le couple sont nuls : écris au moins une valeur.');
       suite(v);
     }
   });
 }
+const AIDE_FORCE = 'Fy négatif : vers le bas. Fz : force horizontale, perpendiculaire au dessin, positive vers toi (flexion déviée). Mz positif : sens trigonométrique.';
 function lireForce(bo, u) {
-  const f = bo.querySelector('[name=Fy]'), m = bo.querySelector('[name=Mz]');
+  const f = bo.querySelector('[name=Fy]'), m = bo.querySelector('[name=Mz]'), z = bo.querySelector('[name=Fz]');
   const Mz = m.value.trim() === '' ? 0 : lire(bo, 'Mz', 'Couple Mz') * u.moment.k;
-  const Fy = f.value.trim() === '' && Mz !== 0 ? 0 : lire(bo, 'Fy', 'Force Fy') * u.force.k;
-  return { Fy, Mz };
+  const Fz = !z || z.value.trim() === '' ? 0 : lire(bo, 'Fz', 'Force Fz') * u.force.k;
+  const Fy = f.value.trim() === '' && (Mz !== 0 || Fz !== 0) ? 0 : lire(bo, 'Fy', 'Force Fy') * u.force.k;
+  return { Fy, Mz, Fz };
 }
+/** Direction d'une charge répartie ; le nom de la charge (py, pz, pn) suit le choix. */
+function choixDirection(dir) {
+  const l = liste('dir', 'Direction', Object.entries(D.DIRECTIONS).map(([k, d]) => [k, d.nom.charAt(0).toUpperCase() + d.nom.slice(1) + ' (' + d.p + ')']), dir || 'verticale');
+  l.querySelector('select').addEventListener('change', ev => {
+    const p = D.DIRECTIONS[ev.target.value].p, b = ev.target.closest('dialog');
+    b.querySelectorAll('[name=p1], [name=p2]').forEach(c => { const s = c.parentNode.querySelector('span'); s.textContent = s.textContent.replace(/p[yzn]/, p); });
+  });
+  return l;
+}
+const AIDE_REPARTIE = 'Négatif : vers le bas (ou vers −z pour une charge horizontale).';
+function nomP(dir) { return D.DIRECTIONS[dir || 'verticale'].p; }
 export function boiteValeurRepartie(app, type, suite) {
   const u = app.aff.repartie, uni = type === 'uniforme';
   ouvrirBoite({
     id: 'repartie', titre: D.CHARGES[type].nom, corps: [champ('p1', uni ? 'Charge py' : 'py à l\'origine', '', u.nom, { autofocus: true }), uni ? null : champ('p2', 'py à l\'extrémité', '', u.nom),
-      html('p', { class: 'aide' }, 'py négatif : vers le bas. Après OK, clique sur le nœud d\'origine puis sur le nœud d\'extrémité.')],
+      choixDirection('verticale'),
+      html('p', { class: 'aide' }, AIDE_REPARTIE + ' Après OK, clique sur le nœud d\'origine puis sur le nœud d\'extrémité.')],
     valider: bo => {
-      const p1 = lire(bo, 'p1', uni ? 'Charge py' : 'py à l\'origine') * u.k, p2 = uni ? p1 : lire(bo, 'p2', 'py à l\'extrémité') * u.k;
+      const p1 = lire(bo, 'p1', uni ? 'Charge' : 'Charge à l\'origine') * u.k, p2 = uni ? p1 : lire(bo, 'p2', 'Charge à l\'extrémité') * u.k;
       if (!p1 && !p2) throw new Error('La charge répartie est nulle : écris une valeur.');
-      suite({ p1, p2 });
+      suite({ p1, p2, dir: bo.querySelector('[name=dir]').value });
     }
   });
 }
@@ -189,11 +210,12 @@ export function boiteForce(app, idNoeud, charge) {
   ouvrirBoite({
     id: 'force', titre: (c ? 'Modifier la force nodale' : 'Force nodale') + ' au nœud ' + D.numero(e, idNoeud),
     corps: [champ('Fy', 'Force Fy', c ? D.pourChamp(c.Fy / u.force.k) : '', u.force.nom, { autofocus: true }),
+      champ('Fz', 'Force Fz (horizontale)', c && c.Fz ? D.pourChamp(c.Fz / u.force.k) : '0', u.force.nom),
       champ('Mz', 'Couple Mz', c ? D.pourChamp(c.Mz / u.moment.k) : '0', u.moment.nom),
-      html('p', { class: 'aide' }, 'Fy négatif : vers le bas. Mz positif : sens trigonométrique.')],
+      html('p', { class: 'aide' }, AIDE_FORCE)],
     valider: bo => {
       const v = lireForce(bo, u);
-      app.modifier(q => D.poserForce(q, idNoeud, v.Fy, v.Mz, c && c.id));
+      app.modifier(q => D.poserForce(q, idNoeud, v.Fy, v.Mz, c && c.id, v.Fz));
     }
   });
 }
@@ -201,20 +223,20 @@ export function boiteRepartie(app, type, idOrigine, charge) {
   const e = app.etude, u = app.aff.repartie, n = e.noeuds;
   let i = n.findIndex(q => q.id === idOrigine), j = i + 1;
   if (!charge && i === n.length - 1) { j = i; i = i - 1; }
-  const c = charge || D.chargeExistante(e, type, n[i].id, n[j].id);
+  const c = charge || D.chargeExistante(e, type, n[i].id, n[j].id), p = nomP(c && c.dir);
   const a = charge ? charge.origine : n[i].id, z = charge ? charge.extremite : n[j].id;
   const options = n.map((q, k) => [q.id, 'nœud ' + (k + 1) + '  (x = ' + app.aff.x.txt(q.x) + ')']);
   const uni = type === 'uniforme';
   ouvrirBoite({
     id: 'repartie', titre: (c ? 'Modifier : ' : '') + (c ? D.CHARGES[type].nom.toLowerCase() : D.CHARGES[type].nom),
     corps: [liste('origine', 'Origine', options, a), liste('extremite', 'Extrémité', options, z),
-      champ('p1', uni ? 'Charge py' : 'py à l\'origine', c ? D.pourChamp(c.p1 / u.k) : '', u.nom, { autofocus: true }),
-      uni ? null : champ('p2', 'py à l\'extrémité', c ? D.pourChamp(c.p2 / u.k) : '', u.nom),
-      html('p', { class: 'aide' }, 'py négatif : vers le bas.')],
+      champ('p1', uni ? 'Charge ' + p : p + ' à l\'origine', c ? D.pourChamp(c.p1 / u.k) : '', u.nom, { autofocus: true }),
+      uni ? null : champ('p2', p + ' à l\'extrémité', c ? D.pourChamp(c.p2 / u.k) : '', u.nom),
+      choixDirection(c && c.dir), html('p', { class: 'aide' }, AIDE_REPARTIE)],
     valider: bo => {
-      const p1 = lire(bo, 'p1', uni ? 'Charge py' : 'py à l\'origine') * u.k, p2 = uni ? p1 : lire(bo, 'p2', 'py à l\'extrémité') * u.k;
-      const o = bo.querySelector('[name=origine]').value, x = bo.querySelector('[name=extremite]').value;
-      app.modifier(q => D.poserRepartie(q, type, o, x, p1, p2, charge && charge.id));
+      const p1 = lire(bo, 'p1', uni ? 'Charge' : 'Charge à l\'origine') * u.k, p2 = uni ? p1 : lire(bo, 'p2', 'Charge à l\'extrémité') * u.k;
+      const o = bo.querySelector('[name=origine]').value, x = bo.querySelector('[name=extremite]').value, dir = bo.querySelector('[name=dir]').value;
+      app.modifier(q => D.poserRepartie(q, type, o, x, p1, p2, charge && charge.id, dir));
     }
   });
 }
@@ -240,12 +262,16 @@ export function boiteValeur(app) {
       const x = lire(b, 'x', 'abscisse') * k;
       if (x < x0 - 1e-9 || x > x1 + 1e-9) throw new Error('Ce point n\'est pas sur la poutre : x doit être entre ' + a.x.txt(x0) + ' et ' + a.x.txt(x1) + '.');
       const v = D.valeursEnUnPoint(app.res, x);
-      const lignes = [['Flèche v', 'v', a.fleche], ['Pente θ', 'th', a.pente], ['Effort tranchant Ty', 'T', a.force], ['Moment fléchissant Mfz', 'Mf', a.moment],
-        ['Contrainte σ, fibre sup.', 'sSup', a.contrainte], ['Contrainte σ, fibre inf.', 'sInf', a.contrainte]];
+      const lignes = app.res.deviee
+        ? [['Flèche v (selon y)', 'v', a.fleche], ['Flèche w (selon z)', 'w', a.fleche], ['Flèche totale f', 'f', a.fleche], ['Pente θ', 'th', a.pente],
+          ['Effort tranchant Ty', 'T', a.force], ['Effort tranchant Tz', 'Tz', a.force], ['Moment fléchissant Mfz', 'Mf', a.moment], ['Moment fléchissant Mfy', 'My', a.moment],
+          ['Contrainte maximale |σ|', 'sDev', a.contrainte]]
+        : [['Flèche v', 'v', a.fleche], ['Pente θ', 'th', a.pente], ['Effort tranchant Ty', 'T', a.force], ['Moment fléchissant Mfz', 'Mf', a.moment],
+          ['Contrainte σ, fibre sup.', 'sSup', a.contrainte], ['Contrainte σ, fibre inf.', 'sInf', a.contrainte]];
       sortie.append(html('table', { class: 'caracteristiques' },
         v.length > 1 ? html('tr', {}, html('th', {}), v.map(q => html('th', {}, q.cote))) : null,
         lignes.map(([nom, c, f]) => html('tr', {}, html('th', {}, nom), v.map(q => html('td', {}, f.txt(q.v[c])))))));
-      sortie.append(html('p', {}, v.map((q, i) => html('button', { type: 'button', 'data-action': 'versSections', onclick: () => {
+      if (!app.res.deviee) sortie.append(html('p', {}, v.map((q, i) => html('button', { type: 'button', 'data-action': 'versSections', onclick: () => {
         b.close();
         envoyerVersSections({ section: D.sectionAuPoint(e, x, i), efforts: { N: 0, Ty: q.v.T, Mz: q.v.Mf }, origine: 'Flexion' + (e.titre ? ', ' + e.titre : '') + ', x = ' + a.x.txt(x) + (v.length > 1 ? ' (' + q.cote + ')' : '') }, app.signaler);
       } }, 'Contraintes dans la section' + (v.length > 1 ? ' (' + q.cote + ')' : '')))));

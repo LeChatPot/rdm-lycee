@@ -1,7 +1,7 @@
 /* =====================================================================
    Exemples prêts à ouvrir (menu Fichier). Aucun sujet d'évaluation ici.
    ===================================================================== */
-import { etudeVide, materiauBibliotheque, creerNoeuds, poserLiaison, poserForce, poserRepartie, poserPoidsPropre } from './etude.js';
+import { etudeVide, materiauBibliotheque, creerNoeuds, poserLiaison, poserForce, poserRepartie, poserPoidsPropre, poserOrientation } from './etude.js';
 
 export const EXEMPLES = [
   { nom: 'Poutre sur deux appuis (IPE 200, 4 m)', creer: function () {
@@ -24,5 +24,16 @@ export const EXEMPLES = [
     var e = etudeVide(); e.titre = 'Étagère'; creerNoeuds(e, [0, 0.9]); e.materiau = materiauBibliotheque('PP'); e.section = { type: 'rect', h: 16, b: 300 };
     e.noeuds.forEach(function (n) { poserLiaison(e, n.id, 'appui'); });
     poserRepartie(e, 'uniforme', e.noeuds[0].id, e.noeuds[1].id, -150); poserPoidsPropre(e); return e;
+  } },
+  // flexion déviée : la charge verticale n'est pas dans le plan de la section
+  { nom: 'Panne de toiture inclinée de 20° (bois C24, flexion déviée)', creer: function () {
+    var e = etudeVide(); e.titre = 'Panne de toiture'; creerNoeuds(e, [0, 2, 4]); e.materiau = materiauBibliotheque('C24'); e.section = { type: 'rect', h: 225, b: 75 };
+    poserLiaison(e, e.noeuds[0].id, 'appui'); poserLiaison(e, e.noeuds[2].id, 'appui'); poserOrientation(e, 20);
+    poserRepartie(e, 'uniforme', e.noeuds[0].id, e.noeuds[2].id, -1500); poserPoidsPropre(e); return e;
+  } },
+  { nom: 'Lisse de bardage sous le vent (IPE 120 couché, flexion déviée)', creer: function () {
+    var e = etudeVide(); e.titre = 'Lisse de bardage'; creerNoeuds(e, [0, 2.5, 5]); e.section = { type: 'profil', nom: 'IPE 120' };
+    poserLiaison(e, e.noeuds[0].id, 'appui'); poserLiaison(e, e.noeuds[2].id, 'appui'); poserOrientation(e, 90);
+    poserRepartie(e, 'uniforme', e.noeuds[0].id, e.noeuds[2].id, 800, 800, undefined, 'horizontale'); poserPoidsPropre(e); return e;
   } }
 ];

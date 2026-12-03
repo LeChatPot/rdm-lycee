@@ -145,7 +145,7 @@ export function boiteChoixSection(o) {
     html('button', { type: 'button', 'data-forme': k, onclick: () => { type = k; afficher(); } }, v[0])));
   ouvrirBoite({
     id: 'section', titre: 'Section droite', large: true,
-    corps: [o.avant || null, html('div', { class: 'trois' }, formes, zone, html('div', { class: 'apercu' }, croquis, car))],
+    corps: [o.avant || null, html('div', { class: 'trois' }, formes, zone, html('div', { class: 'apercu' }, croquis, car)), o.apres || null],
     valider: bo => {
       const d = definition(true);
       M.section(d);

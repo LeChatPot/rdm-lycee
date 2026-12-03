@@ -94,6 +94,7 @@ export function ecrireFle(e, nomFichier, date) {
   if (e.noeuds.length > 15) throw new Error('RDM 7 accepte 15 nœuds au plus : cette étude en a ' + e.noeuds.length + '.');
   if (!e.section) throw new Error('Choisis la section droite avant d\'enregistrer pour RDM 7.');
   if (e.troncons && Object.keys(e.troncons).length) throw new Error('Cette étude a plusieurs sections droites : l\'enregistrement pour RDM 7 ne sait pas encore les écrire.');
+  if (e.orientation || e.charges.some(function (c) { return c.Fz || c.dir; })) throw new Error('RDM 7 – Flexion ne calcule que la flexion plane : cette étude est en flexion déviée (section inclinée ou charge hors du plan vertical).');
   var s = M.section(e.section), L = [], n = function (id) { return numero(e, id); };
   var nom = 'Section quelconque', des = '';
   if (e.section.type === 'profil') { nom = e.section.nom.split(' ')[0]; des = e.section.nom.split(' ')[1]; }

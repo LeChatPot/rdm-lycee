@@ -4,6 +4,7 @@
    ===================================================================== */
 import { $, svg, texteSvg } from './base.js';
 import { affichage } from './affichage.js';
+import { croquisSection } from './croquis.js';
 
 export const VUES = {
   deformee: { nom: 'Déformée', cle: 'v', grandeur: 'v', aff: 'fleche' },
@@ -12,8 +13,24 @@ export const VUES = {
   Mf: { nom: 'Moment fléchissant', cle: 'Mf', grandeur: 'Mfz', aff: 'moment' },
   sSup: { nom: 'Contrainte, fibre supérieure', cle: 'sSup', grandeur: 'σ sup', aff: 'contrainte' },
   sInf: { nom: 'Contrainte, fibre inférieure', cle: 'sInf', grandeur: 'σ inf', aff: 'contrainte' },
-  iso: { nom: 'Carte des contraintes', cle: 'sInf', grandeur: 'σ', aff: 'contrainte' }
+  iso: { nom: 'Carte des contraintes', cle: 'sInf', grandeur: 'σ', aff: 'contrainte' },
+  // flexion déviée (section inclinée ou charge horizontale)
+  w: { nom: 'Déformée selon z', cle: 'w', grandeur: 'w', aff: 'fleche' },
+  f: { nom: 'Flèche totale', cle: 'f', grandeur: 'f', aff: 'fleche', versLeBas: true },
+  Tz: { nom: 'Effort tranchant selon z', cle: 'Tz', grandeur: 'Tz', aff: 'force' },
+  My: { nom: 'Moment fléchissant autour de y', cle: 'My', grandeur: 'Mfy', aff: 'moment' },
+  sDev: { nom: 'Contrainte maximale de la section', cle: 'sDev', grandeur: '|σ| max', aff: 'contrainte' }
 };
+/** Vues proposées : en flexion déviée, les deux plans, la flèche totale et la contrainte maximale. */
+export function vuesDisponibles(res) {
+  return res && res.deviee ? ['deformee', 'w', 'f', 'pente', 'T', 'Tz', 'Mf', 'My', 'sDev'] : ['deformee', 'pente', 'T', 'Mf', 'sSup', 'sInf', 'iso'];
+}
+/** Nom d'une vue ; en flexion déviée, le plan des vues habituelles est précisé. */
+export function nomVue(v, res) {
+  const plan = { deformee: 'Déformée selon y', T: 'Effort tranchant selon y', Mf: 'Moment fléchissant autour de z' };
+  return res && res.deviee && plan[v] ? plan[v] : VUES[v].nom;
+}
+const DEFORMEES = ['deformee', 'w', 'f'];
 
 /** Repères de la dernière mise en page (pour retrouver un nœud ou une abscisse sous la souris). */
 export const geo = { X0: 0, X1: 1, xA: 0, xB: 1, yP: 0, W: 0, H: 0, diag: null };
@@ -89,6 +106,7 @@ export function dessiner(ctx) {
   const pp = e.charges.find(c => c.type === 'poids_propre');
   if (pp && avecCharges) poidsPropre(g, ctx, pp);
   noeuds(g, ctx, resultat);
+  if (e.section && (e.orientation || (ctx.res && ctx.res.deviee))) encartCoupe(g, ctx, resultat ? Hs : H);
   attente.sort((a, b) => a[0] - b[0]).forEach(a => a[1]());
   g.appendChild(coucheTexte);
   if (resultat) resultatDe(s, ctx, Hs, H, false);
@@ -273,6 +291,15 @@ function force(g, ctx, c) {
     etiquette(1, Object.assign({ texte: st.facile ? 'F' + num + ' = ' + v : v, x: px, y: y - 62, ecart: 8, zone: [px - 4, y - 74, px + 4, y - 20] }, deja));
     svg('rect', { x: px - 10, y: y - 76, width: 20, height: 62, class: 'prise' }, k);
   }
+  if (c.Fz) {
+    // au-dessus de la poutre (dessous : la liaison) ; à côté de la flèche de Fy s'il y en a une
+    const yz = y - 40, xz = c.Fy ? px + 22 : px;
+    horizontale(k, xz, yz, 9, c.Fz);
+    plan.rect([xz - 11, yz - 11, xz + 11, yz + 11]);
+    const v = ctx.aff.force.donnee(c.Fz);
+    etiquette(1, Object.assign({ texte: (st.facile ? 'Fz' + num + ' = ' : 'Fz = ') + v, x: xz, y: yz, ecart: 14, zone: [xz - 10, yz - 10, xz + 10, yz + 10] }, deja, { cotes: 'dgh' }));
+    svg('circle', { cx: xz, cy: yz, r: 14, class: 'priseCouple' }, k);
+  }
   if (c.Mz) {
     const r = 20, trigo = c.Mz > 0;
     svg('path', { d: trigo ? `M${px + r},${y + 6} A${r},${r} 0 1,0 ${px - r},${y + 6}` : `M${px - r},${y + 6} A${r},${r} 0 1,1 ${px + r},${y + 6}`, class: 'charge epais', 'marker-end': 'url(#fCharge)' }, k);
@@ -307,10 +334,11 @@ function repartitions(g, ctx) {
       const t = i / nb, p = c.p1 + (c.p2 - c.p1) * t, x = xa + (xb - xa) * t;
       const haut = base - (ha + (hb - ha) * t);
       if (base - haut < 6) continue;
+      if (c.dir === 'horizontale') { if (base - haut >= 12) horizontale(k, x, (base + haut) / 2, Math.min(6, (base - haut) / 2 - 1), p); continue; }
       svg('line', sgn(p) < 0 ? { x1: x, y1: haut, x2: x, y2: base, class: 'charge', 'marker-end': 'url(#fCharge)' }
         : { x1: x, y1: base, x2: x, y2: haut, class: 'charge', 'marker-end': 'url(#fCharge)' }, k);
     }
-    const t = c.type === 'uniforme' ? ctx.aff.repartie.donnee(c.p1) : 'de ' + ctx.aff.repartie.donnee(c.p1) + ' à ' + ctx.aff.repartie.donnee(c.p2);
+    const t = (c.dir ? D.DIRECTIONS[c.dir].p + ' ' : '') + (c.type === 'uniforme' ? ctx.aff.repartie.donnee(c.p1) : 'de ' + ctx.aff.repartie.donnee(c.p1) + ' à ' + ctx.aff.repartie.donnee(c.p2));
     const yt = base - Math.max(ha, hb);
     plan.rect([xa - st.pointe / 2, yt - 1, xb + st.pointe / 2, base + 2]);
     etiquette(1, { texte: st.facile ? (c.type === 'uniforme' ? 'charge répartie ' : 'charge linéaire ') + t : t, court: st.facile ? t : undefined, classe: 'valeurCharge', donnees: { 'data-charge': c.id }, bulle, x: (xa + xb) / 2, y: yt, cotes: 'hdg', zone: [xa, yt, xb, base],
@@ -318,6 +346,66 @@ function repartitions(g, ctx) {
     svg('rect', { x: xa, y: base - Math.max(ha, hb) - 18, width: Math.max(1, xb - xa), height: Math.max(ha, hb) + 14, class: 'prise' }, k);
     delete c._niveau;
   });
+}
+/** Charge perpendiculaire au dessin : ⊙ vers toi (+z), ⊗ en s'éloignant (−z). */
+function horizontale(k, x, y, r, sens) {
+  svg('circle', { cx: x, cy: y, r, class: 'charge epais' }, k);
+  if (sens > 0) svg('circle', { cx: x, cy: y, r: Math.max(1.5, r / 4), class: 'remplCharge' }, k);
+  else { const q = r * 0.62; svg('path', { d: 'M' + (x - q) + ',' + (y - q) + 'L' + (x + q) + ',' + (y + q) + 'M' + (x + q) + ',' + (y - q) + 'L' + (x - q) + ',' + (y + q), class: 'charge' }, k); }
+}
+/** Flèche simple (trait et pointe pleine), pour l'encart Coupe. */
+function flecheSimple(g, x1, y1, x2, y2, trait, pointe) {
+  const n = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / n, uy = (y2 - y1) / n, p = 9;
+  svg('line', { x1, y1, x2: x2 - ux * p * 0.8, y2: y2 - uy * p * 0.8, class: trait }, g);
+  svg('path', { d: 'M' + x2 + ',' + y2 + 'L' + (x2 - ux * p - uy * p / 2) + ',' + (y2 - uy * p + ux * p / 2) + 'L' + (x2 - ux * p + uy * p / 2) + ',' + (y2 - uy * p - ux * p / 2) + 'z', class: pointe }, g);
+}
+/** Encart « Coupe » : la section inclinée de α, la verticale ; dans les résultats, la direction de la flèche. */
+function encartCoupe(g, ctx, Hzone) {
+  // plus petit au-dessus d'un diagramme ; en haut à droite (sous le poids propre), sinon dans un autre coin
+  const e = ctx.etude, def = e.section, car = M.section(def), a = e.orientation || 0, res = ctx.vue !== 'modele', ht = st.txt * 1.5;
+  const T0 = res ? (st.facile ? 118 : 104) : (st.facile ? 150 : 128), W = geo.W;
+  let q = null, T = 0;
+  // zone étroite (texte agrandi, panneau ouvert) : l'encart rapetisse avant de renoncer
+  for (const k of [1, 0.8, 0.66]) {
+    T = Math.min(T0 * k, W * 0.3);
+    q = plan.placer(T, T + ht, [[W - T - 6, 30], [6, 4], [6, 30], [W - T - 6, 4], [6, Hzone - T - ht - 6], [W - T - 6, Hzone - T - ht - 6]]);
+    if (q) break;
+  }
+  if (!q) return;
+  const d = ctx.res && ctx.res.etat === 'ok' ? ctx.res.deviee : null, avecF = d && d.fleche.angle !== null && ctx.vue !== 'modele';
+  const bulle = 'encart Coupe : section ' + (a ? 'inclinée de ' + D.fr(a) + '° par rapport à la verticale' : 'droite') + (avecF ? ' ; flèche inclinée de ' + D.frCourt(Math.abs(d.fleche.angle), 3) + '° par rapport à la verticale' : '');
+  const k = svg('g', { class: 'encartCoupe', 'data-bulle': bulle }, g);
+  svg('rect', { x: q.x, y: q.y, width: T, height: T + ht, class: 'fondEncart' }, k);
+  texteSvg(k, q.x + 6, q.y + st.txt * 1.1, (T >= 100 ? 'Coupe' + (a ? ', ' : '') : '') + (a ? 'α = ' + D.fr(a) + '°' : (T >= 100 ? '' : 'Coupe')), { class: 'discret' });
+  // croquis de la section (repère 180 × 180), sans ses textes, tourné de α autour de G
+  const c = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  c.setAttribute('x', q.x); c.setAttribute('y', q.y + ht); c.setAttribute('width', T); c.setAttribute('height', T);
+  croquisSection(c, def, car);
+  c.querySelectorAll('text').forEach(t => t.remove());
+  const axeH = [...c.querySelectorAll('.axeSection')].find(l => l.getAttribute('y1') === l.getAttribute('y2')), axeV = [...c.querySelectorAll('.axeSection')].find(l => l.getAttribute('x1') === l.getAttribute('x2'));
+  const gx = axeV ? +axeV.getAttribute('x1') : 90, gy = axeH ? +axeH.getAttribute('y1') : 90;
+  const tourne = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  tourne.setAttribute('transform', 'rotate(' + a + ' ' + gx + ' ' + gy + ')');
+  [...c.childNodes].forEach(n => tourne.appendChild(n));
+  c.appendChild(tourne);
+  k.appendChild(c);
+  // en coordonnées de l'encart : G, verticale, axes y et z de la section
+  const s = T / 180, X = q.x + gx * s, Y = q.y + ht + gy * s, r = 70 * s, ar = a * Math.PI / 180;
+  svg('line', { x1: X, y1: q.y + ht + 4, x2: X, y2: q.y + ht + T - 4, class: 'verticale' }, k);
+  // « verticale » en haut, du côté où l'axe y ne penche pas ; noms des axes gardés dans l'encart
+  // s'il n'a pas la place en haut, il passe en bas, de l'autre côté
+  const lv = largeur('verticale', st.facile ? 13 : 11), placeHaut = a >= 0 ? X - 3 - q.x >= lv + 2 : q.x + T - X - 3 >= lv + 2;
+  if (placeHaut) texteSvg(k, a >= 0 ? X - 3 : X + 3, q.y + ht + st.petit + 2, 'verticale', { class: 'discret petit', 'text-anchor': a >= 0 ? 'end' : 'start' });
+  else texteSvg(k, a >= 0 ? X + 3 : X - 3, q.y + ht + T - 5, 'verticale', { class: 'discret petit', 'text-anchor': a >= 0 ? 'start' : 'end' });
+  const dans = (x, y) => [Math.max(q.x + 4, Math.min(q.x + T - 10, x)), Math.max(q.y + ht + 12, Math.min(q.y + ht + T - 4, y))];
+  texteSvg(k, ...dans(X + Math.sin(ar) * r + 5, Y - Math.cos(ar) * r + 4), 'y', { class: 'discret' });
+  texteSvg(k, ...dans(X + Math.cos(ar) * r + 2, Y + Math.sin(ar) * r - 5), 'z', { class: 'discret' });
+  if (avecF) {
+    // direction de la flèche totale (repère de l'encart : z à droite, y vers le haut)
+    const n = Math.hypot(d.fleche.horizontale, d.fleche.verticale) || 1, L = 62 * s;
+    flecheSimple(k, X, Y, X + d.fleche.horizontale / n * L, Y - d.fleche.verticale / n * L, 'flecheCoupe', 'remplCourbe');
+    texteSvg(k, X + d.fleche.horizontale / n * L + (d.fleche.horizontale >= 0 ? 4 : -14), Y - d.fleche.verticale / n * L + 14, 'f', { class: 'valeurFleche' });
+  }
 }
 function poidsPropre(g, ctx, c) {
   const bulle = D.bulleCharge(ctx.etude, c, D.nomsCouleurs(affichage.reg)), k = svg('g', { class: 'objet', 'data-charge': c.id, 'data-bulle': bulle }, g), x = geo.W - 14;
@@ -329,9 +417,11 @@ function poidsPropre(g, ctx, c) {
 
 /* ---------------- diagrammes ---------------- */
 /** Motif de chaque courbe : en lecture facilitée, jamais la couleur seule. */
-const TIRETS = { deformee: '', pente: '16 6 2 6', T: '14 8', Mf: '0.1 8', sSup: '24 8', sInf: '16 6 2 6 2 6' };
+const TIRETS = { deformee: '', pente: '16 6 2 6', T: '14 8', Mf: '0.1 8', sSup: '24 8', sInf: '16 6 2 6 2 6', w: '6 5', f: '20 6 6 6', Tz: '8 4', My: '0.1 12', sDev: '36 8' };
 function diagramme(s, ctx, haut, H, seul) {
-  const v = VUES[ctx.vue], ech = ctx.res.echantillons, ys = ech[v.cle], a = ctx.aff[v.aff], ext = ctx.res.extrema[v.cle];
+  // flèche totale (toujours positive) : tracée vers le bas, comme une déformée
+  const v = VUES[ctx.vue], sgn = v.versLeBas ? -1 : 1, ech = ctx.res.echantillons, ys = sgn > 0 ? ech[v.cle] : ech[v.cle].map(q => -q), a = ctx.aff[v.aff];
+  const e0 = ctx.res.extrema[v.cle], ext = sgn > 0 ? e0 : { max: -e0.min, min: -e0.max, xmax: e0.xmin, xmin: e0.xmax };
   const g = svg('g', { id: 'gDiagramme' }, s), noms = D.nomsCouleurs(affichage.reg), bulle = D.bulleCourbe(ctx.vue, noms);
   const bas = seul ? H - 2 * st.pastille - 8 : H - 4;
   const y0 = haut + (st.facile ? 60 : 54), y1 = bas - 30;
@@ -340,7 +430,7 @@ function diagramme(s, ctx, haut, H, seul) {
   const Y = q => y1 - (y1 - y0) * (q - mn) / (mx - mn);
   const p = D.creerPlan([4, haut + st.txt * 1.6 + 6, geo.W - 4, bas], 2);
   if (!seul) svg('line', { x1: 12, y1: haut, x2: geo.W - 12, y2: haut, class: 'separateur' }, g);
-  const titres = [v.nom + ' – ' + v.grandeur + ' (' + a.nom + ')', v.nom + ' (' + a.nom + ')', v.grandeur + ' (' + a.nom + ')'];
+  const nv = nomVue(ctx.vue, ctx.res), titres = [nv + ' – ' + v.grandeur + ' (' + a.nom + ')', nv + ' (' + a.nom + ')', v.grandeur + ' (' + a.nom + ')'];
   texteSvg(g, 16, haut + 6 + st.txt, titres.find(q => largeur(q, st.txt, true) <= geo.W - 24) || titres[2], { class: 'titreDiagramme' });
   let d = '', avant = null;
   for (let i = 0; i < ech.x.length; i++) {
@@ -348,13 +438,13 @@ function diagramme(s, ctx, haut, H, seul) {
     d += (i ? 'L' : 'M') + q[0].toFixed(2) + ',' + q[1].toFixed(2);
     if (avant && (i % 2 === 0 || Math.abs(q[1] - avant[1]) > 6)) { p.segment(avant[0], avant[1], q[0], q[1], 4); avant = q; } else if (!avant) avant = q;
   }
-  if (ctx.vue !== 'deformee') svg('path', { d: `M${geo.X0},${Y(0)}` + d.replace('M', 'L') + `L${geo.X1},${Y(0)}z`, class: 'aire' }, g);
+  if (!DEFORMEES.includes(ctx.vue)) svg('path', { d: `M${geo.X0},${Y(0)}` + d.replace('M', 'L') + `L${geo.X1},${Y(0)}z`, class: 'aire' }, g);
   svg('line', { x1: geo.X0, y1: Y(0), x2: geo.X1, y2: Y(0), class: 'zero' }, g);
   p.segment(geo.X0, Y(0), geo.X1, Y(0), 3);
   texteSvg(g, geo.X0 - 8, Y(0) + st.petit * 0.35, '0', { class: 'discret', 'text-anchor': 'end' });
   p.rect([geo.X0 - 22, Y(0) - 9, geo.X0 - 4, Y(0) + 9]);
   if (st.quadrillage) ctx.etude.noeuds.forEach(n => svg('line', { x1: xPix(n.x), y1: Y(0) - 4, x2: xPix(n.x), y2: Y(0) + 4, class: 'axe' }, g));
-  svg('path', Object.assign({ d, class: 'courbe', 'data-bulle': bulle }, st.facile && TIRETS[ctx.vue] ? { 'stroke-dasharray': TIRETS[ctx.vue], 'stroke-linecap': ctx.vue === 'Mf' ? 'round' : 'butt' } : {}), g);
+  svg('path', Object.assign({ d, class: 'courbe', 'data-bulle': bulle }, st.facile && TIRETS[ctx.vue] ? { 'stroke-dasharray': TIRETS[ctx.vue], 'stroke-linecap': ctx.vue === 'Mf' || ctx.vue === 'My' ? 'round' : 'butt' } : {}), g);
   svg('path', { d, class: 'priseCourbe', 'data-bulle': bulle }, g);
   if (seul) {
     let px0 = -Infinity;
@@ -380,19 +470,19 @@ function diagramme(s, ctx, haut, H, seul) {
   });
   const couche = svg('g', { id: 'gTextesDiagramme' }, g);
   marques.forEach(([nom, val, x, sens]) => {
-    const px = xPix(x), py = Y(val), t = nom + ' = ' + a.txt(val) + ' à x = ' + ctx.aff.x.txt(x);
+    const px = xPix(x), py = Y(val), t = (sgn > 0 ? nom : (nom === 'min' ? 'max' : 'min')) + ' = ' + a.txt(sgn * val) + ' à x = ' + ctx.aff.x.txt(x);
     poserEtiquette({ plan: p, couche, texte: t, court: a.txt(val), classe: 'valeurExtreme', gras: true, x: px, y: py, cotes: sens < 0 ? 'hbdg' : 'bhdg', zone: [px - 8, py - 8, px + 8, py + 8], ecart: 9, nb: 16, donnees: { 'data-bulle': 'valeur ' + (nom === 'max' ? 'maximale' : 'minimale') + ' : ' + a.txt(val) + ' à x = ' + ctx.aff.x.txt(x) },
       candidats: (l, h) => [[Math.max(6, Math.min(geo.W - l - 6, px - l / 2)), sens < 0 ? py - h - 9 : py + 9]] });
   });
   // signes écrits dans les zones positives et négatives
-  if (st.facile && ctx.vue !== 'deformee' && !nul) D.zonesDeSigne(ech, v.cle, ext.max, ext.min).forEach(z => {
+  if (st.facile && !DEFORMEES.includes(ctx.vue) && ctx.vue !== 'sDev' && !nul) D.zonesDeSigne(ech, v.cle, ext.max, ext.min).forEach(z => {
     const c = [];
     [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].forEach(q => { const x = z.a + (z.b - z.a) * q, yc = Y(ctx.res.valeur(x)[v.cle]), ym = (Y(0) + yc) / 2; c.push([xPix(x) - 10, ym - 13], [xPix(x) - 10, Y(0) + (z.signe > 0 ? -29 : 4)]); });
     const q = p.placer(20, 26, c);
     if (q) texteSvg(couche, q.x + 10, q.y + 20, z.signe > 0 ? '+' : '−', { class: 'signe', 'text-anchor': 'middle' });
   });
   if (nul) couper('Grandeur nulle sur toute la poutre', geo.W - 20, st.petit).forEach((l, i) => texteSvg(g, geo.W / 2, (y0 + y1) / 2 - 10 + 18 * i, l, { class: 'discret', 'text-anchor': 'middle' }));
-  geo.diag = { haut, y0, y1, Y, cle: v.cle, aff: a, grandeur: v.grandeur };
+  geo.diag = { haut, y0, y1, Y: sgn > 0 ? Y : q => Y(-q), cle: v.cle, aff: a, grandeur: v.grandeur };
   const guide = svg('g', { id: 'guide', visibility: 'hidden' }, g);
   svg('line', { id: 'guideLigne', y1: haut + 30, y2: bas, class: 'guide' }, guide);
   svg('circle', { id: 'guidePoint', r: st.facile ? 6 : 4, class: 'guidePoint' }, guide);

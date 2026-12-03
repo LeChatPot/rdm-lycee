@@ -3,7 +3,7 @@
    fichier. Organisation de l'écran reprise de RDM 7 – Flexion.
    ===================================================================== */
 import { $, html, icone } from './base.js';
-import { VUES, geo, xPix, xReel, dessiner, lireSurvol } from './dessin.js';
+import { VUES, geo, xPix, xReel, dessiner, lireSurvol, vuesDisponibles, nomVue } from './dessin.js';
 import { ouvrirBoite } from './boite.js';
 import { VOLET, ouvrirComparaison, prevenir, attendreEtude } from './comparaison.js';
 import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from './affichage.js';
@@ -106,10 +106,10 @@ const OUTILS = {
   supprimer_charge: { id: 'supprimer_charge', nom: 'supprimer une charge', attente: 'clique sur la charge à supprimer', cible: 'charge', agir: id => app.essayer(e => D.supprimerCharge(e, id)) },
   force: {
     id: 'force', nom: 'force nodale', attente: 'clique sur le nœud', cible: 'noeud',
-    valeurDabord: suite => boiteValeurForce(app, v => suite(Object.assign(v, { texte: [v.Fy ? 'Fy = ' + app.aff.force.donnee(v.Fy) : '', v.Mz ? 'Mz = ' + app.aff.moment.donnee(v.Mz) : ''].filter(Boolean).join(', ') }))),
+    valeurDabord: suite => boiteValeurForce(app, v => suite(Object.assign(v, { texte: [v.Fy ? 'Fy = ' + app.aff.force.donnee(v.Fy) : '', v.Fz ? 'Fz = ' + app.aff.force.donnee(v.Fz) : '', v.Mz ? 'Mz = ' + app.aff.moment.donnee(v.Mz) : ''].filter(Boolean).join(', ') }))),
     agir: (id, o) => {
       const deja = D.chargeExistante(app.etude, 'force', id);
-      app.essayer(e => D.poserForce(e, id, o.valeur.Fy, o.valeur.Mz));
+      app.essayer(e => D.poserForce(e, id, o.valeur.Fy, o.valeur.Mz, undefined, o.valeur.Fz));
       if (deja) app.signaler('La force du nœud ' + D.numero(app.etude, id) + ' est remplacée (pas de cumul).', 'info');
     }
   },
@@ -121,7 +121,7 @@ function outilRepartie(type) {
   const nom = D.CHARGES[type].nom.toLowerCase(), debut = 'clique sur le nœud d\'origine';
   return {
     id: type, nom, attente: debut, cible: 'noeud',
-    valeurDabord: suite => boiteValeurRepartie(app, type, v => suite(Object.assign(v, { texte: type === 'uniforme' ? app.aff.repartie.donnee(v.p1) : 'de ' + app.aff.repartie.donnee(v.p1) + ' à ' + app.aff.repartie.donnee(v.p2) }))),
+    valeurDabord: suite => boiteValeurRepartie(app, type, v => suite(Object.assign(v, { texte: (v.dir && v.dir !== 'verticale' ? D.DIRECTIONS[v.dir].p + ' ' : '') + (type === 'uniforme' ? app.aff.repartie.donnee(v.p1) : 'de ' + app.aff.repartie.donnee(v.p1) + ' à ' + app.aff.repartie.donnee(v.p2)) }))),
     agir: (id, o) => {
       const n = app.etude.noeuds;
       let fin = null;
@@ -132,7 +132,7 @@ function outilRepartie(type) {
       const a = o.origine;
       o.origine = null; o.attente = debut;
       // charge répartie entre les deux nœuds cliqués ; p1 à l'origine, p2 à l'extrémité
-      app.essayer(e => D.poserRepartie(e, type, a, fin, o.valeur.p1, o.valeur.p2));
+      app.essayer(e => D.poserRepartie(e, type, a, fin, o.valeur.p1, o.valeur.p2, undefined, o.valeur.dir));
     }
   };
 }
@@ -194,16 +194,19 @@ const BARRE = [
   ['imprimer', 'Imprimer', imprimerDessin], ['editer', 'Éditer', editerNotice], null,
   ['annuler', 'Annuler', annuler, 'Ctrl+Z'], ['retablir', 'Rétablir', retablir, 'Ctrl+Y'], null,
   ['vue-modele', 'Modèle', () => app.montrerVue('modele')], ['vue-deformee', 'Calculer / Déformée', () => app.montrerVue('deformee')],
+  ['vue-w', 'w', () => app.montrerVue('w'), 'Déformée selon z (flexion déviée)'], ['vue-f', 'f totale', () => app.montrerVue('f'), 'Flèche totale (flexion déviée)'],
   ['vue-pente', 'Pente', () => app.montrerVue('pente')], ['vue-T', 'T', () => app.montrerVue('T'), 'Effort tranchant'],
-  ['vue-Mf', 'Mf', () => app.montrerVue('Mf'), 'Moment fléchissant'], ['vue-sSup', 'σ sup', () => app.montrerVue('sSup'), 'Contrainte, fibre supérieure'],
-  ['vue-sInf', 'σ inf', () => app.montrerVue('sInf'), 'Contrainte, fibre inférieure'], ['vue-iso', 'Carte σ', () => app.montrerVue('iso'), 'Carte des contraintes (iso-contraintes)'], ['valeur', 'Valeur en un point', valeurEnUnPoint],
+  ['vue-Mf', 'Mf', () => app.montrerVue('Mf'), 'Moment fléchissant'], ['vue-My', 'My', () => app.montrerVue('My'), 'Moment fléchissant autour de y (flexion déviée)'],
+  ['vue-sSup', 'σ sup', () => app.montrerVue('sSup'), 'Contrainte, fibre supérieure'],
+  ['vue-sInf', 'σ inf', () => app.montrerVue('sInf'), 'Contrainte, fibre inférieure'], ['vue-iso', 'Carte σ', () => app.montrerVue('iso'), 'Carte des contraintes (iso-contraintes)'],
+  ['vue-sDev', 'σ max', () => app.montrerVue('sDev'), 'Contrainte maximale de la section (flexion déviée)'], ['valeur', 'Valeur en un point', valeurEnUnPoint],
   ['voir', 'Voir', ev => { ev.stopPropagation(); ouvrirMenu(2, $('#b-voir')); }, 'Choisir le résultat à afficher'],
   ['description', 'Description', basculerPanneau, 'Décrire le dessin et les résultats en texte'], ['lire', 'Lire', lireTout, 'Lire à voix haute (touche V)'], ['loupe', 'Loupe', loupe, 'Loupe (touche L)']
 ];
 const MENUS = [
   ['Fichier', () => [['Nouvelle étude', () => boiteNouvelleEtude(app)], ['Ouvrir…', ouvrir], ['Exemples…', exemples], ['Reprendre la dernière étude', reprendre], ['Enregistrer', enregistrer, 'Ctrl+S'], ['Enregistrer pour RDM 7 (.fle)', enregistrerFle], ['Exporter le dessin (PNG)', exporterDessin], ['Imprimer', imprimerDessin, 'Ctrl+P'], ['Éditer la notice', editerNotice]]],
   ['Modéliser', () => [['Nœuds', demarche('noeuds')], ['Matériau', demarche('materiau')], ['Section droite', demarche('section')], ['Liaisons', demarche('liaisons')], ['Charges', demarche('charges')]]],
-  ['Résultats', () => ['modele', 'deformee', 'pente', 'T', 'Mf', 'sSup', 'sInf', 'iso'].map(v => [v === 'modele' ? 'Modèle' : VUES[v].nom, () => app.montrerVue(v), '', app.vue === v])
+  ['Résultats', () => ['modele'].concat(vuesDisponibles(app.res)).map(v => [v === 'modele' ? 'Modèle' : nomVue(v, app.res), () => app.montrerVue(v), '', app.vue === v])
     .concat([['Valeur en un point', valeurEnUnPoint]])],
   ['Optimiser', () => [['Optimiser la section droite…', optimiserSection]]],
   ['Unités', () => [].concat(...Object.entries({ longueur: 'Abscisses', force: 'Forces', pente: 'Pentes' }).map(([g, nom]) =>
@@ -275,6 +278,9 @@ function fermerMenus() {
 function afficher() {
   const e = app.etude;
   if (app.vue !== 'modele' && app.res.etat !== 'ok') app.vue = 'modele';
+  // flexion déviée ou non : une vue qui n'existe plus est remplacée par la déformée
+  const dispo = vuesDisponibles(app.res);
+  if (app.vue !== 'modele' && !dispo.includes(app.vue)) app.vue = 'deformee';
   const fo = document.activeElement, cleFocus = fo && (fo.id === 'arreter' ? 'arreter' : fo.dataset && fo.dataset.outil);
   document.title = (e.titre ? e.titre + ' – ' : '') + 'RDM Lycée – Flexion';
   $('#titre').textContent = e.titre;
@@ -282,14 +288,14 @@ function afficher() {
   const etape = D.etapeEnCours(e, app.palette || etapeOutil(app.outil), app.vue);
   $('#b-annuler').disabled = !historique.peutAnnuler();
   $('#b-retablir').disabled = !historique.peutRetablir();
-  ['modele'].concat(Object.keys(VUES)).forEach(v => $('#b-vue-' + v).classList.toggle('actif', app.vue === v));
+  ['modele'].concat(Object.keys(VUES)).forEach(v => { const b = $('#b-vue-' + v); if (!b) return; b.classList.toggle('actif', app.vue === v); b.hidden = v !== 'modele' && !dispo.includes(v); });
   DEMARCHE.forEach(([nom, , , fait]) => {
     $('#g-' + nom).classList.toggle('fait', fait(e));
     $('#g-' + nom).classList.toggle('actif', app.palette === nom);
     $('#g-' + nom).classList.toggle('enCours', nom === etape);
     if (nom === etape) $('#g-' + nom).setAttribute('aria-current', 'step'); else $('#g-' + nom).removeAttribute('aria-current');
   });
-  $('#b-voir').textContent = 'Voir : ' + (app.vue === 'modele' ? 'Modèle' : VUES[app.vue].nom.replace('Contrainte, fibre', 'σ fibre')) + ' ▾';
+  $('#b-voir').textContent = 'Voir : ' + (app.vue === 'modele' ? 'Modèle' : nomVue(app.vue, app.res).replace('Contrainte, fibre', 'σ fibre')) + ' ▾';
   document.body.classList.toggle('sansEtude', !e.noeuds.length); document.body.classList.toggle('paletteOuverte', !!app.palette);
   // palette
   const p = $('#palette');
@@ -315,7 +321,7 @@ function afficher() {
   // barre d'état
   const et = $('#etat');
   et.innerHTML = '';
-  const pa = D.partiesSection(e), s = !e.section ? 'à choisir' : (pa.length > 1 ? pa.length + ' sections différentes' : M.section(pa[0].section).description.replace(/(\d)\.(\d)/g, '$1,$2'));
+  const pa = D.partiesSection(e), s = !e.section ? 'à choisir' : (pa.length > 1 ? pa.length + ' sections différentes' : M.section(pa[0].section).description.replace(/(\d)\.(\d)/g, '$1,$2')) + (e.orientation ? ', inclinée de ' + D.fr(e.orientation) + '°' : '');
   [['Nœuds', String(e.noeuds.length)], ['Matériau', e.materiau.nom], ['Section', s], ['Unités', app.aff.x.nom + ', ' + app.aff.force.nom + ', ' + app.aff.pente.nom + ', mm, MPa'], ['g', D.fr(e.g) + ' m/s²']]
     .forEach(([a, b]) => et.append(html('span', {}, html('em', {}, a + ' : '), b)));
   afficherMessage();
@@ -347,7 +353,10 @@ function afficherMessage() {
   else if (!e.noeuds.length) texte = '';
   else if (r.etat === 'ok') {
     const x = r.extrema, a = app.aff;
-    if (affichage.reg.facile) texte = 'Calcul à jour. ' + D.decrireResultat(e, r, app.vue === 'modele' ? 'deformee' : app.vue)[0];
+    if (affichage.reg.facile) texte = 'Calcul à jour. ' + D.decrireResultat(e, r, app.vue === 'modele' ? (r.deviee ? 'f' : 'deformee') : app.vue)[0];
+    else if (r.deviee) texte = 'Calcul à jour (flexion déviée).  Flèche totale maximale : ' + a.fleche.txt(x.f.max) + ' à x = ' + a.x.txt(x.f.xmax) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
+      '   |   Mfz : ' + a.moment.txt(x.Mf.abs.val) + ', Mfy : ' + a.moment.txt(x.My.abs.val) +
+      '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)';
     else texte = 'Calcul à jour.  Flèche maximale : ' + a.fleche.txt(x.v.abs.val) + ' à x = ' + a.x.txt(x.v.abs.x) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
       '   |   Mf maximal : ' + a.moment.txt(x.Mf.abs.val) + ' à x = ' + a.x.txt(x.Mf.abs.x) +
       '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)';

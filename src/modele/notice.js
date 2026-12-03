@@ -58,19 +58,27 @@ export function construireNotice(e, res) {
     var q = res.extrema[k];
     return [nom, f.txt(q.max), a.x.txt(q.xmax), f.txt(q.min), a.x.txt(q.xmin)];
   };
-  partie('Résultats – Valeurs extrêmes', [], ['Grandeur', 'Maximum', 'à x =', 'Minimum', 'à x ='], [
+  var dev = res.deviee;
+  partie('Résultats – Valeurs extrêmes', dev ? ['Flexion déviée : les deux flexions, selon les axes y et z de la section, sont superposées.'] : [], ['Grandeur', 'Maximum', 'à x =', 'Minimum', 'à x ='], dev ? [
+    ext('Flèche totale f', 'f', a.fleche), ext('Effort tranchant Ty', 'T', a.force), ext('Effort tranchant Tz', 'Tz', a.force),
+    ext('Moment fléchissant Mfz', 'Mf', a.moment), ext('Moment fléchissant Mfy', 'My', a.moment), ext('Contrainte maximale |σ|', 'sDev', a.contrainte)
+  ] : [
     ext('Effort tranchant Ty', 'T', a.force), ext('Moment fléchissant Mfz', 'Mf', a.moment),
     ext('Contrainte σ, fibre supérieure', 'sSup', a.contrainte), ext('Contrainte σ, fibre inférieure', 'sInf', a.contrainte)
   ]);
+  var val = function (v, f) { return v === null || v === undefined ? '—' : f.val(v); };
   lignes = res.noeuds.filter(function (q) { return q.reaction; }).map(function (q) {
-    return [String(q.numero), a.x.val(q.x), q.reaction.Fy === null ? '—' : a.force.val(q.reaction.Fy), q.reaction.Mz === null ? '—' : a.moment.val(q.reaction.Mz)];
+    var R = q.reaction;
+    return dev ? [String(q.numero), a.x.val(q.x), val(R.Fy, a.force), val(R.Fz, a.force), val(R.Mz, a.moment), val(R.My, a.moment)]
+      : [String(q.numero), a.x.val(q.x), val(R.Fy, a.force), val(R.Mz, a.moment)];
   });
-  partie('Résultats – Actions de liaison', [], ['Nœud', 'x (' + a.x.nom + ')', 'Fy (' + a.force.nom + ')', 'Mz (' + a.moment.nom + ')'], lignes);
-  var q = res.equilibre;
-  partie('Vérification de l\'équilibre', [
-    'Σ actions de liaison = ' + a.force.txt(q.sommeReactionsF) + ' ; Σ charges = ' + a.force.txt(q.sommeChargesF) + ' ; somme = ' + a.force.txt(nul(q.sommeF, q.sommeChargesF)),
-    'Σ moments au nœud 1 : liaisons ' + a.moment.txt(q.sommeReactionsM) + ' ; charges ' + a.moment.txt(q.sommeChargesM) + ' ; somme = ' + a.moment.txt(nul(q.sommeM, q.sommeChargesM))
-  ]);
+  partie('Résultats – Actions de liaison', [], dev ? ['Nœud', 'x (' + a.x.nom + ')', 'Fy verticale (' + a.force.nom + ')', 'Fz horizontale (' + a.force.nom + ')', 'Mz (' + a.moment.nom + ')', 'My (' + a.moment.nom + ')']
+    : ['Nœud', 'x (' + a.x.nom + ')', 'Fy (' + a.force.nom + ')', 'Mz (' + a.moment.nom + ')'], lignes);
+  var equilibre = function (q, plan) {
+    return [plan + 'Σ actions de liaison = ' + a.force.txt(q.sommeReactionsF) + ' ; Σ charges = ' + a.force.txt(q.sommeChargesF) + ' ; somme = ' + a.force.txt(nul(q.sommeF, q.sommeChargesF)),
+      plan + 'Σ moments au nœud 1 : liaisons ' + a.moment.txt(q.sommeReactionsM) + ' ; charges ' + a.moment.txt(q.sommeChargesM) + ' ; somme = ' + a.moment.txt(nul(q.sommeM, q.sommeChargesM))];
+  };
+  partie('Vérification de l\'équilibre', dev ? equilibre(res.equilibre, 'Selon y de la section : ').concat(equilibre(dev.equilibre2, 'Selon z de la section : ')) : equilibre(res.equilibre, ''));
   return n;
 }
 function nul(v, ref) { return Math.abs(v) <= 1e-6 * Math.max(1, Math.abs(ref)) ? 0 : v; }

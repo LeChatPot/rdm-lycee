@@ -136,7 +136,7 @@ test('noms, couleurs en mots, légende', () => {
   assert.equal(sansNbsp(T.bulleCharge(e, e.charges[0], noms)), 'flèches brunes : charge répartie de 6 kN/m vers le bas sur toute la poutre');
   assert.equal(sansNbsp(T.bulleNoeud(e, e.noeuds[0], R.nomsCouleurs(R.reglagesDefaut()))), 'point jaune : nœud 1 à x = 0 m : appui simple');
   assert.equal(T.accorder('orange', 'f', true), 'orange'); assert.equal(T.accorder('violet', 'f', true), 'violettes');
-  assert.equal(new Set(Object.values(T.MOTIFS)).size, 7); assert.ok(T.legende(noms, 'T').some(t => t.includes('tirets')));
+  assert.equal(new Set(Object.values(T.MOTIFS)).size, 12); assert.ok(T.legende(noms, 'T').some(t => t.includes('tirets')));
   Object.keys(D.LIAISONS).forEach(k => assert.ok(T.LETTRES[k] && T.FORMES_LIAISONS[k], k));
   assert.equal(new Set(Object.values(T.LETTRES)).size, Object.keys(D.LIAISONS).length);
 });

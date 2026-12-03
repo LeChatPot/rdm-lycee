@@ -17,7 +17,11 @@ function enMetresCourt(x) { return fr(+x.toFixed(2)) + ' m'; }
 /** Abscisse d'un résultat : exacte sur un nœud, au centimètre ailleurs. */
 function enX(e, x) { return e.noeuds.some(function (n) { return Math.abs(n.x - x) < 1e-6; }) ? enMetres(x) : enMetresCourt(x); }
 function enKN(v) { return frCourt(Math.abs(v) / 1000, 3); }
-function versOu(v) { return v < 0 ? 'vers le bas' : 'vers le haut'; }
+function versOu(v, dir) {
+  if (dir === 'horizontale') return v < 0 ? 'horizontale vers −z (en s\'éloignant de toi)' : 'horizontale vers +z (vers toi)';
+  if (dir === 'section') return 'selon l\'axe y de la section, ' + (v < 0 ? 'vers le bas' : 'vers le haut');
+  return v < 0 ? 'vers le bas' : 'vers le haut';
+}
 function enMm(v) { return frCourt(Math.abs(v) * 1000, 3) + ' mm'; }
 function valeurDeLiaison(l) { var d = LIAISONS[l.type]; return d.grandeur ? ' de ' + frCourt(l.valeur / d.k, 5) + ' ' + d.unite : ''; }
 function nomDe(s) { return M.section(s).description.replace(/(\d)\.(\d)/g, '$1,$2'); }
@@ -35,7 +39,7 @@ export function decrireNoeud(e, n) {
   return 'Nœud ' + numero(e, n.id) + ' à x = ' + enMetres(n.x) + (tout.length ? ' : ' + tout.join(', ') : '');
 }
 function phraseForce(c) {
-  return [c.Fy ? 'force de ' + enKN(c.Fy) + ' kN ' + versOu(c.Fy) : '', c.Mz ? 'couple de ' + enKN(c.Mz) + ' kN·m dans le sens ' + (c.Mz > 0 ? 'trigonométrique' : 'horaire') : ''].filter(Boolean).join(' et ');
+  return [c.Fy ? 'force de ' + enKN(c.Fy) + ' kN ' + versOu(c.Fy) : '', c.Fz ? 'force de ' + enKN(c.Fz) + ' kN ' + versOu(c.Fz, 'horizontale') : '', c.Mz ? 'couple de ' + enKN(c.Mz) + ' kN·m dans le sens ' + (c.Mz > 0 ? 'trigonométrique' : 'horaire') : ''].filter(Boolean).join(' et ');
 }
 /** Une charge, en une phrase sans point final. */
 export function phraseCharge(e, c) {
@@ -43,8 +47,8 @@ export function phraseCharge(e, c) {
   if (c.type === 'poids_propre') return 'Poids propre de la poutre, g = ' + fr(e.g) + ' m/s²';
   var a = numero(e, c.origine), b = numero(e, c.extremite);
   var ou = a === 1 && b === e.noeuds.length ? 'sur toute la poutre' : 'du nœud ' + a + ' au nœud ' + b;
-  if (c.type === 'uniforme') return 'Charge répartie de ' + enKN(c.p1) + ' kN/m ' + versOu(c.p1) + ' ' + ou;
-  function bout(p) { return p ? enKN(p) + ' kN/m ' + versOu(p) : '0 kN/m'; }
+  if (c.type === 'uniforme') return 'Charge répartie de ' + enKN(c.p1) + ' kN/m ' + versOu(c.p1, c.dir) + ' ' + ou;
+  function bout(p) { return p ? enKN(p) + ' kN/m ' + versOu(p, c.dir) : '0 kN/m'; }
   return 'Charge linéaire ' + ou + ', de ' + bout(c.p1) + ' à ' + bout(c.p2);
 }
 /** Description complète du modèle : une phrase par élément, de gauche à droite. */
@@ -54,6 +58,7 @@ export function decrireModele(e) {
   e.noeuds.forEach(function (n) { t.push(decrireNoeud(e, n) + '.'); });
   e.charges.filter(function (c) { return c.type !== 'force'; }).forEach(function (c) { t.push(phraseCharge(e, c) + '.'); });
   t.push('Matériau : ' + e.materiau.nom + '. Section : ' + (e.section ? nomSection(e) : 'à choisir') + '.');
+  if (e.orientation) t.push('La section est inclinée de ' + fr(e.orientation) + '° : son axe y fait cet angle avec la verticale (flexion déviée).');
   return t;
 }
 
@@ -62,7 +67,11 @@ const GRANDEURS = {
   deformee: { cle: 'v', nom: 'Déformée', k: 1e-3, unite: 'mm' }, pente: { cle: 'th', nom: 'Pente', k: Math.PI / 180, unite: '°' },
   T: { cle: 'T', nom: 'Effort tranchant', k: 1000, unite: 'kN' }, Mf: { cle: 'Mf', nom: 'Moment fléchissant', k: 1000, unite: 'kN·m' },
   iso: { cle: 'sInf', nom: 'Carte des contraintes', k: 1e6, unite: 'MPa' },
-  sSup: { cle: 'sSup', nom: 'Contrainte, fibre supérieure', k: 1e6, unite: 'MPa' }, sInf: { cle: 'sInf', nom: 'Contrainte, fibre inférieure', k: 1e6, unite: 'MPa' }
+  sSup: { cle: 'sSup', nom: 'Contrainte, fibre supérieure', k: 1e6, unite: 'MPa' }, sInf: { cle: 'sInf', nom: 'Contrainte, fibre inférieure', k: 1e6, unite: 'MPa' },
+  // flexion déviée
+  w: { cle: 'w', nom: 'Déformée selon z', k: 1e-3, unite: 'mm' }, f: { cle: 'f', nom: 'Flèche totale', k: 1e-3, unite: 'mm' },
+  Tz: { cle: 'Tz', nom: 'Effort tranchant selon z', k: 1000, unite: 'kN' }, My: { cle: 'My', nom: 'Moment fléchissant autour de y', k: 1000, unite: 'kN·m' },
+  sDev: { cle: 'sDev', nom: 'Contrainte maximale dans la section', k: 1e6, unite: 'MPa' }
 };
 /** Où se trouve x sur la poutre, en mots. */
 export function situer(e, x) {
@@ -103,12 +112,14 @@ export function decrireResultat(e, res, vue) {
   if (vue === 'deformee') {
     var f = x.abs;
     r.push('Déformée : la poutre ' + (f.val < 0 ? 'descend' : 'monte') + ', flèche maximale ' + enMm(f.val) + ' à x = ' + enX(e, f.x) + ', ' + situer(e, f.x) + '.');
+    if (res.deviee) return ['Déformée selon l’axe y de la section : ' + (f.val < 0 ? 'vers le bas' : 'vers le haut') + ', au plus ' + enMm(f.val) + ' à x = ' + enX(e, f.x) + ', ' + situer(e, f.x) + '. La flèche totale est dans la vue Flèche totale.'];
     if (res.rapport) r.push('Rapport : L/' + res.rapport.n + ', avec L = ' + enMetres(res.rapport.L) + '.');
     var autre = f.val < 0 ? { v: x.max, x: x.xmax } : { v: x.min, x: x.xmin };
     if (Math.abs(autre.v) > 0.01 * ref) r.push('Elle ' + (autre.v > 0 ? 'monte' : 'descend') + ' aussi de ' + enMm(autre.v) + ' à x = ' + enX(e, autre.x) + ', ' + situer(e, autre.x) + '.');
     return r;
   }
   if (vue === 'iso') return decrireCarte(e, res);
+  if (vue === 'f' || vue === 'sDev') return decrireDeviee(e, res, vue);
   function dire(nom, v, p) { return nom + ' ' + avecUnite(g, v) + ' à x = ' + enX(e, p) + ', ' + situer(e, p); }
   var b = [];
   if (x.max > 1e-4 * ref) b.push(dire('maximum', x.max, x.xmax));
@@ -117,6 +128,22 @@ export function decrireResultat(e, res, vue) {
   var z = zonesDeSigne(res.echantillons, g.cle, x.max, x.min);
   if (z.length && z.length <= 12) r.push('Signe : ' + z.map(function (q) { return (q.signe > 0 ? 'positif' : 'négatif') + ' de ' + enX(e, q.a) + ' à ' + enX(e, q.b); }).join(', puis ') + '.');
   return r;
+}
+/** Flexion déviée : flèche totale et sa direction, contrainte maximale et axe neutre. */
+export function decrireDeviee(e, res, vue) {
+  var d = res.deviee, x = res.extrema, t = [];
+  if (!d) return [];
+  if (vue === 'f') {
+    t.push('Flèche totale maximale ' + enMm(x.f.max) + ' à x = ' + enX(e, x.f.xmax) + ', ' + situer(e, x.f.xmax) + ' : f = √(v² + w²).');
+    if (res.rapport) t.push('Rapport : L/' + res.rapport.n + ', avec L = ' + enMetres(res.rapport.L) + '.');
+    if (d.fleche.angle !== null) t.push('En ce point, la poutre se déplace de ' + enMm(d.fleche.verticale) + ' ' + versOu(d.fleche.verticale) + ' et de ' + enMm(d.fleche.horizontale) + ' ' + (d.fleche.horizontale < 0 ? 'vers −z' : 'vers +z') + ' : la flèche est inclinée de ' + frCourt(Math.abs(d.fleche.angle), 3) + '° par rapport à la verticale.');
+    if (d.alpha && d.fleche.angle !== null) t.push('La section n\'est inclinée que de ' + fr(Math.abs(d.alpha)) + '° : la poutre fléchit de travers, vers son côté le moins raide.');
+    return t;
+  }
+  t.push('Contrainte maximale ' + avecUnite(GRANDEURS.sDev, x.sDev.max) + ' à x = ' + enX(e, x.sDev.xmax) + ', ' + situer(e, x.sDev.xmax) + ', dans un angle de la section.');
+  t.push('Elle additionne les deux flexions : σ = Mz·y/Iz + My·z/Iy (en valeur absolue, aux angles : |Mz|/Wz + |My|/Wy pour un rectangle ou un I).');
+  if (d.axeNeutre.angle !== null) t.push('En ce point, l\'axe neutre est incliné de ' + frCourt(Math.abs(d.axeNeutre.angle), 3) + '° par rapport à l\'axe z de la section.');
+  return t;
 }
 /** Carte des contraintes en texte : traction et compression maximales, fibre et position. */
 function decrireCarte(e, res) {
@@ -138,10 +165,14 @@ export function tableauxResultat(e, res, vue) {
     if (vue === 'iso') { x.xmax = x.max === res.extrema.sSup.max ? res.extrema.sSup.xmax : res.extrema.sInf.xmax; x.xmin = x.min === res.extrema.sSup.min ? res.extrema.sSup.xmin : res.extrema.sInf.xmin; }
     t.push({ titre: g.nom + ' (' + g.unite + ')', entetes: ['Valeur extrême', g.unite, 'à x ='], lignes: [['maximum', u(x.max, g.k), enX(e, x.xmax)], ['minimum', u(x.min, g.k), enX(e, x.xmin)]] });
   }
-  var a = res.noeuds.filter(function (q) { return q.reaction; }).map(function (q) {
-    return ['Nœud ' + q.numero, q.reaction.Fy === null ? '—' : u(q.reaction.Fy, 1000), q.reaction.Mz === null ? '—' : u(q.reaction.Mz, 1000)];
+  var dev = !!res.deviee, a = res.noeuds.filter(function (q) { return q.reaction; }).map(function (q) {
+    var R = q.reaction, l = ['Nœud ' + q.numero, R.Fy === null ? '—' : u(R.Fy, 1000)];
+    if (dev) l.push(R.Fz === null ? '—' : u(R.Fz, 1000));
+    l.push(R.Mz === null ? '—' : u(R.Mz, 1000));
+    if (dev) l.push(R.My === null ? '—' : u(R.My, 1000));
+    return l;
   });
-  if (a.length) t.push({ titre: 'Actions de liaison', entetes: ['Où', 'Fy (kN)', 'Mz (kN·m)'], lignes: a });
+  if (a.length) t.push({ titre: 'Actions de liaison', entetes: dev ? ['Où', 'Fy verticale (kN)', 'Fz horizontale (kN)', 'Mz (kN·m)', 'My (kN·m)'] : ['Où', 'Fy (kN)', 'Mz (kN·m)'], lignes: a });
   return t;
 }
 
@@ -167,7 +198,8 @@ export function bulleCharge(e, c, noms) {
   return 'flèches ' + accorder(noms.charge, 'f', true) + ' : ' + p.charAt(0).toLowerCase() + p.slice(1);
 }
 export function bulleNoeud(e, n, noms) { return 'point ' + accorder(noms.noeud, 'm') + ' : ' + decrireNoeud(e, n).replace(/^N/, 'n'); }
-export const MOTIFS = { iso: 'bandes nommées', deformee: 'trait plein', pente: 'tirets et points', T: 'tirets', Mf: 'pointillés', sSup: 'longs tirets', sInf: 'tirets et deux points' };
+export const MOTIFS = { iso: 'bandes nommées', deformee: 'trait plein', pente: 'tirets et points', T: 'tirets', Mf: 'pointillés', sSup: 'longs tirets', sInf: 'tirets et deux points',
+  w: 'tirets courts', f: 'longs et courts tirets', Tz: 'tirets serrés', My: 'points espacés', sDev: 'très longs tirets' };
 export function bulleCourbe(vue, noms) { return 'courbe ' + accorder(noms.courbe, 'f') + ' (' + MOTIFS[vue] + ') : ' + GRANDEURS[vue].nom.toLowerCase(); }
 /** Légende : quelle couleur et quelle forme pour quel élément. */
 export function legende(noms, vue) {

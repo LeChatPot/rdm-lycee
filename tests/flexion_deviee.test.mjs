@@ -133,3 +133,8 @@ test('section dessinée avec Iyz non nul (cornière) : refus expliqué', () => {
   D.poserLiaison(e, e.noeuds[0].id, 'encastrement'); D.poserForce(e, e.noeuds[1].id, -100, 0, undefined, 10);
   const r = D.resoudre(e); assert.equal(r.etat, 'erreur'); assert.match(r.message, /cornière/);
 });
+
+test('enregistrement pour RDM 7 refusé en flexion déviée (RDM 7 – Flexion est plane)', () => {
+  const e = D.EXEMPLES.find(q => q.nom.startsWith('Panne')).creer();
+  assert.throws(() => D.ecrireFle(e, 'panne.fle', '01/01/2027'), /flexion déviée/);
+});

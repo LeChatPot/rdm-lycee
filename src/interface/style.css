@@ -137,6 +137,12 @@ svg .valeurCharge { fill: var(--charge); } .remplCharge { fill: var(--charge); }
 svg .reaction { fill: var(--reaction); font-size: 12px; }
 .axe { stroke: var(--discret); } .fond { fill: var(--nuit); opacity: .8; }
 .separateur { stroke: var(--discret); opacity: .45; } svg .titreDiagramme { font-weight: 600; }
+/* flexion déviée : encart Coupe (section inclinée, verticale, direction de la flèche) */
+.encartCoupe .fondEncart { fill: var(--nuit); stroke: var(--discret); }
+.encartCoupe .matiere { fill: var(--clair); fill-opacity: .22; stroke: var(--clair); stroke-width: 1.4; } .encartCoupe .vide { fill: var(--nuit); stroke: var(--clair); }
+.encartCoupe .axeSection { stroke: var(--discret); stroke-dasharray: 5 3; } .encartCoupe .verticale { stroke: var(--discret); stroke-dasharray: 2 4; }
+svg .discret.petit { font-size: 11px; } .flecheCoupe { stroke: var(--courbe); stroke-width: 2.6; } .remplCourbe { fill: var(--courbe); } svg .valeurFleche { fill: var(--courbe); font-weight: 600; }
+.facile .encartCoupe .matiere { stroke-width: 2.2; } .facile svg .discret.petit { font-size: 13px; } .facile .flecheCoupe { stroke-width: 3.4; }
 .aire { fill: var(--courbe); fill-opacity: .16; } .courbe { fill: none; stroke: var(--courbe); stroke-width: 2.2; } .zero { stroke: var(--discret); }
 .pointille { stroke: var(--noeud); stroke-dasharray: 4 3; } .extreme { fill: var(--noeud); } svg .valeurExtreme { fill: var(--noeud); font-weight: 600; }
 .guide { stroke: var(--clair); stroke-width: .8; } .guidePoint { fill: var(--clair); } svg .guideTexte { fill: var(--clair); }
