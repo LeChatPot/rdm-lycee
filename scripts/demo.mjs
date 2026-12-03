@@ -145,6 +145,7 @@ await clic('[data-exemple-mixte="2"]'); await dire('Une poutre en béton armé :
 await clic('#onglet-contraintes'); await dire('Béton tendu négligé : on trouve l\'axe neutre ; les aciers du bas reprennent la traction.', 5.5); await bilan('Béton armé, contraintes');
 await clic('#onglet-calcul'); await dire('Le calcul à la main : chaque matériau compte n fois son aire (n = E / E de référence).', 5);
 await clic('#b-nouvelle'); await ok(); await clic('[data-exemple-mixte="0"]'); await clic('#onglet-contraintes'); await dire('Bois renforcé d\'un plat d\'acier : la contrainte saute au changement de matériau.', 5); await bilan('Bois et acier');
+await ecrireMm('effort-Ty', '20000'); await ecrireMm('effort-Mt', '500'); await page.waitForSelector('#torsionMixte', { timeout: 30000 }); await page.locator('#torsionMixte').scrollIntoViewIfNeeded(); await dire('Nouveau : torsion et cisaillement. Chaque matériau a son module G ; l’acier, bien plus raide, reprend le cisaillement.', 6); await bilan('Moise, cisaillement');
 await clic('#b-envoyer'); await taper('nom', 'Moise bois acier'); await ok();
 await clic('#b-nouvelle'); await ok(); await clic('[data-forme=T]'); await page.waitForFunction(() => /Constante de torsion/.test(document.querySelector('#resultats').textContent)); await ecrireMm('p-h', '180');
 await clic('#b-envoyer'); await taper('nom', 'Mon T'); await dire('Utiliser : je la nomme, elle passe dans Flexion et Ossatures.', 3.5); await ok();
