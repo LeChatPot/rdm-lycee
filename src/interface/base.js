@@ -56,7 +56,9 @@ const TRACES = {
   force: 'M3,23 H25 M14,4 V20 M14,20 l-4,-6 M14,20 l4,-6',
   uniforme: 'M3,23 H25 M5,7 H23 M5,7 V20 M5,20 l-2,-4 M5,20 l2,-4 M14,7 V20 M14,20 l-2,-4 M14,20 l2,-4 M23,7 V20 M23,20 l-2,-4 M23,20 l2,-4',
   lineaire: 'M3,23 H25 M5,16 L23,4 M5,16 V20 M14,10 V20 M14,20 l-2,-4 M14,20 l2,-4 M23,4 V20 M23,20 l-2,-4 M23,20 l2,-4',
-  poids_propre: 'M3,10 H25 V15 H3 Z M14,15 V25 M14,25 l-3,-4 M14,25 l3,-4'
+  poids_propre: 'M3,10 H25 V15 H3 Z M14,15 V25 M14,25 l-3,-4 M14,25 l3,-4',
+  // charge variable : deux travées, l'une chargée, l'autre en pointillés
+  alternance: 'M2,23 H26 M2,23 v-2 M14,23 v-2 M26,23 v-2 M3,8 H13 M4,8 V19 M4,19 l-2,-3 M4,19 l2,-3 M12,8 V19 M12,19 l-2,-3 M12,19 l2,-3 M16,8 h2 M20,8 h2 M24,8 h2 M17,11 v2 M25,11 v2'
 };
 export function icone(nom) {
   const s = svg('svg', { viewBox: '0 0 28 28', width: 28, height: 28, 'aria-hidden': 'true' });

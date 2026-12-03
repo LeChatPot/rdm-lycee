@@ -14,7 +14,7 @@ import { deplacerSelection, decrireObjet, pointObjet, objetsDessin, memeObjet } 
 import { annoncerTexte, montrerBulle, cacherBulle, clavierMenu } from './aide_clavier.js';
 import {
   boiteNouvelleEtude, boiteAbscisses, boiteNoeud, boiteMateriau, boiteSection, boiteOptimiser, boiteLiaison,
-  boiteForce, boiteRepartie, boitePesanteur, boiteValeur, boiteValeurLiaison, boiteValeurForce, boiteValeurRepartie
+  boiteForce, boiteRepartie, boitePesanteur, boiteAlternance, boiteValeur, boiteValeurLiaison, boiteValeurForce, boiteValeurRepartie
 } from './boites.js';
 
 const historique = D.creerHistorique(D.etudeVide());
@@ -166,6 +166,7 @@ const PALETTES = {
     ['uniforme', 'Charge uniformément répartie', () => prendre('uniforme')],
     ['lineaire', 'Charge linéaire', () => prendre('lineaire')],
     ['poids_propre', 'Poids propre', poserPoidsPropre],
+    ['alternance', 'Charge variable, travée par travée', () => { app.choisirOutil(null); if (pret()) boiteAlternance(app); }],
     ['supprimer', 'Supprimer une charge', () => prendre('supprimer_charge')]] }
 };
 function poserPoidsPropre() {
@@ -358,13 +359,15 @@ function afficherMessage() {
       '   |   Mfz : ' + a.moment.txt(x.Mf.abs.val) + ', Mfy : ' + a.moment.txt(x.My.abs.val) +
       (r.deviee.materiaux ? '   |   Contraintes maximales : ' + r.deviee.materiaux.map(q => q.nom + ' : ' + a.contrainte.txt(q.max) + ' (' + q.nomF + ' = ' + D.fr(q.f / 1e6) + ' MPa)').join(', ')
         : '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)');
-    else texte = 'Calcul à jour.  Flèche maximale : ' + a.fleche.txt(x.v.abs.val) + ' à x = ' + a.x.txt(x.v.abs.x) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
+    else texte = 'Calcul à jour' + (r.alternance ? ' (q sur toutes les travées)' : '') + '.  Flèche maximale : ' + a.fleche.txt(x.v.abs.val) + ' à x = ' + a.x.txt(x.v.abs.x) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
       '   |   Mf maximal : ' + a.moment.txt(x.Mf.abs.val) + ' à x = ' + a.x.txt(x.Mf.abs.x) +
       '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)';
     genre = 'ok';
+    if (r.alternance) texte += (affichage.reg.facile ? ' ' : '   |   ') + D.resumeAlternance(r, affichage.reg.facile ? null : a) + ', contrainte jusqu’à ' + a.contrainte.txt(r.alternance.sigmaMax) + (affichage.reg.facile ? '.' : '');
+    if (r.alternanceRefusee) { texte += ' ' + r.alternanceRefusee; genre = 'attention'; }
     const trop = r.deviee && r.deviee.materiaux ? r.deviee.materiaux.find(q => q.max > q.f) : null;
     if (trop) { texte += (affichage.reg.facile ? ' ' : '. ') + trop.nom + ' : la contrainte dépasse ' + trop.nomF + '.'; genre = 'attention'; }
-    else if (!(r.deviee && r.deviee.materiaux) && r.sigmaMax > e.materiau.sigmaE) { texte += (affichage.reg.facile ? ' ' : '. ') + 'La limite élastique est dépassée.'; genre = 'attention'; }
+    else if (!(r.deviee && r.deviee.materiaux) && Math.max(r.sigmaMax, r.alternance ? r.alternance.sigmaMax : 0) > e.materiau.sigmaE) { texte += (affichage.reg.facile ? ' ' : '. ') + 'La limite élastique est dépassée.'; genre = 'attention'; }
   } else if (r.etat === 'incomplet') { texte = r.message; genre = 'info'; }
   else { texte = r.message; genre = 'erreur'; }
   m.textContent = texte;
@@ -429,10 +432,11 @@ function menuObjet(c, ev) {
     e.liaisons.filter(l => l.noeud === n.id).forEach(l => { articles = articles.concat(articlesLiaison(l)); });
   } else if (c.liaison) articles = articlesLiaison(e.liaisons.find(l => l.id === c.liaison));
   else {
-    const q = e.charges.find(x => x.id === c.charge), nom = D.CHARGES[q.type].nom.toLowerCase();
+    const q = c.charge === 'alternance' ? { id: 'alternance', type: 'alternance' } : e.charges.find(x => x.id === c.charge), nom = q.type === 'alternance' ? 'charge variable, travée par travée' : D.CHARGES[q.type].nom.toLowerCase();
     articles = [['Modifier : ' + nom, () => {
       if (q.type === 'force') boiteForce(app, q.noeud, q);
       else if (q.type === 'poids_propre') boitePesanteur(app);
+      else if (q.type === 'alternance') boiteAlternance(app);
       else boiteRepartie(app, q.type, q.origine, q);
     }], ['Supprimer : ' + nom, () => app.essayer(x => D.supprimerCharge(x, q.id))]];
   }

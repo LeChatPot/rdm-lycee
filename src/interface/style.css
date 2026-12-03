@@ -132,7 +132,8 @@ svg .abscisse { fill: var(--clair); font-size: 12px; } .rappel { stroke: var(--d
 #dessin.outil { cursor: crosshair; } #dessin.outil .noeud:hover .prise { stroke: var(--noeud); stroke-width: 1.5; }
 .liaison { stroke: var(--liaison); stroke-width: 1.8; fill: none; } .liaison.fin { stroke-width: 1; } .liaison.epais { stroke-width: 4; } .liaison.rotule { fill: var(--nuit); stroke-width: 2.2; }
 svg .valeurLiaison { fill: var(--liaison); font-size: 12px; }
-.charge { stroke: var(--charge); stroke-width: 1.2; fill: none; } .charge.epais { stroke-width: 2.4; } .zoneCharge { fill: var(--charge); fill-opacity: .13; stroke: var(--charge); }
+.charge { stroke: var(--charge); stroke-width: 1.2; fill: none; } .charge.epais { stroke-width: 2.4; } .zoneCharge { fill: var(--charge); fill-opacity: .13; stroke: var(--charge); } .zoneCharge.variable { fill-opacity: 0; stroke-dasharray: 7 4; } .charge.variable { stroke-dasharray: 4 3; }
+.enveloppe { fill: none; stroke: var(--courbe); stroke-width: 1.6; stroke-dasharray: 8 5; opacity: .85; } .facile .enveloppe { stroke-width: 2.6; }
 svg .valeurCharge { fill: var(--charge); } .remplCharge { fill: var(--charge); } .remplAxe { fill: var(--discret); } .remplReac { fill: var(--reaction); }
 svg .reaction { fill: var(--reaction); font-size: 12px; }
 .axe { stroke: var(--discret); } .fond { fill: var(--nuit); opacity: .8; }

@@ -248,6 +248,18 @@ export function boitePesanteur(app) {
   });
 }
 
+/* ---------------- charge variable, travée par travée ---------------- */
+export function boiteAlternance(app) {
+  const e = app.etude, u = app.aff.repartie, t = D.travees(e), c = e.alternance;
+  ouvrirBoite({
+    id: 'alternance', titre: c ? 'Modifier : charge variable, travée par travée' : 'Charge variable, travée par travée',
+    corps: [champ('q', 'Charge variable q (verticale)', c ? D.pourChamp(c.q / u.k) : '', u.nom, { autofocus: true }),
+      html('p', { class: 'aide' }, 'La charge d’exploitation q peut être là, ou pas, sur chacune des ' + t.length + ' travées (entre deux appuis, et les consoles). Le logiciel cherche, en chaque point, les travées à charger pour le moment le plus grand et le plus petit : c’est l’enveloppe, en tirets sur les diagrammes. Les autres résultats sont calculés avec q sur toutes les travées. Négatif : vers le bas.'),
+      t.length < 2 ? html('p', { class: 'aide' }, 'Une seule travée pour l’instant : ajoute des appuis pour que l’alternance change quelque chose.') : null],
+    valider: bo => { const q = lire(bo, 'q', 'Charge variable q') * u.k; app.modifier(x => D.poserAlternance(x, q)); }
+  });
+}
+
 /* ---------------- Valeur en un point ---------------- */
 export function boiteValeur(app) {
   const a = app.aff, e = app.etude, k = a.x.k, sortie = html('div', { id: 'valeurs' });

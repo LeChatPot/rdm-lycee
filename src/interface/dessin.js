@@ -311,6 +311,8 @@ function force(g, ctx, c) {
 }
 function repartitions(g, ctx) {
   const e = ctx.etude, rep = e.charges.filter(c => c.type === 'uniforme' || c.type === 'lineaire');
+  // charge variable, travée par travée : bande en tirets sur toute la poutre
+  if (e.alternance) rep.push({ type: 'uniforme', id: 'alternance', variable: true, origine: e.noeuds[0].id, extremite: e.noeuds[e.noeuds.length - 1].id, p1: e.alternance.q, p2: e.alternance.q });
   const niv = [];
   rep.forEach(c => {
     const a = D.numero(e, c.origine), b = D.numero(e, c.extremite);
@@ -323,25 +325,26 @@ function repartitions(g, ctx) {
   let pmax = 0;
   rep.forEach(c => { pmax = Math.max(pmax, Math.abs(c.p1), Math.abs(c.p2)); });
   rep.forEach(c => {
-    const bulle = D.bulleCharge(e, c, D.nomsCouleurs(affichage.reg)), k = svg('g', { class: 'objet', 'data-charge': c.id, 'data-bulle': bulle }, g);
+    const bulle = c.variable ? 'flèches en tirets : charge variable q = ' + ctx.aff.repartie.donnee(c.p1) + ', placée ou non sur chaque travée' : D.bulleCharge(e, c, D.nomsCouleurs(affichage.reg)), k = svg('g', { class: 'objet', 'data-charge': c.id, 'data-bulle': bulle }, g);
     const xa = xPix(D.noeud(e, c.origine).x), xb = xPix(D.noeud(e, c.extremite).x);
     const base = geo.yP - 8 - c._niveau * pas;
     const ha = h * Math.abs(c.p1) / pmax, hb = h * Math.abs(c.p2) / pmax;
     const sgn = p => (p > 0 ? 1 : -1);
-    svg('path', { d: `M${xa},${base} L${xa},${base - ha} L${xb},${base - hb} L${xb},${base} z`, class: 'zoneCharge' }, k);
+    svg('path', { d: `M${xa},${base} L${xa},${base - ha} L${xb},${base - hb} L${xb},${base} z`, class: 'zoneCharge' + (c.variable ? ' variable' : '') }, k);
     const nb = Math.max(1, Math.round((xb - xa) / (st.facile ? 48 : 34)));
     for (let i = 0; i <= nb; i++) {
       const t = i / nb, p = c.p1 + (c.p2 - c.p1) * t, x = xa + (xb - xa) * t;
       const haut = base - (ha + (hb - ha) * t);
       if (base - haut < 6) continue;
       if (c.dir === 'horizontale') { if (base - haut >= 12) horizontale(k, x, (base + haut) / 2, Math.min(6, (base - haut) / 2 - 1), p); continue; }
-      svg('line', sgn(p) < 0 ? { x1: x, y1: haut, x2: x, y2: base, class: 'charge', 'marker-end': 'url(#fCharge)' }
-        : { x1: x, y1: base, x2: x, y2: haut, class: 'charge', 'marker-end': 'url(#fCharge)' }, k);
+      const cl = 'charge' + (c.variable ? ' variable' : '');
+      svg('line', sgn(p) < 0 ? { x1: x, y1: haut, x2: x, y2: base, class: cl, 'marker-end': 'url(#fCharge)' }
+        : { x1: x, y1: base, x2: x, y2: haut, class: cl, 'marker-end': 'url(#fCharge)' }, k);
     }
-    const t = (c.dir ? D.DIRECTIONS[c.dir].p + ' ' : '') + (c.type === 'uniforme' ? ctx.aff.repartie.donnee(c.p1) : 'de ' + ctx.aff.repartie.donnee(c.p1) + ' à ' + ctx.aff.repartie.donnee(c.p2));
+    const t = c.variable ? 'q variable ' + ctx.aff.repartie.donnee(c.p1) + ', travée par travée' : (c.dir ? D.DIRECTIONS[c.dir].p + ' ' : '') + (c.type === 'uniforme' ? ctx.aff.repartie.donnee(c.p1) : 'de ' + ctx.aff.repartie.donnee(c.p1) + ' à ' + ctx.aff.repartie.donnee(c.p2));
     const yt = base - Math.max(ha, hb);
     plan.rect([xa - st.pointe / 2, yt - 1, xb + st.pointe / 2, base + 2]);
-    etiquette(1, { texte: st.facile ? (c.type === 'uniforme' ? 'charge répartie ' : 'charge linéaire ') + t : t, court: st.facile ? t : undefined, classe: 'valeurCharge', donnees: { 'data-charge': c.id }, bulle, x: (xa + xb) / 2, y: yt, cotes: 'hdg', zone: [xa, yt, xb, base],
+    etiquette(1, { texte: st.facile && !c.variable ? (c.type === 'uniforme' ? 'charge répartie ' : 'charge linéaire ') + t : t, court: st.facile ? t : undefined, classe: 'valeurCharge', donnees: { 'data-charge': c.id }, bulle, x: (xa + xb) / 2, y: yt, cotes: 'hdg', zone: [xa, yt, xb, base],
       candidats: (l, h) => [0.5, 0.35, 0.65, 0.2, 0.8].map(q => [xa + (xb - xa) * q - l / 2, yt - h - 3]) });
     svg('rect', { x: xa, y: base - Math.max(ha, hb) - 18, width: Math.max(1, xb - xa), height: Math.max(ha, hb) + 14, class: 'prise' }, k);
     delete c._niveau;
@@ -435,6 +438,10 @@ function diagramme(s, ctx, haut, H, seul) {
   const bas = seul ? H - 2 * st.pastille - 8 : H - 4;
   const y0 = haut + (st.facile ? 60 : 54), y1 = bas - 30;
   let mn = Math.min(0, ext.min), mx = Math.max(0, ext.max);
+  // enveloppe de la charge variable placée travée par travée
+  const alt = ctx.res.alternance && !ctx.res.deviee && ['Mf', 'T', 'v'].includes(v.cle) && ctx.vue !== 'iso' ? ctx.res.alternance.env : null;
+  const envH = alt ? alt.max[v.cle].map(q => sgn * q) : null, envB = alt ? alt.min[v.cle].map(q => sgn * q) : null;
+  if (alt) { mn = Math.min(mn, ...envH, ...envB); mx = Math.max(mx, ...envH, ...envB); }
   if (mx - mn < 1e-30) { mx = 1; mn = -1; }
   const Y = q => y1 - (y1 - y0) * (q - mn) / (mx - mn);
   const p = D.creerPlan([4, haut + st.txt * 1.6 + 6, geo.W - 4, bas], 2);
@@ -455,6 +462,13 @@ function diagramme(s, ctx, haut, H, seul) {
   if (st.quadrillage) ctx.etude.noeuds.forEach(n => svg('line', { x1: xPix(n.x), y1: Y(0) - 4, x2: xPix(n.x), y2: Y(0) + 4, class: 'axe' }, g));
   svg('path', Object.assign({ d, class: 'courbe', 'data-bulle': bulle }, st.facile && TIRETS[ctx.vue] ? { 'stroke-dasharray': TIRETS[ctx.vue], 'stroke-linecap': ctx.vue === 'Mf' || ctx.vue === 'My' ? 'round' : 'butt' } : {}), g);
   svg('path', { d, class: 'priseCourbe', 'data-bulle': bulle }, g);
+  if (alt) {
+    const chemin = l => alt.x.map((x, i) => (i ? 'L' : 'M') + xPix(x).toFixed(2) + ',' + Y(l[i]).toFixed(2)).join('');
+    const be = 'tirets : enveloppe de ' + v.nom.toLowerCase() + ', charge variable q placée travée par travée (en haut le plus grand, en bas le plus petit)';
+    [envH, envB].forEach(l => { svg('path', { d: chemin(l), class: 'enveloppe', 'data-bulle': be }, g); svg('path', { d: chemin(l), class: 'priseCourbe', 'data-bulle': be }, g); });
+    const te = 'Tirets : enveloppe, q travée par travée', yte = haut + 6 + st.txt * 2.3;
+    texteSvg(g, 16, yte, te, { class: 'discret' }); p.rect([12, yte - st.txt, 20 + largeur(te, st.petit || st.txt), yte + 4]);
+  }
   if (seul) {
     let px0 = -Infinity;
     ctx.etude.noeuds.forEach((n, i) => {
