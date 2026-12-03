@@ -186,7 +186,7 @@ export function section(def) {
     if (Array.isArray(def.trace)) s.points = [].concat.apply([], def.trace.map(function (l) { return l.map(function (p) { return [p[1], p[0]]; }); }));
     // section en plusieurs matériaux (page Sections) : bord de chaque matériau et coefficient n = E / E de référence
     if (def.mixte && Array.isArray(def.mixte.parts)) s.matieres = def.mixte.parts.map(function (q) { return { nom: q.nom, n: q.n, f: q.f, nomF: q.nomF, points: q.points.map(function (p) { return [p[1], p[0]]; }) }; });
-    s.description = (def.nom || 'Section quelconque') + ' (A = ' + def.A + ' cm², Iz = ' + def.Iz + ' cm⁴)';
+    s.description = (def.nom || 'Section quelconque') + ' (A = ' + +(+def.A).toPrecision(5) + ' cm², Iz = ' + +(+def.Iz).toPrecision(5) + ' cm⁴)';
   } else {
     throw new Error('Type de section inconnu : ' + t);
   }

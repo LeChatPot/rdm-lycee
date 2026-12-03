@@ -134,6 +134,13 @@ export function decrireResultat(e, res, vue) {
   return r;
 }
 /** Flexion déviée : flèche totale et sa direction, contrainte maximale et axe neutre. */
+/** Section en plusieurs matériaux : contrainte maximale de chacun, comparée à sa résistance.
+ *  m : [{ nom, max (Pa), f (Pa), nomF, x }] ; txt : écriture d'une contrainte. */
+export function phraseMateriaux(m, txt) {
+  return 'Section en plusieurs matériaux, contrainte de chacun (n × σ de la section homogénéisée) : ' + m.map(function (q) {
+    return q.nom + ' : ' + txt(q.max) + ' (' + q.nomF + ' = ' + fr(q.f / 1e6) + ' MPa' + (q.max > q.f ? ', dépassée' : '') + ')';
+  }).join(' ; ') + '.';
+}
 /** Axes principaux inclinés (cornière) : phrase d'explication (p : { theta en degrés, I1, I2 en m⁴ }). */
 export function phrasePrincipale(p) {
   return 'Les axes principaux de la section sont inclinés de ' + frCourt(Math.abs(p.theta), 3) + '° par rapport à ses axes y et z (produit d\'inertie Iyz non nul, comme une cornière) : la poutre fléchit de travers, même sous une charge verticale. I1 = ' + frCourt(p.I1 * 1e8, 4) + ' cm⁴, I2 = ' + frCourt(p.I2 * 1e8, 4) + ' cm⁴.';
@@ -151,6 +158,7 @@ export function decrireDeviee(e, res, vue) {
     return t;
   }
   t.push('Contrainte maximale ' + avecUnite(GRANDEURS.sDev, x.sDev.max) + ' à x = ' + enX(e, x.sDev.xmax) + ', ' + situer(e, x.sDev.xmax) + ', dans un angle de la section.');
+  if (d.materiaux) t.push(phraseMateriaux(d.materiaux, function (v) { return avecUnite(GRANDEURS.sDev, v); }));
   if (d.principal) t.push('Elle additionne les deux flexions selon les axes principaux 1 et 2 de la section : σ = M1·y1/I1 + M2·y2/I2, au sommet le plus éloigné de l\'axe neutre.');
   else t.push('Elle additionne les deux flexions : σ = Mz·y/Iz + My·z/Iy (en valeur absolue, aux angles : |Mz|/Wz + |My|/Wy pour un rectangle ou un I).');
   if (d.axeNeutre.angle !== null) t.push('En ce point, l\'axe neutre est incliné de ' + frCourt(Math.abs(d.axeNeutre.angle), 3) + '° par rapport à l\'axe z de la section.');

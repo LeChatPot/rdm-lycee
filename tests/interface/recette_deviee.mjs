@@ -119,6 +119,24 @@ await page.click('#b-editer');
 ok((await texte(page, '#boite')).includes('axe principal 2'), 'notice : équilibre selon les axes principaux');
 await page.click('#boite [data-action=fermer]');
 
+console.log('\nSection en plusieurs matériaux (page Sections) en flexion déviée');
+{
+  const s = await ouvrir(1366, 768); await s.goto(URL.replace('index.html', 'sections.html'));
+  await s.click('[data-exemple-mixte="0"]'); await s.click('#b-envoyer'); await s.fill('#boite [name=nom]', 'Moise bois acier'); await s.click('#boite [data-action=ok]');
+  await s.goto(URL); await s.click('#b-nouvelle'); await s.fill('#boite [name=x1]', '3'); await s.click('[data-action=ok]');
+  await s.click('#g-materiau'); await s.click('#boite [data-code="C24"]'); await s.click('#boite [data-action=ok]');
+  await s.click('#g-section'); await s.click('#boite [data-forme=perso]'); await s.click('[data-perso="Moise bois acier"]'); await s.click('#boite [data-action=ok]');
+  await s.click('#g-liaisons'); await s.click('[data-outil=encastrement]'); await noeud(s, 1); await s.keyboard.press('Escape');
+  await s.click('#g-charges'); await s.click('[data-outil=force]'); await s.fill('#boite [name=Fy]', '-2000'); await s.fill('#boite [name=Fz]', '1000'); await s.click('#boite [data-action=ok]'); await noeud(s, 2); await s.keyboard.press('Escape');
+  const m = await texte(s, '#message');
+  ok(m.includes('flexion déviée') && m.includes('Bois massif C24 : ') && m.includes('Acier S235 : ') && m.includes('fy = 235'), 'message : contrainte de chaque matériau : ' + m);
+  await s.click('#b-vue-sDev'); ok((await recouvre(s)).length === 0, 'aucun texte l\'un sur l\'autre : ' + (await recouvre(s)).join(' ; '));
+  await photo(s, 'FD12_mixte_contrainte');
+  await s.click('[data-menu="Affichage"]'); await s.click('#menu button:has-text("Description")');
+  ok((await texte(s, '#panneau')).includes('n × σ de la section homogénéisée'), 'description : contrainte de chaque matériau');
+  await s.context().close();
+}
+
 console.log('\nLecture facilitée (200 %), petit écran');
 const f = await ouvrir(1366, 768, '?mode=facile');
 await exemple(f, 'Panne de toiture'); await f.click('[data-menu="Résultats"]'); await f.click('#menu button:has-text("Flèche totale")');

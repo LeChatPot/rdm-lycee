@@ -356,12 +356,15 @@ function afficherMessage() {
     if (affichage.reg.facile) texte = 'Calcul à jour. ' + D.decrireResultat(e, r, app.vue === 'modele' ? (r.deviee ? 'f' : 'deformee') : app.vue)[0];
     else if (r.deviee) texte = 'Calcul à jour (flexion déviée).  Flèche totale maximale : ' + a.fleche.txt(x.f.max) + ' à x = ' + a.x.txt(x.f.xmax) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
       '   |   Mfz : ' + a.moment.txt(x.Mf.abs.val) + ', Mfy : ' + a.moment.txt(x.My.abs.val) +
-      '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)';
+      (r.deviee.materiaux ? '   |   Contraintes maximales : ' + r.deviee.materiaux.map(q => q.nom + ' : ' + a.contrainte.txt(q.max) + ' (' + q.nomF + ' = ' + D.fr(q.f / 1e6) + ' MPa)').join(', ')
+        : '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)');
     else texte = 'Calcul à jour.  Flèche maximale : ' + a.fleche.txt(x.v.abs.val) + ' à x = ' + a.x.txt(x.v.abs.x) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
       '   |   Mf maximal : ' + a.moment.txt(x.Mf.abs.val) + ' à x = ' + a.x.txt(x.Mf.abs.x) +
       '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)';
     genre = 'ok';
-    if (r.sigmaMax > e.materiau.sigmaE) { texte += (affichage.reg.facile ? ' ' : '. ') + 'La limite élastique est dépassée.'; genre = 'attention'; }
+    const trop = r.deviee && r.deviee.materiaux ? r.deviee.materiaux.find(q => q.max > q.f) : null;
+    if (trop) { texte += (affichage.reg.facile ? ' ' : '. ') + trop.nom + ' : la contrainte dépasse ' + trop.nomF + '.'; genre = 'attention'; }
+    else if (!(r.deviee && r.deviee.materiaux) && r.sigmaMax > e.materiau.sigmaE) { texte += (affichage.reg.facile ? ' ' : '. ') + 'La limite élastique est dépassée.'; genre = 'attention'; }
   } else if (r.etat === 'incomplet') { texte = r.message; genre = 'info'; }
   else { texte = r.message; genre = 'erreur'; }
   m.textContent = texte;

@@ -7,7 +7,7 @@
 import M from '../moteur/index.js';
 import { afficheurs, fr, frCourt } from './nombres.js';
 import { longueur, decrireLiaison, decrireCharge, partiesSection } from './etude.js';
-import { phrasePrincipale } from './description.js';
+import { phrasePrincipale, phraseMateriaux } from './description.js';
 
 export function construireNotice(e, res) {
   var a = afficheurs(e.unites), n = [];
@@ -60,7 +60,9 @@ export function construireNotice(e, res) {
     return [nom, f.txt(q.max), a.x.txt(q.xmax), f.txt(q.min), a.x.txt(q.xmin)];
   };
   var dev = res.deviee;
-  partie('Résultats – Valeurs extrêmes', dev ? (dev.principal ? ['Flexion déviée : les deux flexions, selon les axes principaux 1 et 2 de la section, sont superposées, puis ramenées à ses axes y et z.', phrasePrincipale(dev.principal)] : ['Flexion déviée : les deux flexions, selon les axes y et z de la section, sont superposées.']) : [], ['Grandeur', 'Maximum', 'à x =', 'Minimum', 'à x ='], dev ? [
+  // section en plusieurs matériaux : contrainte de chacun
+  var avecMateriaux = function (d, l) { return d.materiaux ? l.concat([phraseMateriaux(d.materiaux, function (v) { return a.contrainte.val(v) + ' ' + a.contrainte.nom; })]) : l; };
+  partie('Résultats – Valeurs extrêmes', dev ? avecMateriaux(dev, dev.principal ? ['Flexion déviée : les deux flexions, selon les axes principaux 1 et 2 de la section, sont superposées, puis ramenées à ses axes y et z.', phrasePrincipale(dev.principal)] : ['Flexion déviée : les deux flexions, selon les axes y et z de la section, sont superposées.']) : [], ['Grandeur', 'Maximum', 'à x =', 'Minimum', 'à x ='], dev ? [
     ext('Flèche totale f', 'f', a.fleche), ext('Effort tranchant Ty', 'T', a.force), ext('Effort tranchant Tz', 'Tz', a.force),
     ext('Moment fléchissant Mfz', 'Mf', a.moment), ext('Moment fléchissant Mfy', 'My', a.moment), ext('Contrainte maximale |σ|', 'sDev', a.contrainte)
   ] : [
