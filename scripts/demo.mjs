@@ -74,6 +74,9 @@ await clic('#b-vue-sDev'); await dire('Contrainte maximale : σ = Mz·y/Iz + My�
 await clic('#g-section'); await dire('L\'inclinaison se règle dans la boîte Section. À 0°, on revient à la flexion plane.', 4); await clic('#boite [data-action=annuler]');
 await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('[data-exemple^="Lisse de bardage"]');
 await dire('Une lisse de bardage : le vent est horizontal (⊙ = vers toi). Charge répartie pz.', 4.5); await clic('#b-vue-f'); await dire('Flèche totale : 17,5 mm, L/285.', 3.5); await bilan('Lisse');
+await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('[data-exemple^="Console en cornière"]');
+await dire('Une console en cornière, charge verticale. Les axes principaux 1 et 2 sont à 45° : la cornière fléchit de travers.', 5);
+await clic('#b-vue-f'); await dire('6,09 mm. Avec Iz seul, comme RDM 7 – Flexion, on trouverait 3,40 mm : 1,8 fois moins.', 5); await bilan('Cornière');
 
 // ================= 2. Thermique
 await ouvrir('thermique.html');
