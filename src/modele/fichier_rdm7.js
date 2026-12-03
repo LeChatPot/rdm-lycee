@@ -95,6 +95,7 @@ export function ecrireFle(e, nomFichier, date) {
   if (!e.section) throw new Error('Choisis la section droite avant d\'enregistrer pour RDM 7.');
   if (e.troncons && Object.keys(e.troncons).length) throw new Error('Cette étude a plusieurs sections droites : l\'enregistrement pour RDM 7 ne sait pas encore les écrire.');
   if (e.orientation || e.charges.some(function (c) { return c.Fz || c.dir; })) throw new Error('RDM 7 – Flexion ne calcule que la flexion plane : cette étude est en flexion déviée (section inclinée ou charge hors du plan vertical).');
+  if (e.alternance) throw new Error('La charge variable travée par travée n’existe pas dans RDM 7 – Flexion : retire-la (palette Charges) ou pose-la en charge répartie avant d’enregistrer pour RDM 7.');
   var s = M.section(e.section), L = [], n = function (id) { return numero(e, id); };
   var nom = 'Section quelconque', des = '';
   if (e.section.type === 'profil') { nom = e.section.nom.split(' ')[0]; des = e.section.nom.split(' ')[1]; }

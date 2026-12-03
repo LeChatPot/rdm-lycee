@@ -223,6 +223,13 @@ export const DIRECTIONS = {
   horizontale: { nom: 'horizontale (perpendiculaire au plan du dessin)', p: 'pz' },
   section: { nom: 'selon l\'axe y de la section (perpendiculaire au versant)', p: 'pn' }
 };
+/** Charge variable uniforme q (N/m, verticale, négative vers le bas) placée travée par travée : l'enveloppe des dispositions est calculée. */
+export function poserAlternance(e, q) {
+  if (!isFinite(q) || q === null) throw new Error('Il manque la valeur de la charge variable q.');
+  if (q === 0) throw new Error('La charge variable est nulle : écris une valeur.');
+  e.alternance = { q: +q };
+}
+export function retirerAlternance(e) { delete e.alternance; }
 export function poserPoidsPropre(e) { return poser(e, { type: 'poids_propre' }); }
 export function supprimerCharge(e, id) { e.charges = e.charges.filter(function (c) { return c.id !== id; }); }
 
@@ -270,6 +277,7 @@ export function depuisFichier(texte) {
       else if (c.type === 'poids_propre') poserPoidsPropre(e);
       else poserRepartie(e, c.type, ids[c.origine], ids[c.extremite], +c.p1, +c.p2, undefined, c.dir);
     });
+    if (o.alternance) poserAlternance(e, +o.alternance.q);
   } catch (err) { throw new Error('Le fichier est abîmé : ' + err.message); }
   return e;
 }

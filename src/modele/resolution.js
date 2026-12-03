@@ -4,6 +4,7 @@
    ===================================================================== */
 import M from '../moteur/index.js';
 import { longueur, numero, noeud, sectionElement, partiesSection, LIAISONS } from './etude.js';
+import { avecNoeuds, avecCharge, enveloppe, resumeEnveloppe, travees } from './alternance.js';
 
 /** Ce qu'il reste à faire avant de pouvoir calculer (dans l'ordre de la démarche). */
 export function manques(e) {
@@ -11,7 +12,7 @@ export function manques(e) {
   if (e.noeuds.length < 2) return ['les nœuds (Nouvelle étude)'];
   if (!e.section) r.push('la section droite');
   if (!e.liaisons.some(function (l) { return l.type !== 'rotule'; })) r.push('les liaisons');
-  var charge = e.charges.length || e.liaisons.some(function (l) { return (l.type === 'deplacement' || l.type === 'rotation') && l.valeur; });
+  var charge = e.charges.length || (e.alternance && e.alternance.q) || e.liaisons.some(function (l) { return (l.type === 'deplacement' || l.type === 'rotation') && l.valeur; });
   if (!charge) r.push('les charges');
   return r;
 }
@@ -106,9 +107,19 @@ export function estMecanisme(e) {
 export function resoudre(e) {
   var m = manques(e);
   if (m.length) return { etat: 'incomplet', manques: m, message: 'Pour calculer, il manque : ' + m.join(', ') + '.' };
-  if (estDeviee(e)) return resoudreDeviee(e);
+  if (estDeviee(e)) { var d = resoudreDeviee(e); if (e.alternance && e.alternance.q && d.etat === 'ok') d.alternanceRefusee = 'La charge variable travée par travée n’est calculée qu’en flexion plane : elle n’est pas comptée ici.'; return d; }
+  if (e.alternance && e.alternance.q) return resoudreAlterne(e);
   var mod = versMoteur(e), r = calculerPlan(e, mod);
   return r.etat ? r : lireResultats(e, mod, r);
+}
+/** Charge variable q sur toutes les travées pour les résultats affichés, plus l'enveloppe des dispositions travée par travée. */
+function resoudreAlterne(e) {
+  var q = e.alternance.q, base = avecNoeuds(e, versMoteur(e)), n = travees(e).length;
+  var mod = avecCharge(e, base, Array.from({ length: n }, function (v, k) { return k; }), q), r = calculerPlan(e, mod);
+  if (r.etat) return r;
+  var res = lireResultats(e, mod, r), env = enveloppe(e, base, q, function (m) { var z = calculerPlan(e, m); return z.etat ? null : z; });
+  if (env) res.alternance = { env: env, resume: resumeEnveloppe(e, env) };
+  return res;
 }
 /** Calcul d'un plan par le moteur ; en cas d'échec, { etat, message }. */
 function calculerPlan(e, mod) {

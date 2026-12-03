@@ -6,7 +6,7 @@ import { lireNombre, nombreObligatoire, fr, frCourt, pourChamp, afficheurs, UNIT
 import {
   LIAISONS, CHARGES, etudeVide, materiauBibliotheque, longueur, numero, noeud, creerNoeuds, ajouterNoeud, deplacerNoeud, modifierAbscisses,
   sectionElement, sectionAuPoint, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
-  supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier, poserOrientation, DIRECTIONS
+  supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier, poserOrientation, DIRECTIONS, poserAlternance, retirerAlternance
 } from './etude.js';
 import { creerHistorique } from './historique.js';
 import { EXEMPLES } from './exemples.js';
@@ -34,7 +34,7 @@ const ModeleRDM = {
   sectionElement, sectionAuPoint, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier,
   creerHistorique, manques, versMoteur, estMecanisme, estDeviee, resoudre, massePoutre, valeursEnUnPoint, construireNotice,
-  poserOrientation, DIRECTIONS,
+  poserOrientation, DIRECTIONS, poserAlternance, retirerAlternance,
   estFle, lireFle, ecrireFle, octetsFle, sauvegarder, relireSauvegarde, effacerSauvegarde, longueurReference, EXEMPLES,
   TAILLES, CLE_REGLAGES, reglagesDefaut, reglagesFaciles, validerReglages, lireAdresse, ecrireAdresse, lireReglages, garderReglages, oublierReglages,
   tailleTexte, echelle, couleursDessin, couleursInterface, nomsCouleurs, creerPlan, positionsAutour, traitRappel,
