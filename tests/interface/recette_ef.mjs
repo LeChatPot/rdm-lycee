@@ -83,7 +83,7 @@ console.log('\nThermique et plaques');
   await page.click('#onglet-modele'); await etape('charges'); await page.click('[data-regime=transitoire]'); await ecrire('duree', '600'); await ecrire('Ti', '0'); await pret(); await page.click('#onglet-carte'); ok(await page.isVisible('#instant'), 'curseur du temps');
   await page.evaluate(() => { const i = document.querySelector('#instant'); i.value = '6'; i.dispatchEvent(new Event('input', { bubbles: true })); }); ok((await texte('#texteInstant')) === 't = 60 s' && (await resultat('Instant')).startsWith('60 s'), 'instant choisi : ' + await texte('#texteInstant')); await photo('F62_transitoire');
 }
-const attendusTP = { 9: 'Chaleur qui traverse', 10: 'Température de 0 à 10', 11: 'Température de 53,1', 12: 'À 60 s', 13: 'Flèche maximale −0,85', 14: 'Flèche maximale −0,61', 15: 'Température de 52,76 à 59,05', 16: 'Température de −9,386 à 18,27' };
+const attendusTP = { 9: 'Chaleur qui traverse', 10: 'Température de 0 à 10', 11: 'Température de 53,1', 12: 'À 60 s', 13: 'Flèche maximale −0,85', 14: 'Flèche maximale −0,61', 15: 'Température de 52,76 à 59,05', 16: 'Température de −9,386 à 18,27', 17: 'Température de 66,29 à 482,9', 18: 'À 1 000 s' };
 for (const i of Object.keys(attendusTP)) {
   await exemple(i); ok((await texte('#message')).includes(attendusTP[i]), 'exemple ' + i + ' : ' + await texte('#message')); const x = await recouvre(); ok(!x.length, 'exemple ' + i + ' : rien ne se recouvre ' + x.join(' ; ')); await photo('F64_' + i);
   await page.click('#onglet-carte'); const y = await recouvre(); ok(!y.length, 'exemple ' + i + ' carte ' + y.join(' ; ')); await photo('F65_' + i + '_carte');
@@ -113,6 +113,21 @@ await exemple(9); await page.click('#onglet-carte'); await page.click('#voirDire
   await page.click('#onglet-carte'); ok(await page.locator('#dessin .bordZone').count() === 2, 'carte : bord des zones en tirets'); const x = await recouvre(); ok(!x.length, 'carte : rien ne se recouvre ' + x.join(' ; ')); await photo('F71_zones_carte');
   const p = await ouvrirPage(1366, 768, {}, '?mode=facile'); await p.click('#b-exemples2'); await p.click('[data-exemple="16"]'); await pret(p);
   const y = (await recouvre(p)).concat(await depasse(p)); ok(!y.length, 'facile : rien ne se recouvre ' + y.join(' ; ')); ok((await texte('#resultats', p)).includes('Autres matériaux : Zone 1 : Isolant (manuel)'), 'facile : description des zones'); await photo('F72_zones_facile', p);
+}
+
+{ // rayonnement vers un milieu infini (TS NL1, TT NL2)
+  console.log('\nRayonnement');
+  await exemple(17); await page.click('#onglet-modele');
+  ok(await page.locator('#dessin .traitRayon').count() >= 2 && await page.locator('#dessin .traitConvection').count() >= 2, 'rayonnement dessiné (zigzag), distinct de la convection');
+  ok((await page.textContent('#dessin')).replace(/[  ]/g, ' ').includes('ε = 0,8, milieu 500 °C'), 'valeurs du rayonnement écrites sur le dessin');
+  ok((await texte('#resultats')).includes('rayonnement vers un milieu'), 'hypothèses : rayonnement'); ok((await texte('#resultats')).includes('1 389 W/m²') || (await texte('#resultats')).includes('1 388,6'), 'TS NL1 : φ ≈ 1 389 W/m² ' + await resultat('Chaleur reçue, côté 2–3'));
+  await photo('F73_rayonnement_modele');
+  await etape('charges'); await page.click('[data-outil=charge-rayonnement]'); ok((await texte('#outil')).includes('ε'), 'outil rayonnement : ' + await texte('#outil'));
+  await page.fill('[data-outilchamp=eps]', '1.5'); await cote('0-0s'); ok((await texte('#message')).includes('émissivité'), 'ε > 1 refusée : ' + await texte('#message'));
+  await page.fill('[data-outilchamp=eps]', '0.5'); await page.fill('[data-outilchamp=Tinf]', '20'); await cote('0-0s'); await pret(); ok(await page.locator('#dessin .traitRayon').count() > 4, 'rayonnement posé par l’outil');
+  await page.keyboard.press('Escape'); await page.click('#b-annuler'); await pret(); ok(await page.locator('#dessin .traitRayon').count() >= 2 && (await texte('#message')).includes('66,29'), 'Annuler');
+  await exemple(18); await page.click('#onglet-carte'); ok(await page.isVisible('#instant'), 'TT NL2 : curseur du temps'); const x = await recouvre(); ok(!x.length, 'TT NL2 carte : rien ne se recouvre ' + x.join(' ; ')); await photo('F74_rayonnement_transitoire');
+  await page.click('#onglet-modele'); const y = await recouvre(); ok(!y.length, 'TT NL2 modèle (rayonnement et convection sur le même côté) : rien ne se recouvre ' + y.join(' ; ')); await photo('F75_rayonnement_convection');
 }
 
 console.log('\nÉcrans, lecture facilitée, clavier');
