@@ -198,11 +198,28 @@ function resoudreDeviee(e) {
   }
   /** Moments quadratiques et bord selon les axes principaux de calcul. */
   function principal(s) { var t = M.inertiesTournees(s.Iz, s.Iy, s.Iyz || 0, th); return { I1: t.I1, I2: t.I2, bord: th ? M.tournerBord(s.bord, th) : s.bord }; }
-  function contrainte(x, M1, M2) {
-    return Math.max.apply(null, sectionsEn(x).map(function (s) { var p = principal(s), c = M.contraintesSection(p.bord, M1, M2, p.I1, p.I2); return Math.max(Math.abs(c.max), Math.abs(c.min)); }));
+  /** |σ| maximale de chaque matériau de la section (section en plusieurs matériaux : n × σ homogénéisée sur le bord de ce matériau). */
+  function parMatiere(s, M1, M2) {
+    var p = principal(s);
+    if (!s.matieres) { var c = M.contraintesSection(p.bord, M1, M2, p.I1, p.I2); return [{ nom: null, val: Math.max(Math.abs(c.max), Math.abs(c.min)) }]; }
+    return s.matieres.map(function (q) {
+      var b = th ? M.tournerBord({ points: q.points, cercles: [] }, th) : { points: q.points, cercles: [] }, c = M.contraintesSection(b, M1, M2, p.I1, p.I2);
+      return { nom: q.nom, f: q.f, nomF: q.nomF, val: q.n * Math.max(Math.abs(c.max), Math.abs(c.min)) };
+    });
+  }
+  var suivi = {}; // maximum de chaque matériau le long de la poutre
+  function contrainte(x, M1, M2, noter) {
+    var m = 0;
+    sectionsEn(x).forEach(function (s) {
+      parMatiere(s, M1, M2).forEach(function (q) {
+        if (q.val > m) m = q.val;
+        if (noter && q.nom && (!suivi[q.nom] || q.val > suivi[q.nom].max)) suivi[q.nom] = { nom: q.nom, f: q.f, nomF: q.nomF, max: q.val, x: x };
+      });
+    });
+    return m;
   }
   var f = e1.x.map(function (x, i) { return Math.hypot(e1.v[i], e2.v[i]); });
-  var sDev = e1.x.map(function (x, i) { return contrainte(x, e1.Mf[i], e2.Mf[i]); });
+  var sDev = e1.x.map(function (x, i) { return contrainte(x, e1.Mf[i], e2.Mf[i], true); });
   // paires (axe 1, axe 2) ramenées aux axes y, z de la section
   var PAIRES = [['v', 'w'], ['th', 'thz'], ['T', 'Tz'], ['Mf', 'My']];
   function ramener(o, o2) {
@@ -259,6 +276,7 @@ function resoudreDeviee(e) {
     fleche: { verticale: g[0], horizontale: g[1], angle: fm.val > 1e-12 ? Math.atan2(g[1], -g[0]) * 180 / Math.PI : null },
     axeNeutre: { x: ext.sDev.xmax, angle: an },
     principal: th ? { theta: th * 180 / Math.PI, I1: ap.I1, I2: ap.I2 } : null,
+    materiaux: Object.keys(suivi).length ? Object.keys(suivi).map(function (k) { return suivi[k]; }) : null,
     equilibre2: r2.equilibre, plan2: res2
   };
   // cornière droite sous charges verticales : ce que donnerait le calcul plan avec Iz seul (RDM 7 – Flexion)

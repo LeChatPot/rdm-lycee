@@ -204,3 +204,25 @@ test('enregistrement pour RDM 7 refusé en flexion déviée (RDM 7 – Flexion e
   const e = D.EXEMPLES.find(q => q.nom.startsWith('Panne')).creer();
   assert.throws(() => D.ecrireFle(e, 'panne.fle', '01/01/2027'), /flexion déviée/);
 });
+
+// Section en plusieurs matériaux : poutre en bois C24 100 × 200 renforcée d'un plat d'acier S235 10 × 200 boulonné sur le côté.
+// Section homogénéisée en bois (n = 210 000 / 11 000, NF EN 1993-1-1 et NF EN 338) par Huygens ; contrainte de l'acier = n × σ homogénéisée.
+test('section bois et acier (page Sections) en flexion déviée : contrainte de chaque matériau', async () => {
+  const { homogeneiser } = await import('../src/section/mixte.js');
+  const { versDefinitionMixte } = await import('../src/section/etude_mixte.js');
+  const rect = (x, y, b, h, mat) => ({ type: 'poly', mat, pts: [[x, y], [x + b, y], [x + b, y + h], [x, y + h]].map(([a, c]) => ({ x: a, y: c, r: 0 })) });
+  const s = { contours: [rect(-50, 0, 100, 200, 'C24'), rect(50, 0, 10, 200, 'S235')] }, h = homogeneiser(s), def = versDefinitionMixte(s, h, 'Bois et plat');
+  const n = 210000 / 11000, Ah = 20000 + n * 2000, zG = n * 2000 * 55 / Ah;
+  const Iz = (100 * 200 ** 3 + n * 10 * 200 ** 3) / 12, Iy = 200 * 100 ** 3 / 12 + 20000 * zG ** 2 + n * (200 * 10 ** 3 / 12 + 2000 * (55 - zG) ** 2);
+  proche(def.Iz * 1e4, Iz, 'Iz homogénéisé'); proche(def.Iy * 1e4, Iy, 'Iy homogénéisé'); assert.equal(def.Iyz, 0);
+  const e = D.etudeVide(); D.creerNoeuds(e, [0, 2]); e.materiau = bois; D.poserSection(e, def);
+  D.poserLiaison(e, e.noeuds[0].id, 'encastrement'); D.poserForce(e, e.noeuds[1].id, -1000, 0, undefined, 500);
+  const r = D.resoudre(e), L = 2, E = 11e9, mm4 = 1e-12; assert.equal(r.etat, 'ok');
+  proche(r.valeur(L).v, -1000 * L ** 3 / (3 * E * Iz * mm4), 'v = F L³ / 3 E Iz*'); proche(r.valeur(L).w, 500 * L ** 3 / (3 * E * Iy * mm4), 'w = F L³ / 3 E Iy*');
+  // |σ| à l'encastrement = L·|Fy·y/Iz + Fz·z/Iy| aux sommets de chaque matériau
+  const sig = (zs, k) => k * Math.max(...[-100, 100].flatMap(y => zs.map(z => Math.abs(L * (-1000 * y * 1e-3 / (Iz * mm4) + 500 * (z - zG) * 1e-3 / (Iy * mm4))))));
+  const sb = sig([-50, 50], 1), sa = sig([50, 60], n), m = r.deviee.materiaux;
+  proche(m.find(q => /Bois/.test(q.nom)).max, sb, 'σ bois'); proche(m.find(q => /Acier/.test(q.nom)).max, sa, 'σ acier = n × σ homogénéisée');
+  proche(r.sigmaMax, Math.max(sa, sb), 'contrainte maximale');
+  assert.equal(m.find(q => /Acier/.test(q.nom)).f, 235e6, 'limite de l\'acier : fy');
+});

@@ -184,6 +184,8 @@ export function section(def) {
     if (def.Iy > 0) s.Iy = def.Iy * 1e4;
     if (def.Iyz) s.Iyz = def.Iyz * 1e4;
     if (Array.isArray(def.trace)) s.points = [].concat.apply([], def.trace.map(function (l) { return l.map(function (p) { return [p[1], p[0]]; }); }));
+    // section en plusieurs matériaux (page Sections) : bord de chaque matériau et coefficient n = E / E de référence
+    if (def.mixte && Array.isArray(def.mixte.parts)) s.matieres = def.mixte.parts.map(function (q) { return { nom: q.nom, n: q.n, f: q.f, nomF: q.nomF, points: q.points.map(function (p) { return [p[1], p[0]]; }) }; });
     s.description = (def.nom || 'Section quelconque') + ' (A = ' + def.A + ' cm², Iz = ' + def.Iz + ' cm⁴)';
   } else {
     throw new Error('Type de section inconnu : ' + t);
@@ -195,6 +197,7 @@ export function section(def) {
     A: s.A * mm * mm, Iz: s.Iz * Math.pow(mm, 4), h: s.h * mm,
     vsup: s.vsup * mm, vinf: s.vinf * mm, description: s.description, profil: s.profil,
     Iy: s.Iy > 0 ? s.Iy * Math.pow(mm, 4) : null, Iyz: (s.Iyz || 0) * Math.pow(mm, 4),
+    matieres: s.matieres ? s.matieres.map(function (q) { return { nom: q.nom, n: q.n, f: q.f * 1e6, nomF: q.nomF, points: q.points.map(function (p) { return [p[0] * mm, p[1] * mm]; }) }; }) : null,
     bord: (s.points || s.cercles) ? {
       points: (s.points || []).map(function (p) { return [p[0] * mm, p[1] * mm]; }),
       cercles: (s.cercles || []).map(function (c) { return [c[0] * mm, c[1] * mm, c[2] * mm]; })

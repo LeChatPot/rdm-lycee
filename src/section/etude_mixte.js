@@ -6,7 +6,7 @@
    ===================================================================== */
 import { fr, frCourt } from '../modele/nombres.js';
 import { integralesContour, enveloppe, ligneBrisee } from './geometrie.js';
-import { MATERIAUX_SECTION, estMixte, homogeneiser, contraintesMixtes, fissurer, verifierMixte } from './mixte.js';
+import { MATERIAUX_SECTION, estMixte, homogeneiser, contraintesMixtes, fissurer, verifierMixte, bordsParMateriau } from './mixte.js';
 import { sectionVide } from './etude.js';
 
 var arr = function (v) { return +(+v).toPrecision(10); };
@@ -119,7 +119,9 @@ export function tableauHomogene(e, h) {
 /** Section envoyée à Flexion et Ossatures : homogénéisée dans le matériau qu'on y choisira. */
 export function versDefinitionMixte(e, h, nom) {
   var r = MATERIAUX_SECTION[h.ref], trace = e.contours.map(function (q) { return ligneBrisee(q, 6).map(function (p) { return [+(p.x - h.x).toFixed(2), +(p.y - h.y).toFixed(2)]; }); });
-  return { type: 'quelconque', nom: nom, A: arr(h.A / 100), Iz: arr(h.Iz / 1e4), vsup: arr(h.haut), vinf: arr(h.bas), trace: trace, contours: JSON.parse(JSON.stringify(e.contours)),
-    mixte: { ref: h.ref, nomRef: r.nom, Eref: r.E, texte: 'section en plusieurs matériaux, homogénéisée en ' + r.nom + ' (E = ' + fr(r.E) + ' MPa)' } };
+  // Iy, Iyz homogénéisés et bord de chaque matériau (repère en G) : flexion déviée, contrainte de chaque matériau = n × σ homogénéisée
+  var parts = bordsParMateriau(e, h).map(function (q) { return { mat: q.mat, nom: q.nom, n: arr(q.n), f: q.f, nomF: q.nomF, points: q.pts.map(function (p) { return [+(p.x - h.x).toFixed(2), +(p.y - h.y).toFixed(2)]; }) }; });
+  return { type: 'quelconque', nom: nom, A: arr(h.A / 100), Iz: arr(h.Iz / 1e4), Iy: arr(h.Iy / 1e4), Iyz: arr((h.Iyz || 0) / 1e4), vsup: arr(h.haut), vinf: arr(h.bas), trace: trace, contours: JSON.parse(JSON.stringify(e.contours)),
+    mixte: { ref: h.ref, nomRef: r.nom, Eref: r.E, texte: 'section en plusieurs matériaux, homogénéisée en ' + r.nom + ' (E = ' + fr(r.E) + ' MPa)', parts: parts } };
 }
 export { estMixte, MATERIAUX_SECTION };

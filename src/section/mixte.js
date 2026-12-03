@@ -104,6 +104,16 @@ function bordMatiere(s, h, k) {
   s.contours.forEach(function (c, j) { if (h.modules[j].parent === k) polyM(c).forEach(function (p) { l.push(p); }); });
   return l;
 }
+/** Bord de chaque matériau (pour ses contraintes) : [{ mat, nom, n, f, nomF, pts: [{x, y}] }], un élément par matériau. */
+export function bordsParMateriau(s, h) {
+  var parMat = {};
+  s.contours.forEach(function (c, k) {
+    if (c.trou) return;
+    var m = MATERIAUX_SECTION[c.mat], q = parMat[c.mat] || (parMat[c.mat] = { mat: c.mat, nom: m.nom, n: h.n[c.mat], f: m.f, nomF: m.nomF, pts: [] });
+    bordMatiere(s, h, k).forEach(function (p) { q.pts.push(p); });
+  });
+  return Object.keys(parMat).map(function (k) { return parMat[k]; });
+}
 /** Contraintes normales (MPa) de la section homogénéisée : efforts { N (N), Mz, My (N·mm) }, mêmes conventions que la page
  *  (σ = N/A − y·Mz/Iz en section symétrique). Retourne par matériau { mat, nom, n, max, min, ou } et la fonction sigma(x, y, mat). */
 export function contraintesMixtes(s, h, e) {
