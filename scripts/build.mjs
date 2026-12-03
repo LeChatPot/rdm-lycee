@@ -77,7 +77,7 @@ export function construireSections() {
 }
 /** Produit la page Éléments finis autonome (dist/elements_finis.html). */
 export function construireEf() {
-  MODULES.ef = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/materiaux.js', '../moteur/sections.js', '../section/geometrie.js', '../section/maillage.js', '../section/etude.js', '../thermique/materiaux.js', 'solveur.js', 'elasticite.js', 'thermique.js', 'plaque.js', 'etude.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/bandes.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/aide_clavier.js', 'app.js'];
+  MODULES.ef = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/materiaux.js', '../moteur/sections.js', '../section/geometrie.js', '../section/maillage.js', '../section/maillage_mixte.js', '../section/etude.js', '../thermique/materiaux.js', 'solveur.js', 'elasticite.js', 'thermique.js', 'plaque.js', 'zones.js', 'etude.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/bandes.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/aide_clavier.js', 'app.js'];
   const code = `(function () {\n'use strict';\n${assembler('ef')}\n})();\n`;
   if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code éléments finis');
   return lire('src', 'ef', 'index.html')

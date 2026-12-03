@@ -16,7 +16,7 @@ function distSegMixte(p, a, b) {
 }
 function aireMixte(l) { var s = 0; l.forEach(function (p, i) { var q = l[(i + 1) % l.length]; s += p.x * q.y - q.x * p.y; }); return Math.abs(s / 2); }
 
-/** Maillage : { noeuds: [{x, y}], tri: [[6 nœuds]], piece: [indice du contour plein de chaque triangle], bord: [{ a, m, b }] } ou null.
+/** Maillage : { noeuds: [{x, y}], tri: [[6 nœuds]], piece: [indice du contour plein de chaque triangle], bord: [{ a, m, b, cle « contour-côté » }] } ou null.
  *  nb : nombre de triangles visé ; A : aire réelle de la section. */
 export function maillerMixte(s, nb, A) {
   var ct = orienter(s), h0 = Math.sqrt(A / nb * 2.31);
@@ -28,10 +28,10 @@ export function maillerMixte(s, nb, A) {
   ct.forEach(function (c) { c.aretes.forEach(function (e) { var p = pointArete(e, 0); X0 = Math.min(X0, p.x, p.y); X1 = Math.max(X1, p.x, p.y); }); });
   var tol = 1e-7 * Math.max(1, X1 - X0);
   function sommet(p) { for (var i = 0; i < V.length; i++) if (Math.abs(V[i].x - p.x) < tol && Math.abs(V[i].y - p.y) < tol) return i; V.push({ x: p.x, y: p.y }); return V.length - 1; }
-  ct.forEach(function (c) {
+  ct.forEach(function (c, ic) {
     c.aretes.forEach(function (e) {
       var m = e.t === 'l' ? 1 : Math.max(2, Math.ceil(Math.abs(e.d1 - e.d0) / (Math.PI / 2) * 6));
-      for (var i = 0; i < m; i++) brut.push({ a: sommet(pointArete(e, i / m)), b: sommet(pointArete(e, (i + 1) / m)), e: e, ta: i / m, tb: (i + 1) / m });
+      for (var i = 0; i < m; i++) brut.push({ a: sommet(pointArete(e, i / m)), b: sommet(pointArete(e, (i + 1) / m)), e: e, k: ic, ta: i / m, tb: (i + 1) / m });
     });
   });
   // 2. un segment droit qui porte le sommet d'une autre pièce est coupé là ; les segments en double ne comptent qu'une fois
@@ -44,7 +44,7 @@ export function maillerMixte(s, nb, A) {
     for (var k = 0; k + 1 < suite.length; k++) {
       var u = suite[k], v = suite[k + 1], cle = Math.min(u.i, v.i) + '_' + Math.max(u.i, v.i);
       if (vus[cle]) continue; vus[cle] = true;
-      segs.push({ a: u.i, b: v.i, e: g.e, ta: g.ta + (g.tb - g.ta) * u.t, tb: g.ta + (g.tb - g.ta) * v.t });
+      segs.push({ a: u.i, b: v.i, e: g.e, k: g.k, ta: g.ta + (g.tb - g.ta) * u.t, tb: g.ta + (g.tb - g.ta) * v.t });
     }
   });
   // 3. points sur chaque segment, espacés selon l'épaisseur de matière voisine (au plus h0)
@@ -63,7 +63,7 @@ export function maillerMixte(s, nb, A) {
     for (var i = 1; i <= n; i++) {
       var j = i === n ? g.b : pts.length;
       if (i < n) { var q = lieu(g, i / n); pts.push({ x: q.x, y: q.y }); }
-      bord.push({ a: prec, b: j, e: g.e, ta: g.ta + (g.tb - g.ta) * (i - 1) / n, tb: g.ta + (g.tb - g.ta) * i / n }); prec = j;
+      bord.push({ a: prec, b: j, e: g.e, k: g.k, ta: g.ta + (g.tb - g.ta) * (i - 1) / n, tb: g.ta + (g.tb - g.ta) * i / n }); prec = j;
     }
   });
   for (var essai = 0; essai < 12; essai++) {
@@ -98,7 +98,7 @@ export function maillerMixte(s, nb, A) {
     bord.forEach(function (q) {
       if (manque.indexOf(q) < 0) { nouveau.push(q); return; }
       var tm = (q.ta + q.tb) / 2, p = pointArete(q.e, tm), j = pts.length; pts.push({ x: p.x, y: p.y });
-      nouveau.push({ a: q.a, b: j, e: q.e, ta: q.ta, tb: tm }, { a: j, b: q.b, e: q.e, ta: tm, tb: q.tb });
+      nouveau.push({ a: q.a, b: j, e: q.e, k: q.k, ta: q.ta, tb: tm }, { a: j, b: q.b, e: q.e, k: q.k, ta: tm, tb: q.tb });
     });
     bord = nouveau;
   }
@@ -121,6 +121,6 @@ function finirMixte(P, T, bord, piece) {
   var num = {}, l = [];
   tri = tri.map(function (t) { return t.map(function (i) { if (num[i] === undefined) { num[i] = l.length; l.push(noeuds[i]); } return num[i]; }); });
   // côtés du bord et des interfaces (sommets et milieu), pour corriger le cisaillement au bord
-  var cotes = bord.map(function (q) { return { a: num[q.a], m: num[mil[Math.min(q.a, q.b) + '_' + Math.max(q.a, q.b)]], b: num[q.b] }; }).filter(function (c) { return c.a !== undefined && c.b !== undefined && c.m !== undefined; });
+  var cotes = bord.map(function (q) { return { a: num[q.a], m: num[mil[Math.min(q.a, q.b) + '_' + Math.max(q.a, q.b)]], b: num[q.b], cle: q.k + '-' + q.e.cle }; }).filter(function (c) { return c.a !== undefined && c.b !== undefined && c.m !== undefined; });
   return { noeuds: l, tri: tri, piece: pieces, bord: cotes };
 }

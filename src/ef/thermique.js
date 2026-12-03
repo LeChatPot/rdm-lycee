@@ -1,8 +1,8 @@
 /* =====================================================================
    Éléments finis – conduction de la chaleur dans une pièce plane
    (épaisseur t) ou de révolution (axe y vertical, x = rayon).
-   Triangles à 6 nœuds, matériau homogène isotrope, conductivité
-   constante. Régime permanent, ou transitoire (méthode θ en temps).
+   Triangles à 6 nœuds, matériau isotrope ; conductivité et capacité
+   constantes, ou propres à chaque triangle (pièce en plusieurs matériaux). Régime permanent, ou transitoire (méthode θ en temps).
    Conditions : température imposée, flux imposé, convection
    φ = h (Tf − T), source dans la matière, source en un point.
    Unités d'entrée : mm, °C, W/(m·K), W/(m²·K), W/m², W/m³, J/(m³·K), s.
@@ -17,18 +17,19 @@ var PB = [[-Math.sqrt(0.6), 5 / 9], [0, 8 / 9], [Math.sqrt(0.6), 5 / 9]].map(fun
 function poidsTh(p, x) { return p.type === 'THA' ? 2 * Math.PI * x : p.t; }
 
 /** Calcul. p : { type 'TH' ou 'THA', maillage { noeuds, tri, bord }, lambda, t (mm), rhoc (J/(m³·K)), Q (W/m³),
+ *  lambdas et rhocs (facultatifs) : valeurs de chaque triangle, à la place de lambda et rhoc,
  *  imposees [{ n, T }], bords [{ b (côté du maillage), h, Tf, q }], sources [{ n, P (W) }],
  *  transitoire { duree (s), pas, theta, Ti (°C) } ou null }.
  *  Retourne { ok, T, histoire [{ t, T }], qx, qy (W/m², par nœud), entrees [{ b, W }] (chaleur reçue par chaque bord), recu (W aux nœuds imposés) }. */
 export function calculerThermique(p) {
-  var m = p.maillage, n = m.noeuds.length, k = p.lambda * 1e-3, Q = (p.Q || 0) * 1e-9, rc = (p.rhoc || 0) * 1e-9, tr = p.transitoire || null;
+  var m = p.maillage, n = m.noeuds.length, k0 = p.lambda * 1e-3, Q = (p.Q || 0) * 1e-9, rc0 = (p.rhoc || 0) * 1e-9, rc = rc0, tr = p.transitoire || null;
   var fixe = new Map(), Tf = new Float64Array(n);
   (p.imposees || []).forEach(function (q) { if (!fixe.has(q.n)) { fixe.set(q.n, q.T); Tf[q.n] = q.T; } });
   if (!fixe.size && !(p.bords || []).some(function (b) { return b.h > 0; }) && !tr) return { ok: false, message: 'La température n\'est fixée nulle part : impose une température ou pose une convection.' };
-  if (tr && !(rc > 0)) return { ok: false, message: 'Régime transitoire : donne la masse volumique et la capacité thermique du matériau.' };
+  if (tr && !(p.rhocs ? p.rhocs.every(function (v) { return v > 0; }) : rc > 0)) return { ok: false, message: 'Régime transitoire : donne la masse volumique et la capacité thermique du matériau.' };
   // matrices élémentaires : conduction K, capacité C, second membre F
-  var el = m.tri.map(function (t) {
-    var K = [], C = [], F = new Float64Array(6), a, b;
+  var el = m.tri.map(function (t, it) {
+    var K = [], C = [], F = new Float64Array(6), a, b, k = p.lambdas ? p.lambdas[it] * 1e-3 : k0, rc = p.rhocs ? p.rhocs[it] * 1e-9 : rc0;
     for (a = 0; a < 6; a++) { K.push(new Float64Array(6)); C.push(new Float64Array(6)); }
     PG.forEach(function (q, g) {
       var z = enPointEF(m, t, FG[g]), w = q[2] * z.d * poidsTh(p, z.x);
@@ -108,16 +109,17 @@ export function calculerThermique(p) {
   var fl = flux(p, m, T);
   return { ok: true, type: p.type, T: T, histoire: histoire, qx: fl.qx, qy: fl.qy, entrees: entrees, recu: recu, source: el.reduce(function (a, e) { return e.bord ? a : a + e.F.reduce(function (s, v) { return s + v; }, 0); }, 0) + (p.sources || []).reduce(function (a, s) { return a + s.P; }, 0), noeuds: n, triangles: m.tri.length };
 }
-/** Densité de flux −λ grad T (W/m²) par nœud : moyenne des triangles voisins. */
+/** Densité de flux −λ grad T (W/m²) par nœud : moyenne des triangles voisins (chacun avec sa conductivité). */
 export function flux(p, m, T) {
   var n = m.noeuds.length, qx = new Float64Array(n), qy = new Float64Array(n), c = new Float64Array(n), L = [[0, 0], [1, 0], [0, 1], [0.5, 0], [0.5, 0.5], [0, 0.5]];
-  m.tri.forEach(function (t) {
+  m.tri.forEach(function (t, it) {
+    var lam = p.lambdas ? p.lambdas[it] : p.lambda;
     L.forEach(function (q, a) {
       var r = q[0], s = q[1], u = 1 - r - s, f = { N: null, r: [1 - 4 * u, 4 * r - 1, 0, 4 * (u - r), 4 * s, -4 * s], s: [1 - 4 * u, 0, 4 * s - 1, -4 * r, 4 * r, 4 * (u - s)] }, xr = 0, xs = 0, yr = 0, ys = 0, i, N = m.noeuds;
       for (i = 0; i < 6; i++) { xr += f.r[i] * N[t[i]].x; xs += f.s[i] * N[t[i]].x; yr += f.r[i] * N[t[i]].y; ys += f.s[i] * N[t[i]].y; }
       var d = xr * ys - xs * yr, gx = 0, gy = 0;
       for (i = 0; i < 6; i++) { gx += (f.r[i] * ys - f.s[i] * yr) / d * T[t[i]]; gy += (f.s[i] * xr - f.r[i] * xs) / d * T[t[i]]; }
-      qx[t[a]] -= p.lambda * gx * 1e3; qy[t[a]] -= p.lambda * gy * 1e3; c[t[a]] += 1;
+      qx[t[a]] -= lam * gx * 1e3; qy[t[a]] -= lam * gy * 1e3; c[t[a]] += 1;
     });
   });
   for (var i = 0; i < n; i++) { qx[i] /= c[i]; qy[i] /= c[i]; }

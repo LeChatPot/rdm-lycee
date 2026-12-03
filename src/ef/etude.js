@@ -18,6 +18,7 @@ import { ajouterPoint, modifierPoint, supprimerPoint, supprimerTrou } from '../s
 import { mailler } from '../section/maillage.js';
 import { calculerElasticite, conduction, forcesBord, grandeurs, affiner, valeurEn, localiser } from './elasticite.js';
 import { calculerThermique, flux } from './thermique.js';
+import { verifierZone, maillerZones, proprietesZones } from './zones.js';
 import { calculerFlexion, momentsPrincipaux } from './plaque.js';
 import { CONDUCTIVITES, SOURCE_LAMBDA } from '../thermique/materiaux.js';
 
@@ -46,7 +47,7 @@ export function materiauEf(code) {
   return { code: code, nom: m.nom, E: m.E / 1e6, nu: q[0], rho: m.rho, alpha: q[1], sigmaE: m.fk / 1e6, resistance: m.nomResistance, source: m.source + ' ; ν et α : ' + { A: 'NF EN 1999-1-1 § 3.2.5', C: 'NF EN 1992-1-1 § 3.1.3', S: 'NF EN 1993-1-1 § 3.2.6' }[code[0]] };
 }
 export function plaqueVide() {
-  return { format: FORMAT_EF, version: 1, titre: '', type: 'CP', epaisseur: 10, materiau: materiauEf('S235'), forme: null, contours: [], points: [], blocages: [], charges: [], poids: false, rotation: 0, T0: 20, dT: 0, snom: null, thermo: thermoEf('Acier'), Q: 0, transitoire: null, q: 0, finesse: 'normale', reference: null, compteur: 0 };
+  return { format: FORMAT_EF, version: 1, titre: '', type: 'CP', epaisseur: 10, materiau: materiauEf('S235'), forme: null, contours: [], points: [], blocages: [], charges: [], poids: false, rotation: 0, T0: 20, dT: 0, snom: null, thermo: thermoEf('Acier'), zones: [], Q: 0, transitoire: null, q: 0, finesse: 'normale', reference: null, compteur: 0 };
 }
 function P(l, trou) { var c = { type: 'poly', pts: l.map(function (p) { return { x: p[0], y: p[1], r: p[2] || 0 }; }) }; if (trou) c.trou = true; return c; }
 function R(x, y, b, h) { return P([[x, y], [x + b, y], [x + b, y + h], [x, y + h]]); }
@@ -157,6 +158,42 @@ export const CHARGES_EF = {
 };
 Object.keys(CHARGES_EF).forEach(function (k) { CHARGES_EF[k].famille = CHARGES_EF[k].famille || 'ela'; });
 /** Pose une liaison ; celle du même support est remplacée. v : déplacement imposé (mm), 0 par défaut. */
+/* ---------------- zones d'un autre matériau (thermique) ---------------- */
+/** Matériau de zone : nom de la bibliothèque, ou { nom, lambda, rho, cp } tapés. */
+function thermoZone(m) {
+  if (typeof m === 'string') return thermoEf(m);
+  if (!m || !(m.lambda > 0)) throw new Error('La conductivité doit être plus grande que 0.');
+  if (m.rho < 0 || m.cp < 0) throw new Error('La valeur doit être positive.');
+  return { code: '', nom: String(m.nom || 'Matériau'), lambda: m.lambda, rho: m.rho || 0, cp: m.cp || 0 };
+}
+/** Ajoute une zone rectangulaire { x, y, b, h } (mm) d'un autre matériau ; retourne son numéro (à partir de 1). */
+export function ajouterZoneEf(e, z, materiau) {
+  if (![z.x, z.y, z.b, z.h].every(function (v) { return typeof v === 'number' && isFinite(v); })) throw new Error('Il manque une valeur.');
+  var q = { id: e.compteur + 1, x: z.x, y: z.y, b: z.b, h: z.h, thermo: thermoZone(materiau) }, m = verifierZone(e, q);
+  if (m) throw new Error(m);
+  e.compteur = q.id; e.zones.push(q); return e.zones.length;
+}
+/** Modifie une zone : position ou dimensions (x, y, b, h), matériau de la bibliothèque (materiau) ou valeur tapée (lambda, rho, cp). */
+export function modifierZoneEf(e, id, o) {
+  var z = e.zones.find(function (q) { return q.id === id; });
+  if (!z) throw new Error('Zone introuvable.');
+  var n = Object.assign({}, z, { thermo: Object.assign({}, z.thermo) });
+  ['x', 'y', 'b', 'h'].forEach(function (k) { if (o[k] !== undefined) { if (typeof o[k] !== 'number' || !isFinite(o[k])) throw new Error('Il manque une valeur.'); n[k] = o[k]; } });
+  if (o.materiau) n.thermo = thermoEf(o.materiau);
+  ['lambda', 'rho', 'cp'].forEach(function (k) {
+    if (o[k] === undefined) return;
+    if (typeof o[k] !== 'number' || !isFinite(o[k])) throw new Error('Il manque une valeur.');
+    if (k === 'lambda' ? !(o[k] > 0) : o[k] < 0) throw new Error(k === 'lambda' ? 'La conductivité doit être plus grande que 0.' : 'La valeur doit être positive.');
+    if (n.thermo.code) n.thermo = { code: '', nom: n.thermo.nom + ' (modifié)', lambda: n.thermo.lambda, rho: n.thermo.rho, cp: n.thermo.cp };
+    n.thermo[k] = o[k];
+  });
+  var m = verifierZone(e, n);
+  if (m) throw new Error(m);
+  e.zones[e.zones.indexOf(z)] = n;
+}
+export function supprimerZoneEf(e, id) { var k = e.zones.findIndex(function (q) { return q.id === id; }); if (k < 0) throw new Error('Zone introuvable.'); e.zones.splice(k, 1); }
+/** Texte d'une zone. */
+export function texteZone(e, z) { return 'Zone ' + (e.zones.indexOf(z) + 1) + ' : ' + z.thermo.nom + ', λ = ' + fr(z.thermo.lambda) + ' W/(m·K), rectangle de ' + mmE(z.b) + ' × ' + mmE(z.h) + ' mm à partir de (' + mmE(z.x) + ' ; ' + mmE(z.y) + ')'; }
 export function poserBlocage(e, sur, d, v) {
   if (!supportEf(e, sur)) throw new Error('Ce côté ou ce point n\'existe pas.');
   if (!BLOCAGES_EF[d]) throw new Error('Liaison inconnue.');
@@ -232,6 +269,11 @@ export function manqueEf(e) {
     if (!e.blocages.length && !e.charges.some(function (c) { return c.type === 'convection'; }) && !e.transitoire) return 'Impose une température ou pose une convection sur un côté.';
     if (!(e.thermo.lambda > 0)) return 'Donne la conductivité λ du matériau.';
     if (e.transitoire && !(e.thermo.rho > 0 && e.thermo.cp > 0)) return 'Régime transitoire : donne la masse volumique et la capacité thermique du matériau.';
+    for (var iz = 0; iz < e.zones.length; iz++) {
+      var mz = verifierZone(e, e.zones[iz]);
+      if (mz) return 'Zone ' + (iz + 1) + ' : ' + mz.charAt(0).toLowerCase() + mz.slice(1);
+      if (e.transitoire && !(e.zones[iz].thermo.rho > 0 && e.zones[iz].thermo.cp > 0)) return 'Régime transitoire : donne la masse volumique et la capacité thermique de la zone ' + (iz + 1) + '.';
+    }
     return '';
   }
   if (fa === 'pla') { if (!e.blocages.length) return 'Pose un appui sur un côté ou un point.'; if (!e.charges.length && !e.q && !e.poids) return 'Pose une charge.'; return ''; }
@@ -328,9 +370,10 @@ function noeudsDe(e, m, cle) { var s = supportEf(e, cle); return s.genre === 'co
 /** Thermique : maillage (sans affinage automatique), températures, flux, chaleur reçue par chaque côté. */
 function resoudreTh(e) {
   var f = FINESSES[e.finesse] || FINESSES.normale, c = caracteristiques(e), sing = singularites(e), rayon = 0.35 * Math.min(2 * c.A / c.perimetre, Math.sqrt(c.A));
-  var m = mailler(e, 2 * f[1], c.A, { fixes: e.points, raffine: sing.map(function (s) { return { x: s.x, y: s.y, coef: 4 }; }) });
+  var zones = e.zones.length > 0, m = zones ? maillerZones(e, 2 * f[1], c.A) : mailler(e, 2 * f[1], c.A, { fixes: e.points, raffine: sing.map(function (s) { return { x: s.x, y: s.y, coef: 4 }; }) });
   if (!m) return { ok: false, message: 'Le maillage n\'a pas abouti : simplifie la forme.' };
   var T = e.thermo, p = { type: e.type, maillage: m, lambda: T.lambda, t: e.epaisseur, rhoc: (T.rho || 0) * (T.cp || 0), Q: e.Q || 0, imposees: [], bords: [], sources: [], transitoire: e.transitoire ? { duree: e.transitoire.duree, pas: e.transitoire.pas, Ti: e.transitoire.Ti } : null };
+  if (zones) { var pz = proprietesZones(e, m); p.lambdas = pz.lambdas; p.rhocs = pz.rhocs; }
   e.blocages.forEach(function (b) { noeudsDe(e, m, b.sur).forEach(function (i) { p.imposees.push({ n: i, T: b.v || 0 }); }); });
   e.charges.forEach(function (q) {
     if (q.type === 'source') { p.sources.push({ n: noeudsDe(e, m, q.sur)[0], P: q.P }); return; }
@@ -348,6 +391,8 @@ function resoudreTh(e) {
   instantEf(R0, R0.instant);
   var vol = e.type === 'THA' ? 2 * Math.PI * c.A * c.x : c.A * e.epaisseur;
   R0.masse = vol * (T.rho || 0) * 1e-9;
+  // zones : leur matériau remplace celui de la pièce (zones qui ne se chevauchent pas)
+  e.zones.forEach(function (z) { var v = e.type === 'THA' ? 2 * Math.PI * z.b * z.h * (z.x + z.b / 2) : z.b * z.h * e.epaisseur; R0.masse += v * ((z.thermo.rho || 0) - (T.rho || 0)) * 1e-9; });
   return R0;
 }
 /** Thermique transitoire : résultats à l'instant numéro k. */
@@ -450,6 +495,7 @@ export function decrirePlaque(e) {
   var fa = familleEf(e.type), th = e.thermo, t = [TYPES_EF[e.type].nom + (e.type === 'CP' || e.type === 'TH' || e.type === 'PLA' ? ', épaisseur ' + fr(e.epaisseur) + ' mm' : '') + '. Matériau : ' + (fa === 'th' ? th.nom + ', λ = ' + fr(th.lambda) + ' W/(m·K)' + (e.transitoire ? ', ρ = ' + fr(th.rho) + ' kg/m³, Cp = ' + fr(th.cp) + ' J/(kg·K)' : '') : e.materiau.nom + ', E = ' + fr(e.materiau.E) + ' MPa, ν = ' + fr(e.materiau.nu)) + '.'];
   if (e.forme) t.push(FORMES_EF[e.forme.cle].nom + ' : ' + FORMES_EF[e.forme.cle].params.map(function (q) { return q[1].replace(/ [a-zA-Z]\w?$/, '').toLowerCase() + ' ' + mmE(e.forme.params[q[0]]) + ' mm'; }).join(', ') + '.');
   else e.contours.forEach(function (c, k) { var nom = c.trou ? 'Trou ' + e.contours.slice(0, k + 1).filter(function (q) { return q.trou; }).length : 'Contour'; t.push(c.type === 'cercle' ? nom + ' : cercle de rayon ' + mmE(c.r) + ' mm, centre en (' + mmE(c.x) + ' ; ' + mmE(c.y) + ').' : nom + ' : ' + c.pts.length + ' points, ' + c.pts.map(function (p, i) { return (i + 1) + ' (' + mmE(p.x) + ' ; ' + mmE(p.y) + (p.r ? ', rayon ' + mmE(p.r) : '') + ')'; }).join(', ') + '.'); });
+  if (fa === 'th' && e.zones.length) t.push('Autres matériaux : ' + e.zones.map(function (z) { return texteZone(e, z); }).join(' ; ') + '.');
   if (e.points.length) t.push('Points intérieurs : ' + e.points.map(function (p) { return nomSupport(e, 'i-' + p.id).slice(-1) + ' (' + mmE(p.x) + ' ; ' + mmE(p.y) + ')'; }).join(', ') + '.');
   var nl = { ela: ['Liaisons', 'Aucune liaison.'], th: ['Températures imposées', 'Aucune température imposée.'], pla: ['Appuis', 'Aucun appui.'] }[fa];
   t.push(e.blocages.length ? nl[0] + ' : ' + e.blocages.map(function (b) { return texteBlocage(e, b); }).join(' ; ') + '.' : nl[1]);
@@ -532,7 +578,7 @@ export function annoncerPlaque(a, b) {
   b.charges.forEach(function (q) { var o = a.charges.find(function (z) { return z.id === q.id; }); if (!o) t.push('Charge posée : ' + texteCharge(b, q)); else if (JSON.stringify(o) !== JSON.stringify(q)) t.push('Charge modifiée : ' + texteCharge(b, q)); });
   if (b.blocages.length < a.blocages.length) t.push('Liaison supprimée');
   if (b.charges.length < a.charges.length) t.push('Charge supprimée');
-  if (a.materiau.nom !== b.materiau.nom || a.epaisseur !== b.epaisseur || a.type !== b.type || a.thermo.nom !== b.thermo.nom || JSON.stringify(a.transitoire) !== JSON.stringify(b.transitoire) || a.Q !== b.Q || a.q !== b.q) t.push('Données modifiées');
+  if (a.materiau.nom !== b.materiau.nom || a.epaisseur !== b.epaisseur || a.type !== b.type || a.thermo.nom !== b.thermo.nom || JSON.stringify(a.zones) !== JSON.stringify(b.zones) || JSON.stringify(a.transitoire) !== JSON.stringify(b.transitoire) || a.Q !== b.Q || a.q !== b.q) t.push('Données modifiées');
   return t.join('. ');
 }
 
@@ -555,6 +601,7 @@ export function depuisFichierEf(t) {
     var Th = o.thermo;
     if (Th && Th.code && THERMO_EF.indexOf(Th.code) >= 0) e.thermo = thermoEf(Th.code);
     else if (Th) { e.thermo = { code: '', nom: String(Th.nom || 'Matériau'), lambda: 1, rho: 0, cp: 0 }; definirEf(e, 'lambda', num(Th.lambda)); definirEf(e, 'rhoTh', num(Th.rho || 0)); definirEf(e, 'cp', num(Th.cp || 0)); }
+    (o.zones || []).forEach(function (z) { var Tz = z.thermo || {}, mz = Tz.code && THERMO_EF.indexOf(Tz.code) >= 0 ? Tz.code : { nom: Tz.nom, lambda: num(Tz.lambda), rho: num(Tz.rho || 0), cp: num(Tz.cp || 0) }; ajouterZoneEf(e, { x: num(z.x), y: num(z.y), b: num(z.b), h: num(z.h) }, mz); });
     e.Q = num(o.Q || 0); e.q = num(o.q || 0);
     if (o.transitoire) definirTransitoire(e, { duree: num(o.transitoire.duree), pas: num(o.transitoire.pas), Ti: num(o.transitoire.Ti) });
     if (o.forme && FORMES_EF[o.forme.cle]) { var f = plaqueVide(); f.type = e.type; choisirFormeEf(f, o.forme.cle, o.forme.params); if (JSON.stringify(f.contours) === JSON.stringify(e.contours)) e.forme = f.forme; }
@@ -586,6 +633,8 @@ export const EXEMPLES_EF = [
   { nom: 'Angle de mur en béton', aide: 'Thermique : au coin intérieur, le mur est plus froid (pont thermique).', famille: 'th', creer: exemple('Angle de mur en béton', 'equerre', { a: 1200, b: 1200, t: 200, r: 0 }, function (e) { e.type = 'TH'; e.epaisseur = 1000; e.thermo = thermoEf('Béton plein (2300 à 2600 kg/m³)'); poserCharge(e, 'convection', '0-2s', { h: 7.69, Tf: 20 }); poserCharge(e, 'convection', '0-3s', { h: 7.69, Tf: 20 }); poserCharge(e, 'convection', '0-0s', { h: 25, Tf: 0 }); poserCharge(e, 'convection', '0-5s', { h: 25, Tf: 0 }); }) },
   { nom: 'Pièce en L, températures imposées', aide: 'Manuel RDM 7, TS L1 : 10 °C sur le grand côté, 0 °C au bout.', famille: 'th', creer: exemple('Pièce en L (TS L1)', 'equerre', { a: 800, b: 800, t: 400, r: 0 }, function (e) { e.type = 'TH'; e.epaisseur = 1; thermo(e, 'Matériau du manuel', 1); poserBlocage(e, '0-0s', 'T', 10); poserBlocage(e, '0-4s', 'T', 0); }) },
   { nom: 'Tube chauffé, convection', aide: 'Comme TS L2 du manuel RDM 7, avec une seule couche (révolution).', famille: 'th', creer: exemple('Tube et convection (TS L2, une couche)', 'tube', { Ri: 100, Re: 300, H: 20 }, function (e) { e.type = 'THA'; thermo(e, 'Matériau du manuel', 100); poserCharge(e, 'convection', '0-3s', { h: 120, Tf: 100 }); poserCharge(e, 'convection', '0-1s', { h: 50, Tf: 20 }); }) },
+  { nom: 'Tube en deux couches', aide: 'Manuel RDM 7, TS L2 : deux matériaux, convection dedans et dehors (révolution).', famille: 'th', creer: exemple('Tube en deux couches (TS L2)', 'tube', { Ri: 100, Re: 300, H: 20 }, function (e) { e.type = 'THA'; thermo(e, 'Couche intérieure (manuel)', 100); ajouterZoneEf(e, { x: 250, y: 0, b: 50, h: 20 }, { nom: 'Couche extérieure (manuel)', lambda: 50 }); poserCharge(e, 'convection', '0-3s', { h: 120, Tf: 100 }); poserCharge(e, 'convection', '0-1s', { h: 50, Tf: 20 }); }) },
+  { nom: 'Mur brique, plâtre, isolant', aide: 'Manuel RDM 7, TS L8 : tranche de mur en trois matériaux, 20 °C dedans, −10 °C dehors.', famille: 'th', creer: exemple('Mur brique, plâtre, isolant (TS L8)', 'rectangle', { L: 230, H: 250 }, function (e) { e.type = 'TH'; e.epaisseur = 1000; thermo(e, 'Plâtre (manuel)', 0.22); ajouterZoneEf(e, { x: 0, y: 0, b: 30, h: 250 }, { nom: 'Isolant (manuel)', lambda: 0.026 }); ajouterZoneEf(e, { x: 50, y: 15, b: 160, h: 220 }, { nom: 'Brique (manuel)', lambda: 0.72 }); poserCharge(e, 'convection', '0-3s', { h: 10, Tf: 20 }); poserCharge(e, 'convection', '0-1s', { h: 25, Tf: -10 }); }) },
   { nom: 'Choc thermique', aide: 'Manuel RDM 7, TT L1 : plaque d\'acier de 50 mm dont les faces passent à 100 °C.', famille: 'th', creer: exemple('Choc thermique (TT L1)', 'rectangle', { L: 50, H: 2 }, function (e) { e.type = 'TH'; e.epaisseur = 1; thermo(e, 'Acier (valeurs de RDM 7)', 50, 7800, 450); poserBlocage(e, '0-3s', 'T', 100); poserBlocage(e, '0-1s', 'T', 100); definirTransitoire(e, { duree: 60, pas: 60, Ti: 20 }); }) },
   { nom: 'Plaque circulaire encastrée', aide: 'Manuel RDM 7, PLA 1 : un quart de plaque, deux symétries.', famille: 'pla', creer: exemple('Plaque circulaire encastrée (PLA 1)', 'disque', { R: 1000 }, function (e) { e.type = 'PLA'; mat(e, 200000, 0.3); e.epaisseur = 10; poserBlocage(e, '0-0s', 'sym'); poserBlocage(e, '0-3s', 'sym'); poserBlocage(e, '0-2a', 'enc'); e.q = -1; }) },
   { nom: 'Dalle carrée appuyée', aide: 'Dalle en béton de 4 m × 4 m, 16 cm, appuyée sur ses quatre côtés.', famille: 'pla', creer: exemple('Dalle carrée appuyée', 'rectangle', { L: 4000, H: 4000 }, function (e) { e.type = 'PLA'; e.materiau = materiauEf('C25'); e.epaisseur = 160; ['0-0s', '0-1s', '0-2s', '0-3s'].forEach(function (s) { poserBlocage(e, s, 'w'); }); e.q = -2.5; e.poids = true; }) }
