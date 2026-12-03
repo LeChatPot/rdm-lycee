@@ -118,4 +118,5 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 - [x] **Thermique en plusieurs matériaux** (zones rectangulaires, mur multicouche TS L2, TS L8).
   Critère : TS L2 du manuel à 0,1 % (Ti, Tm, Te, φri) ; mur plan en couches exact ; TS L8 entre les bornes rigoureuses ; recette verte.
 - [x] Rayonnement vers un milieu infini (TS NL1 à NL3, TT NL1, TT NL2).
-- [ ] Modes propres des plaques (PLA 2, PLA 3) ; zones de forme quelconque ; rayonnement entre deux faces de la pièce (facteurs de forme).
+- [x] Modes propres des plaques (PLA 2, PLA 3).
+- [ ] Zones de forme quelconque ; rayonnement entre deux faces de la pièce (facteurs de forme) ; modes propres en élasticité plane.
