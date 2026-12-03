@@ -101,6 +101,24 @@ await page.selectOption('#boite [name=dir]', 'verticale');
 ok((await texte(page, '#boite')).includes('Charge py'), 'direction verticale : le champ devient py');
 await page.click('#boite [data-action=annuler]');
 
+console.log('\nCornière : axes principaux inclinés, flexion déviée sous charge verticale');
+await exemple(page, 'Console en cornière');
+ok(await visible(page, '#b-vue-f'), 'cornière sans inclinaison : flexion déviée');
+ok(await page.locator('#dessin .encartCoupe .axePrincipal').count() === 2, 'encart : axes principaux 1 et 2');
+ok((await page.getAttribute('#dessin .encartCoupe', 'data-bulle')).includes('axes principaux 1 et 2 inclinés de 45'), 'bulle : axes principaux à 45°');
+await page.click('#b-vue-modele'); await photo(page, 'FD10_corniere_modele');
+await page.click('#b-vue-f');
+ok((await texte(page, '#message')).includes('L/164'), 'message : ' + await texte(page, '#message'));
+ok((await recouvre(page)).length === 0, 'aucun texte l\'un sur l\'autre : ' + (await recouvre(page)).join(' ; '));
+await photo(page, 'FD11_corniere_fleche');
+await page.click('[data-menu="Affichage"]'); await page.click('#menu button:has-text("Description")');
+const dc = await texte(page, '#panneau');
+ok(dc.includes('axes principaux de la section sont inclinés de 45') && dc.includes('fois plus grande'), 'description : axes principaux et comparaison avec le calcul plan');
+await page.click('[data-menu="Affichage"]'); await page.click('#menu button:has-text("Description")');
+await page.click('#b-editer');
+ok((await texte(page, '#boite')).includes('axe principal 2'), 'notice : équilibre selon les axes principaux');
+await page.click('#boite [data-action=fermer]');
+
 console.log('\nLecture facilitée (200 %), petit écran');
 const f = await ouvrir(1366, 768, '?mode=facile');
 await exemple(f, 'Panne de toiture'); await f.click('[data-menu="Résultats"]'); await f.click('#menu button:has-text("Flèche totale")');

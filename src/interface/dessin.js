@@ -403,15 +403,17 @@ function encartCoupe(g, ctx, Hzone) {
   texteSvg(k, ...dans(X + Math.sin(ar) * r + 5, Y - Math.cos(ar) * r + 4), 'y', { class: 'discret' });
   texteSvg(k, ...dans(X + Math.cos(ar) * r + 2, Y + Math.sin(ar) * r - 5), 'z', { class: 'discret' });
   if (thp) [[ar + thp, '1'], [ar + thp + Math.PI / 2, '2']].forEach(([b, nom]) => {
-    const u = Math.sin(b) * r * 0.95, w = -Math.cos(b) * r * 0.95;
+    // traits un peu plus courts que les axes y, z ; nom au bout, du côté extérieur (jamais sur le trait)
+    const u = Math.sin(b) * r * 0.8, w = -Math.cos(b) * r * 0.8;
     svg('line', { x1: X - u, y1: Y - w, x2: X + u, y2: Y + w, class: 'axePrincipal' }, k);
-    texteSvg(k, ...dans(X + u * 1.08 + 2, Y + w * 1.08 + 4), nom, { class: 'discret petit' });
+    const [tx, ty] = dans(X + u + (u < 0 ? -3 : 3), Y + w + (w < 0 ? 0 : 10));
+    texteSvg(k, Math.max(q.x + 12, tx), ty, nom, { class: 'discret petit', 'text-anchor': u < 0 ? 'end' : 'start' });
   });
   if (avecF) {
     // direction de la flèche totale (repère de l'encart : z à droite, y vers le haut)
     const n = Math.hypot(d.fleche.horizontale, d.fleche.verticale) || 1, L = 62 * s;
     flecheSimple(k, X, Y, X + d.fleche.horizontale / n * L, Y - d.fleche.verticale / n * L, 'flecheCoupe', 'remplCourbe');
-    texteSvg(k, X + d.fleche.horizontale / n * L + (d.fleche.horizontale >= 0 ? 4 : -14), Y - d.fleche.verticale / n * L + 14, 'f', { class: 'valeurFleche' });
+    texteSvg(k, ...dans(X + d.fleche.horizontale / n * L + (d.fleche.horizontale >= 0 ? 4 : -14), Y - d.fleche.verticale / n * L + 14), 'f', { class: 'valeurFleche' });
   }
 }
 function poidsPropre(g, ctx, c) {
