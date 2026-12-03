@@ -66,6 +66,15 @@ await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples
 await clic('#g-section'); await clic('[data-forme=T]'); await dire('Section en T : aile en bas comme dans RDM 7, case à cocher pour la retourner.', 3); await clic('#boite [name=rot]'); await att(1.5); await clic('#boite [data-action=annuler]');
 await clic('#g-liaisons'); await clic('[data-outil=supprimer_liaison]'); await dire('Et si l\'élève se trompe ? Je supprime des liaisons.', 2.5); await noeud(1); await noeud(6); await noeud(2); await noeud(3); await dire('Le message dit ce qui manque, aucun résultat faux n\'est affiché.', 4); await bilan('Erreur'); await page.keyboard.press('Escape');
 
+await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('[data-exemple^="Panne de toiture"]');
+await dire('Nouveau : la flexion déviée. Une panne de toiture en bois, inclinée de 20°. L\'encart Coupe montre la section penchée.', 5);
+await clic('#b-vue-f'); await dire('Flèche totale : 21,5 mm, L/185. La flèche n\'est pas verticale : elle penche de 53°, la panne fléchit de travers.', 6); await bilan('Panne');
+await clic('#b-vue-My'); await dire('Deux moments : Mfz, autour de l\'axe fort, et Mfy, autour de l\'axe faible.', 4);
+await clic('#b-vue-sDev'); await dire('Contrainte maximale : σ = Mz·y/Iz + My·z/Iy, au coin de la section.', 4.5);
+await clic('#g-section'); await dire('L\'inclinaison se règle dans la boîte Section. À 0°, on revient à la flexion plane.', 4); await clic('#boite [data-action=annuler]');
+await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('[data-exemple^="Lisse de bardage"]');
+await dire('Une lisse de bardage : le vent est horizontal (⊙ = vers toi). Charge répartie pz.', 4.5); await clic('#b-vue-f'); await dire('Flèche totale : 17,5 mm, L/285.', 3.5); await bilan('Lisse');
+
 // ================= 2. Thermique
 await ouvrir('thermique.html');
 await dire('PAGE 2 – THERMIQUE. On construit un mur, de l\'intérieur vers l\'extérieur.', 4);

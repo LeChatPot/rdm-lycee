@@ -85,7 +85,9 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
   Critère : même Iz dans les trois pages ; test d'interface dédié vert.
 - [x] **Section en plusieurs matériaux** : bois-acier, acier-béton, béton armé fissuré, lamellé-collé panaché.
   Critère : cinq sections calculées à la main (Huygens avec n, inserts, béton armé b·x²/2 = n·As·(d − x)) retrouvées à 0,1 % ; recette Sections verte.
-- [ ] Flexion déviée dans Flexion ; torsion et cisaillement des sections en plusieurs matériaux.
+- [x] **Flexion déviée** dans Flexion : section inclinée (panne), charges horizontales.
+  Critère : panne sur deux appuis calculée par plan (5pL⁴/384EI, σ = M/Wz + M/Wy) retrouvée à 0,1 % ; actions de liaison, angle de la flèche et axe neutre vérifiés ; recette flexion déviée verte.
+- [ ] Torsion et cisaillement des sections en plusieurs matériaux ; flexion déviée des sections à axes principaux inclinés (cornières) et des sections mixtes.
 
 ## v4 — Mode professeur
 
