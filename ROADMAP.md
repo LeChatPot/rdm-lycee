@@ -53,7 +53,7 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 
 - [x] **Optimisation automatique de section** (équivalent du menu « Optimiser » de RDM 7) : plus petite section d'une famille (IPE, HEA, rectangle bois de hauteur variable…) vérifiant contrainte et/ou flèche limite.
   Critère : exemple 8 du manuel (D = 32,00 mm pour σ, D = 107,49 mm pour la flèche) retrouvé ; pour une famille de profilés, le résultat est le premier profilé conforme et le précédent est non conforme (test).
-- [ ] **Cas de charges alternés** (charge d'exploitation placée travée par travée pour obtenir les moments maximaux sur poutre continue).
+- [x] **Cas de charges alternés** (charge d'exploitation placée travée par travée pour obtenir les moments maximaux sur poutre continue).
   Critère : poutre continue à 2 ou 3 travées égales — moments sur appui et en travée conformes aux coefficients des tables classiques de RDM à 0,1 % ; enveloppe des diagrammes affichée.
 
 ## v3 — Module Ossatures 2D

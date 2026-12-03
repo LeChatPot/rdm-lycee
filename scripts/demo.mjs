@@ -77,6 +77,10 @@ await dire('Une lisse de bardage : le vent est horizontal (⊙ = vers toi). Char
 await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('[data-exemple^="Console en cornière"]');
 await dire('Une console en cornière, charge verticale. Les axes principaux 1 et 2 sont à 45° : la cornière fléchit de travers.', 5);
 await clic('#b-vue-f'); await dire('6,09 mm. Avec Iz seul, comme RDM 7 – Flexion, on trouverait 3,40 mm : 1,8 fois moins.', 5); await bilan('Cornière');
+await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('[data-exemple^="Plancher sur 3"]');
+await dire('Nouveau : la charge d’exploitation placée travée par travée. Plancher sur trois travées : g permanente, q variable en tirets.', 5); await bilan('Plancher');
+await clic('#b-vue-Mf'); await dire('En tirets, l’enveloppe : le moment le plus grand et le plus petit, en chargeant les bonnes travées.', 5);
+await dire('Sur l’appui 2 : −14,13 kN·m en chargeant les travées 1 et 2, au lieu de −12,80 kN·m avec q partout.', 5.5);
 
 // ================= 2. Thermique
 await ouvrir('thermique.html');

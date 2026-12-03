@@ -12,6 +12,7 @@ C'est **une seule page web autonome** : elle fonctionne hors ligne, sans install
 - Liaisons : appui simple, encastrement, rotule, pente nulle, appuis élastiques, déplacement et pente imposés.
 - Charges : force nodale (et couple), uniformément répartie, linéaire, poids propre (g = 10 m/s² comme RDM 7).
 - **Flexion déviée** : section inclinée (panne de toiture), cornière (axes principaux inclinés), forces et charges horizontales (vent) ; flèche totale et sa direction, Mfz et Mfy, contrainte maximale, axe neutre.
+- **Charge variable travée par travée** (poutre continue) : enveloppe de Mf, T et flèche en tirets, travées à charger pour chaque maximum.
 - Résultats : déformée, pente, T, Mf, contraintes, valeur en un point, extrêmes marqués sur le graphe, rapport L/flèche, notice imprimable.
 - Sections par tronçon, menu **Optimiser**, carte des contraintes, export PNG du dessin.
 - Exemples prêts à ouvrir et, en option, deux études côte à côte.
