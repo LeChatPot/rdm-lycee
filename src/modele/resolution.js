@@ -4,7 +4,7 @@
    ===================================================================== */
 import M from '../moteur/index.js';
 import { longueur, numero, noeud, sectionElement, partiesSection, LIAISONS } from './etude.js';
-import { avecNoeuds, avecCharge, enveloppe, resumeEnveloppe, travees } from './alternance.js';
+import { avecNoeuds, avecCharge, enveloppeAlternance, resumeEnveloppe, travees } from './alternance.js';
 
 /** Ce qu'il reste à faire avant de pouvoir calculer (dans l'ordre de la démarche). */
 export function manques(e) {
@@ -117,8 +117,16 @@ function resoudreAlterne(e) {
   var q = e.alternance.q, base = avecNoeuds(e, versMoteur(e)), n = travees(e).length;
   var mod = avecCharge(e, base, Array.from({ length: n }, function (v, k) { return k; }), q), r = calculerPlan(e, mod);
   if (r.etat) return r;
-  var res = lireResultats(e, mod, r), env = enveloppe(e, base, q, function (m) { var z = calculerPlan(e, m); return z.etat ? null : z; });
-  if (env) res.alternance = { env: env, resume: resumeEnveloppe(e, env) };
+  var res = lireResultats(e, mod, r), env = enveloppeAlternance(e, base, q, function (m) { var z = calculerPlan(e, m); return z.etat ? null : z; });
+  if (env) {
+    // contrainte la plus forte de l'enveloppe (section du tronçon où se trouve chaque point)
+    var x0 = e.noeuds[0].x, sig = 0;
+    env.x.forEach(function (x, i) {
+      var t = mod.troncons.find(function (q) { return x - x0 >= q.x1 - 1e-9 && x - x0 <= q.x2 + 1e-9; }) || mod, v = Math.max(t.vsup, t.vinf);
+      sig = Math.max(sig, Math.abs(env.max.Mf[i]) * v / t.Iz, Math.abs(env.min.Mf[i]) * v / t.Iz);
+    });
+    res.alternance = { env: env, resume: resumeEnveloppe(e, env), sigmaMax: sig };
+  }
   return res;
 }
 /** Calcul d'un plan par le moteur ; en cas d'échec, { etat, message }. */

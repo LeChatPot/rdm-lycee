@@ -6,6 +6,7 @@
 import M from '../moteur/index.js';
 import { fr, frCourt } from './nombres.js';
 import { LIAISONS, CHARGES, longueur, numero, partiesSection } from './etude.js';
+import { travees } from './alternance.js';
 
 /** Lettre de chaque liaison ; le numéro est celui du nœud (A1 = appui du nœud 1). */
 export const LETTRES = { appui: 'A', encastrement: 'E', rotule: 'R', pente_nulle: 'P', deplacement: 'D', rotation: 'O', ressort_v: 'K', ressort_r: 'C' };
@@ -58,12 +59,43 @@ export function decrireModele(e) {
   e.noeuds.forEach(function (n) { t.push(decrireNoeud(e, n) + '.'); });
   e.charges.filter(function (c) { return c.type !== 'force'; }).forEach(function (c) { t.push(phraseCharge(e, c) + '.'); });
   t.push('Matériau : ' + e.materiau.nom + '. Section : ' + (e.section ? nomSection(e) : 'à choisir') + '.');
+  if (e.alternance) t.push(phraseModeleAlternance(e));
   if (e.orientation) t.push('La section est inclinée de ' + fr(e.orientation) + '° : son axe y fait cet angle avec la verticale (flexion déviée).');
   if (e.section) {
     var s = M.section(e.section), ap = M.axesPrincipaux(s.Iz, s.Iy || s.Iz, s.Iyz || 0);
     if (ap.theta) t.push('Les axes principaux de la section sont inclinés de ' + frCourt(Math.abs(ap.theta * 180 / Math.PI), 3) + '° (comme une cornière) : la poutre est calculée en flexion déviée.');
   }
   return t;
+}
+
+/* ---------------- charge variable, travée par travée ---------------- */
+function liste(l) { return l.length < 2 ? String(l[0]) : l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1]; }
+function chargees(l) { return !l.length ? 'aucune travée chargée' : (l.length === 1 ? 'travée ' + l[0] + ' chargée seule' : 'travées ' + liste(l) + ' chargées'); }
+export function phraseModeleAlternance(e) {
+  var n = travees(e).length;
+  return 'Charge variable q = ' + frCourt(e.alternance.q / 1000, 4) + ' kN/m, verticale, placée ou non sur chacune des ' + n + ' travée' + (n > 1 ? 's' : '') + ' (cas de charges alternés) : les diagrammes montrent l’enveloppe en tirets.';
+}
+/** Enveloppe : moment le plus grand de chaque travée, le plus petit sur chaque appui, et les travées à charger. */
+export function phrasesAlternance(e, res, vue) {
+  var s = res.alternance && res.alternance.resume, t = [];
+  if (!s) return t;
+  var kNm = function (v) { return (v < 0 ? '−' : '') + frCourt(Math.abs(v) / 1000, 4) + ' kN·m'; }, kN = function (v) { return (v < 0 ? '−' : '') + frCourt(Math.abs(v) / 1000, 4) + ' kN'; };
+  if (vue === 'T') {
+    t.push('Enveloppe, q placée travée par travée : effort tranchant de ' + kN(s.TMin.val) + ' (' + chargees(s.TMin.chargees) + ') à ' + kN(s.TMax.val) + ' (' + chargees(s.TMax.chargees) + ').');
+    return t;
+  }
+  t.push('Enveloppe, q placée travée par travée (tirets) :');
+  s.travees.forEach(function (q) { if (q.MfMax && q.MfMax.val > 1e-9) t.push((q.console ? 'Console ' : 'Travée ') + q.numero + ' : moment le plus grand ' + kNm(q.MfMax.val) + ' à x = ' + enX(e, q.MfMax.x) + ', ' + chargees(q.MfMax.chargees) + '.'); });
+  s.appuis.forEach(function (a) { t.push('Appui au nœud ' + a.numero + ' : moment le plus petit ' + kNm(a.MfMin.val) + ', ' + chargees(a.MfMin.chargees) + '.'); });
+  return t;
+}
+/** Une ligne pour la barre de résultats. */
+export function resumeAlternance(res, aff) {
+  var s = res.alternance && res.alternance.resume;
+  if (!s) return '';
+  var f = Math.abs(s.vMin.val) > Math.abs(s.vMax.val) ? s.vMin.val : s.vMax.val;
+  if (aff) return 'Enveloppe q travée par travée : Mf de ' + aff.moment.txt(s.MfMin.val) + ' à ' + aff.moment.txt(s.MfMax.val) + ' ; flèche jusqu’à ' + aff.fleche.txt(f);
+  return 'Enveloppe q travée par travée : Mf de ' + frCourt(s.MfMin.val / 1000, 4) + ' à ' + frCourt(s.MfMax.val / 1000, 4) + ' kN·m ; flèche jusqu’à ' + enMm(f);
 }
 
 /* ---------------- résultats ---------------- */
@@ -123,6 +155,7 @@ export function decrireResultat(e, res, vue) {
     return r;
   }
   if (vue === 'iso') return decrireCarte(e, res);
+  if (res.alternance && (vue === 'Mf' || vue === 'T')) r.push('Avec q sur toutes les travées :');
   if (vue === 'f' || vue === 'sDev') return decrireDeviee(e, res, vue);
   function dire(nom, v, p) { return nom + ' ' + avecUnite(g, v) + ' à x = ' + enX(e, p) + ', ' + situer(e, p); }
   var b = [];
@@ -130,6 +163,7 @@ export function decrireResultat(e, res, vue) {
   if (x.min < -1e-4 * ref) b.push(dire('minimum', x.min, x.xmin));
   r.push(g.nom + ' : ' + b.join(' ; ') + '.');
   var z = zonesDeSigne(res.echantillons, g.cle, x.max, x.min);
+  if (res.alternance && (vue === 'Mf' || vue === 'T')) { if (z.length && z.length <= 12) r.push('Signe : ' + z.map(function (q) { return (q.signe > 0 ? 'positif' : 'négatif') + ' de ' + enX(e, q.a) + ' à ' + enX(e, q.b); }).join(', puis ') + '.'); return r.concat(phrasesAlternance(e, res, vue)); }
   if (z.length && z.length <= 12) r.push('Signe : ' + z.map(function (q) { return (q.signe > 0 ? 'positif' : 'négatif') + ' de ' + enX(e, q.a) + ' à ' + enX(e, q.b); }).join(', puis ') + '.');
   return r;
 }

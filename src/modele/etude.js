@@ -231,7 +231,7 @@ export function poserAlternance(e, q) {
 }
 export function retirerAlternance(e) { delete e.alternance; }
 export function poserPoidsPropre(e) { return poser(e, { type: 'poids_propre' }); }
-export function supprimerCharge(e, id) { e.charges = e.charges.filter(function (c) { return c.id !== id; }); }
+export function supprimerCharge(e, id) { if (id === 'alternance') { retirerAlternance(e); return; } e.charges = e.charges.filter(function (c) { return c.id !== id; }); }
 
 /* ---------------- libellés ---------------- */
 export function decrireLiaison(e, l) {

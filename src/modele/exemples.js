@@ -1,7 +1,7 @@
 /* =====================================================================
    Exemples prêts à ouvrir (menu Fichier). Aucun sujet d'évaluation ici.
    ===================================================================== */
-import { etudeVide, materiauBibliotheque, creerNoeuds, poserLiaison, poserForce, poserRepartie, poserPoidsPropre, poserOrientation } from './etude.js';
+import { etudeVide, materiauBibliotheque, creerNoeuds, poserLiaison, poserForce, poserRepartie, poserPoidsPropre, poserOrientation, poserAlternance } from './etude.js';
 
 export const EXEMPLES = [
   { nom: 'Poutre sur deux appuis (IPE 200, 4 m)', creer: function () {
@@ -39,6 +39,12 @@ export const EXEMPLES = [
   { nom: 'Console en cornière (L 60 × 60 × 6, flexion déviée sous charge verticale)', creer: function () {
     var e = etudeVide(); e.titre = 'Console en cornière'; creerNoeuds(e, [0, 1]); e.section = corniereAnglesVifs(60, 6);
     poserLiaison(e, e.noeuds[0].id, 'encastrement'); poserForce(e, e.noeuds[1].id, -500, 0); return e;
+  } },
+  // charge d'exploitation placée travée par travée : enveloppe des moments
+  { nom: 'Plancher sur 3 travées (IPE 160, charge d’exploitation travée par travée)', creer: function () {
+    var e = etudeVide(); e.titre = 'Poutre continue de plancher'; creerNoeuds(e, [0, 4, 8, 12]); e.section = { type: 'profil', nom: 'IPE 160' };
+    e.noeuds.forEach(function (n) { poserLiaison(e, n.id, 'appui'); });
+    poserRepartie(e, 'uniforme', e.noeuds[0].id, e.noeuds[3].id, -3000); poserAlternance(e, -5000); return e;
   } }
 ];
 

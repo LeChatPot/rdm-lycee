@@ -37,21 +37,21 @@ export function avecCharge(e, mod, liste, q) {
   liste.forEach(function (k) { m.charges.push({ type: 'repartie', x1: t[k].x1 - x0, x2: t[k].x2 - x0, p1: q, p2: q }); });
   return m;
 }
-var GRANDEURS = ['Mf', 'T', 'v'];
+var GRANDEURS_ALT = ['Mf', 'T', 'v'];
 /** Enveloppe : calculer(mod) donne un résultat du moteur. base : modèle avec les charges permanentes seulement.
  *  Retourne { travees, x, max: { Mf, T, v }, min: {…}, part: [contribution de chaque travée] } ou null si un calcul échoue. */
-export function enveloppe(e, base, q, calculer) {
+export function enveloppeAlternance(e, base, q, calculer) {
   var t = travees(e), r0 = calculer(base);
   if (!r0) return null;
   var x0 = e.noeuds[0].x, E = r0.echantillons, parts = [];
   for (var k = 0; k < t.length; k++) {
     var rk = calculer(avecCharge(e, base, [k], q));
     if (!rk || rk.echantillons.x.length !== E.x.length) return null;
-    var d = {}; GRANDEURS.forEach(function (g) { d[g] = rk.echantillons[g].map(function (v, i) { return v - E[g][i]; }); });
+    var d = {}; GRANDEURS_ALT.forEach(function (g) { d[g] = rk.echantillons[g].map(function (v, i) { return v - E[g][i]; }); });
     parts.push(d);
   }
   var max = {}, min = {};
-  GRANDEURS.forEach(function (g) {
+  GRANDEURS_ALT.forEach(function (g) {
     max[g] = E[g].map(function (v, i) { return parts.reduce(function (s, d) { return s + Math.max(0, d[g][i]); }, v); });
     min[g] = E[g].map(function (v, i) { return parts.reduce(function (s, d) { return s + Math.min(0, d[g][i]); }, v); });
   });

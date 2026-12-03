@@ -23,9 +23,10 @@ import { comparerCriteres, texteEcart, bilanCriteres } from './criteres.js';
 import { creerPlan, positionsAutour, traitRappel } from './placement.js';
 import {
   nomLiaison, codeLiaison, decrireNoeud, decrireModele, decrireResultat, tableauxResultat, zonesDeSigne, legende, phraseCharge,
-  bulleLiaison, bulleCharge, bulleNoeud, bulleCourbe, annoncer, ETAPES, etapeEnCours
+  bulleLiaison, bulleCharge, bulleNoeud, bulleCourbe, annoncer, ETAPES, etapeEnCours, phrasesAlternance, resumeAlternance, phraseModeleAlternance
 } from './description.js';
 import { pourVoix } from './texte_voix.js';
+import { travees } from './alternance.js';
 import { sauvegarder, relireSauvegarde, effacerSauvegarde } from './sauvegarde.js';
 
 const ModeleRDM = {
@@ -34,7 +35,7 @@ const ModeleRDM = {
   sectionElement, sectionAuPoint, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier,
   creerHistorique, manques, versMoteur, estMecanisme, estDeviee, resoudre, massePoutre, valeursEnUnPoint, construireNotice,
-  poserOrientation, DIRECTIONS, poserAlternance, retirerAlternance,
+  poserOrientation, DIRECTIONS, poserAlternance, retirerAlternance, travees, phrasesAlternance, resumeAlternance, phraseModeleAlternance,
   estFle, lireFle, ecrireFle, octetsFle, sauvegarder, relireSauvegarde, effacerSauvegarde, longueurReference, EXEMPLES,
   TAILLES, CLE_REGLAGES, reglagesDefaut, reglagesFaciles, validerReglages, lireAdresse, ecrireAdresse, lireReglages, garderReglages, oublierReglages,
   tailleTexte, echelle, couleursDessin, couleursInterface, nomsCouleurs, creerPlan, positionsAutour, traitRappel,
