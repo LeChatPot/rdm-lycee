@@ -91,7 +91,8 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
   Critère : console et poutre sur deux appuis en cornière comparées à la flexion dissymétrique écrite avec K = [[Iz, Iyz], [Iyz, Iy]] (sans passer par les axes principaux), à 0,1 % ; θ et I1, I2 par le cercle de Mohr ; recette verte.
 - [x] Flexion déviée des **sections en plusieurs matériaux**.
   Critère : bois C24 renforcé d'un plat S235 en console sous Fy et Fz : Iz*, Iy* par Huygens avec n, flèches F L³/3EI*, contrainte du bois et de l'acier (n × σ*) à 0,1 % ; recette verte.
-- [ ] Torsion et cisaillement des sections en plusieurs matériaux.
+- [x] Torsion et cisaillement des sections en plusieurs matériaux.
+  Critère : arbre composite (GJ = G1·J1 + G2·J2, τ = Mt·G·r / GJ), rectangle en deux pièces du même bois (J et k = 5/6 du rectangle), bois sur plat d'acier (τ = T·S*/(Iz*·b), aire cisaillée par l'énergie) à 0,1 % ; recette Sections verte.
 
 ## v4 — Mode professeur
 

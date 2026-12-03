@@ -8,6 +8,7 @@ import { fr, frCourt } from '../modele/nombres.js';
 import { integralesContour, enveloppe, ligneBrisee } from './geometrie.js';
 import { MATERIAUX_SECTION, estMixte, homogeneiser, contraintesMixtes, fissurer, verifierMixte, bordsParMateriau } from './mixte.js';
 import { sectionVide } from './etude.js';
+import { calculerTorsionMixte, cisaillementMixte } from './torsion_mixte.js';
 
 var arr = function (v) { return +(+v).toPrecision(10); };
 function rectM(x, y, b, h, mat) { return { type: 'poly', mat: mat, pts: [[x, y], [x + b, y], [x + b, y + h], [x, y + h]].map(function (p) { return { x: arr(p[0]), y: arr(p[1]), r: 0 }; }) }; }
@@ -123,5 +124,27 @@ export function versDefinitionMixte(e, h, nom) {
   var parts = bordsParMateriau(e, h).map(function (q) { return { mat: q.mat, nom: q.nom, n: arr(q.n), f: q.f, nomF: q.nomF, points: q.pts.map(function (p) { return [+(p.x - h.x).toFixed(2), +(p.y - h.y).toFixed(2)]; }) }; });
   return { type: 'quelconque', nom: nom, A: arr(h.A / 100), Iz: arr(h.Iz / 1e4), Iy: arr(h.Iy / 1e4), Iyz: arr((h.Iyz || 0) / 1e4), vsup: arr(h.haut), vinf: arr(h.bas), trace: trace, contours: JSON.parse(JSON.stringify(e.contours)),
     mixte: { ref: h.ref, nomRef: r.nom, Eref: r.E, texte: 'section en plusieurs matériaux, homogénéisée en ' + r.nom + ' (E = ' + fr(r.E) + ' MPa)', parts: parts } };
+}
+/* ---------------- torsion et cisaillement ---------------- */
+/** Torsion et cisaillement d'une section mixte (béton toujours non fissuré ici). */
+export function torsionMixte(e, h) { return calculerTorsionMixte(e, h); }
+/** Contraintes de cisaillement sous les efforts de la page (Ty, Tz en N ; Mt en N·m). */
+export function cisaillementPage(e, r) { var f = e.efforts; return cisaillementMixte(r, { Ty: f.Ty, Tz: f.Tz, Mt: (f.Mt || 0) * 1000 }); }
+/** Lignes du tableau Torsion et cisaillement : [nom, symbole, valeur, aide]. */
+export function lignesTorsionMixte(r) {
+  var ref = MATERIAUX_SECTION[r.ref], l = [['Constante de torsion homogénéisée', 'J*', f5(r.J / 1e4) + ' cm⁴', 'chaque matériau compte g = G / G de référence fois, en ' + ref.nom + ' (G = ' + fr(ref.G) + ' MPa)'],
+    ['Rigidité de torsion', 'GJ', f5(r.GJ / 1e9) + ' kN·m²', 'G de référence × J*'],
+    ['Rigidité au cisaillement ' + (r.h.alpha ? 'selon l’axe principal 1' : 'vertical'), 'G·Ay', f5(r.Gref * r.Av / 1e3) + ' kN', 'effort tranchant ' + (r.h.alpha ? 'perpendiculaire à l’axe 1' : 'Ty') + ' ; aire cisaillée tirée de l’énergie de cisaillement'],
+    ['Rigidité au cisaillement ' + (r.h.alpha ? 'selon l’axe principal 2' : 'horizontal'), 'G·Az', f5(r.Gref * r.Au / 1e3) + ' kN', 'effort tranchant ' + (r.h.alpha ? 'perpendiculaire à l’axe 2' : 'Tz')]];
+  if (r.xc || r.yc) l.push(['Centre de torsion', 'C', '(' + f5(r.xc + r.h.x) + ' ; ' + f5(r.yc + r.h.y) + ') mm', 'Ty et Tz doivent passer par C pour ne pas tordre la section']);
+  return l;
+}
+/** Phrase des contraintes de cisaillement, matériau par matériau. */
+export function phraseCisaillement(c) {
+  return 'Cisaillement maximal (τ) : ' + c.materiaux.map(function (m) { return m.nom + ' ' + frCourt(m.tauMax, 4) + ' MPa'; }).join(' ; ') + '.';
+}
+/** Sources des modules de cisaillement des matériaux de la section. */
+export function sourcesG(e) {
+  return [...new Set(e.contours.filter(function (c) { return !c.trou; }).map(function (c) { var m = MATERIAUX_SECTION[c.mat]; return m.nom + ' G = ' + fr(m.G) + ' MPa (' + m.sourceG + (m.indicatifG ? ', valeur indicative' : '') + ')'; }))].join(' ; ');
 }
 export { estMixte, MATERIAUX_SECTION };

@@ -110,13 +110,22 @@ console.log('\nSections en plusieurs matériaux');
     ok((await texte('#message')).includes(attendus[i]), 'exemple mixte ' + (i + 1) + ' : ' + await texte('#message')); const x = await recouvre(); ok(!x.length, 'exemple mixte ' + (i + 1) + ' : rien ne se recouvre ' + x.join(' ; ')); await photo('S62_mixte_' + i);
     await page.click('#onglet-dessin');
   }
+  // torsion et cisaillement : poutre moisée bois-acier sous Ty et Mt
+  await nouvelle(); await page.click('[data-exemple-mixte="0"]'); await page.click('#onglet-contraintes'); await ecrire('effort-Ty', '20000'); await ecrire('effort-Mt', '500');
+  await page.waitForSelector('#torsionMixte', { timeout: 20000 });
+  const tm = await texte('#torsionMixte'), cm = await texte('#cisaillementMateriaux');
+  ok(tm.includes('GJ') && tm.includes('kN·m²') && tm.includes('G·Ay'), 'tableau torsion et cisaillement : ' + tm);
+  ok(cm.includes('Bois massif C24') && cm.includes('Acier S235') && cm.includes('80 769'), 'τ de chaque matériau, avec son G : ' + cm);
+  ok((await texte('#message')).includes('Cisaillement maximal'), 'message : ' + await texte('#message'));
+  ok((await texte('#resultats')).includes('NF EN 338') && (await texte('#resultats')).includes('NF EN 1993-1-1'), 'sources des modules G');
+  { const x = await recouvre(); ok(!x.length, 'torsion mixte : rien ne se recouvre ' + x.join(' ; ')); } await photo('S64_mixte_torsion'); await page.click('#onglet-dessin');
   // béton armé : sans « béton tendu négligé », le béton du bas travaille en traction
   await nouvelle(); await page.click('[data-exemple-mixte="2"]'); await page.click('#onglet-contraintes'); ok((await texte('#tableauFissure')).includes('Ifiss'), 'béton armé : inertie fissurée'); await page.click('#fissure');
   ok(!(await texte('#message')).includes('axe neutre') && (await texte('#contraintesMateriaux')).includes('Béton'), 'béton non fissuré : ' + await texte('#message')); await page.click('#fissure');
   await page.click('#onglet-dessin'); await page.click('#b-envoyer'); await page.fill('#boite [name=nom]', 'Poutre BA essai'); await page.click('#boite [data-action=ok]');
   const d = await page.evaluate(() => JSON.parse(localStorage.getItem('rdm-lycee-sections')).find(q => q.nom === 'Poutre BA essai'));
   ok(d && d.mixte && d.mixte.ref === 'C25' && d.Iz > 0 && (await texte('#message')).includes('choisis ce matériau'), 'section mixte envoyée à Flexion, homogénéisée en béton');
-  const p = await ouvrirPage(1366, 768, {}, '?mode=facile'); await p.click('[data-exemple-mixte="2"]');
+  const p = await ouvrirPage(1366, 768, {}, '?mode=facile'); await p.click('[data-exemple-mixte="2"]'); await p.waitForSelector('#torsionMixte', { timeout: 30000 });
   for (const v of ['dessin', 'contraintes', 'calcul']) { await p.click('#onglet-' + v); await p.waitForTimeout(100); const x = (v === 'calcul' ? [] : await recouvre(p)).concat(await depasse(p)); ok(!x.length, 'facile, béton armé, ' + v + ' ' + x.join(' ; ')); await photo('S63_mixte_facile_' + v, p); }
   ok((await texte('#resultats', p)).includes('Pièce 1 : Béton C25/30'), 'béton armé : description textuelle');
 }

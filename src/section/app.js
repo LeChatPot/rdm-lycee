@@ -20,13 +20,14 @@ import {
   rectanglesDe, versDefinition, versFichierSection, depuisFichierSection, decrireSection, lignesResultats, phraseContraintes, annoncerSection, ouInserer, pointsDe
 } from './etude.js';
 import { estMixte, homogeneiser } from './mixte.js';
-import { MATERIAUX_SECTION, definirMateriauContour, retirerMateriaux, PIECES, ajouterPiece, supprimerPiece, definirReference, EXEMPLES_MIXTES, calculerMixte, aDuBeton, contraintesPage, lignesMixtes, phraseMixte, decrireMixte, tableauHomogene, versDefinitionMixte } from './etude_mixte.js';
+import { MATERIAUX_SECTION, definirMateriauContour, retirerMateriaux, PIECES, ajouterPiece, supprimerPiece, definirReference, EXEMPLES_MIXTES, calculerMixte, aDuBeton, contraintesPage, lignesMixtes, phraseMixte, decrireMixte, tableauHomogene, versDefinitionMixte, torsionMixte, cisaillementPage, lignesTorsionMixte, phraseCisaillement, sourcesG } from './etude_mixte.js';
 
 const CLE_SECTION = 'rdm-lycee-section', CLE_EFFORTS = 'rdm-lycee-efforts', historique = creerHistorique(sectionVide());
 const VUES = [['dessin', 'Dessin'], ['contraintes', 'Contraintes'], ['calcul', 'Calcul de Iz'], ['comparaison', 'Comparaison A / B']];
 const CARTES = { s: ['Contrainte normale σ', 's'], tau: ['Cisaillement τ', 'tau'], vm: ['Von Mises', 'vm'] };
 const geo = { k: 1, ox: 0, oy: 0, W: 1, H: 1, pas: 10 };
 let mix = null; // section en plusieurs matériaux : caractéristiques homogénéisées (sinon null)
+let torM = null; // section en plusieurs matériaux : torsion et cisaillement { cle, r }, calculés juste après
 let et = historique.courant(), car = null, tor = null, defaut = '', vueS = 'dessin', carte = 's', outil = null, message = null, choisi = null, glisse = null, auClavier = false, traceEnCours = false, cotes = true, garde = true, attente = 0, menuOuvert = null, origineMenu = null;
 
 function stockage() { try { return window.localStorage; } catch (err) { return null; } }
@@ -43,24 +44,32 @@ function garder() { if (!et.contours.length) return; try { stockage().setItem(CL
 function relire() { try { const o = JSON.parse(stockage().getItem(CLE_SECTION)); return o && { date: o.date, etude: depuisFichierSection(o.etude) }; } catch (err) { return null; } }
 function signaler(texte, genre) { message = texte ? { texte, genre: genre || 'erreur' } : null; afficherMessage(); }
 function remplacer(e) { modifier(q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, e); }); outil = null; choisi = null; vueS = 'dessin'; afficher(); }
-const vide = () => !et.contours.length, cleC = () => JSON.stringify(et.contours);
+const vide = () => !et.contours.length, cleC = () => JSON.stringify(et.contours), cleM = () => cleC() + (et.materiauRef || '');
 
 /* ---------------- calcul : la géométrie tout de suite, la torsion juste après ---------------- */
 function calculer() {
   defaut = vide() ? '' : verifierSection(et); mix = null;
-  if (!vide() && !defaut && estMixte(et)) { const c = calculerMixte(et); defaut = c.defaut || ''; car = c.h || null; mix = car; tor = null; clearTimeout(attente); return; }
+  if (!vide() && !defaut && estMixte(et)) { const c = calculerMixte(et); defaut = c.defaut || ''; car = c.h || null; mix = car; tor = null; clearTimeout(attente); if (torM && torM.cle !== cleM()) torM = null; if (mix && !torM) attente = setTimeout(lancerTorsionMixte, 250); return; }
   car = vide() || defaut ? null : caracteristiques(et);
   if (tor && tor.cle !== cleC()) tor = null;
   clearTimeout(attente);
   if (car && !tor) attente = setTimeout(calculerTorsion, 250);
 }
 function calculerTorsion() {
+  if (mix) return; // section mixte : lancerTorsionMixte, déjà programmé
   clearTimeout(attente);
-  if (mix) return;
   if (!car || (tor && tor.cle === cleC())) return;
   tor = { cle: cleC(), r: calculerSection(et) };
   afficherResultats();
   if (vueS !== 'dessin' || tor.r.ok) afficherCentre();
+}
+/** Torsion et cisaillement d'une section mixte (éléments finis, quelques secondes au plus). */
+function lancerTorsionMixte() {
+  clearTimeout(attente);
+  if (!mix || (torM && torM.cle === cleM())) return;
+  let r = null; try { r = torsionMixte(et, mix); } catch (err) { r = null; }
+  torM = { cle: cleM(), r: r };
+  afficherResultats(); afficherMessage();
 }
 function actualiser() { et = historique.courant(); calculer(); afficher(); }
 /** Effet d'une saisie, sans l'enregistrer. */
@@ -92,9 +101,9 @@ function afficherListe() {
   const z = $('#listes'), f = et.forme && FORMES_SECTION[et.forme.cle];
   z.innerHTML = '';
   if (vueS === 'contraintes' && mix) {
-    z.append(html('h2', {}, 'Efforts dans la section'), ...['N', 'Mz', 'My'].map(k => html('label', { class: 'ligneChamp' }, html('span', {}, EFFORTS[k][0]), saisie('effort-' + k, et.efforts[k], EFFORTS[k][0] + ' en ' + EFFORTS[k][1], (q, v) => { definirEffort(q, k, v); delete q.origine; }, 100), html('span', { class: 'unite' }, EFFORTS[k][1]))),
+    z.append(html('h2', {}, 'Efforts dans la section'), ...Object.keys(EFFORTS).map(k => html('label', { class: 'ligneChamp' }, html('span', {}, EFFORTS[k][0]), saisie('effort-' + k, et.efforts[k], EFFORTS[k][0] + ' en ' + EFFORTS[k][1], (q, v) => { definirEffort(q, k, v); delete q.origine; }, 100), html('span', { class: 'unite' }, EFFORTS[k][1]))),
       aDuBeton(et) ? html('label', { class: 'ligneChamp' }, html('span', {}, 'Béton tendu négligé (béton armé fissuré)'), html('input', { type: 'checkbox', id: 'fissure', checked: !!et.fissure, onchange: ev => { const v = ev.currentTarget.checked; essayer(q => { q.fissure = v; }); } })) : '',
-      html('p', { class: 'aide' }, 'Section en plusieurs matériaux : contrainte normale seulement. Dans chaque matériau, σ = n × σ de la section homogénéisée.' + (et.fissure && aDuBeton(et) ? ' Béton fissuré : seul Mfz compte (flexion simple).' : '')));
+      html('p', { class: 'aide' }, 'Section en plusieurs matériaux : dans chaque matériau, σ = n × σ de la section homogénéisée ; le cisaillement τ (Ty, Tz, Mt) est calculé par éléments finis, matériau par matériau.' + (et.fissure && aDuBeton(et) ? ' Béton fissuré : seul Mfz compte (flexion simple).' : '')));
     return;
   }
   if (vueS === 'contraintes') {
@@ -216,7 +225,7 @@ const tracant = () => et.contours.length === 1 && et.contours[0].type === 'poly'
 function afficherMessage() {
   const m = $('#message');
   let t = '', g = '';
-  if (message) { t = message.texte; g = message.genre; } else if (vide()) { t = ''; } else if (defaut) { t = defaut; g = 'info'; } else if (vueS === 'contraintes' && mix) { try { t = phraseMixte(et, contraintesPage(et, mix)); g = 'ok'; } catch (err) { t = err.message; g = 'info'; } } else if (mix) { t = 'A* = ' + frCourt(mix.A / 100, 5) + ' cm²   |   Iz* = ' + frCourt(mix.Iz / 1e4, 5) + ' cm⁴ (en ' + MATERIAUX_SECTION[mix.ref].nom + ')   |   EIz = ' + frCourt(mix.EIz / 1e9, 5) + ' kN·m²'; g = 'ok'; } else if (vueS === 'contraintes') { if (tor && tor.r.ok) { t = phraseContraintes(cartes()); g = 'ok'; } else { t = tor ? tor.r.message : 'Calcul de la torsion…'; g = 'info'; } } else if (vueS === 'comparaison') { t = 'Pour chaque critère, la meilleure valeur est encadrée. Écart de moins de 2 % : presque égal.'; g = 'ok'; } else { t = 'A = ' + frCourt(car.A / 100, 5) + ' cm²   |   Iz = ' + frCourt(car.Iz / 1e4, 5) + ' cm⁴   |   Iy = ' + frCourt(car.Iy / 1e4, 5) + ' cm⁴' + (tor && tor.r.ok ? '   |   J = ' + frCourt(tor.r.J / 1e4, 5) + ' cm⁴' : '   |   calcul de la torsion…'); g = 'ok'; }
+  if (message) { t = message.texte; g = message.genre; } else if (vide()) { t = ''; } else if (defaut) { t = defaut; g = 'info'; } else if (vueS === 'contraintes' && mix) { try { t = phraseMixte(et, contraintesPage(et, mix)) + (torM && torM.r && (et.efforts.Ty || et.efforts.Tz || et.efforts.Mt) ? ' ' + phraseCisaillement(cisaillementPage(et, torM.r)) : ''); g = 'ok'; } catch (err) { t = err.message; g = 'info'; } } else if (mix) { t = 'A* = ' + frCourt(mix.A / 100, 5) + ' cm²   |   Iz* = ' + frCourt(mix.Iz / 1e4, 5) + ' cm⁴ (en ' + MATERIAUX_SECTION[mix.ref].nom + ')   |   EIz = ' + frCourt(mix.EIz / 1e9, 5) + ' kN·m²'; g = 'ok'; } else if (vueS === 'contraintes') { if (tor && tor.r.ok) { t = phraseContraintes(cartes()); g = 'ok'; } else { t = tor ? tor.r.message : 'Calcul de la torsion…'; g = 'info'; } } else if (vueS === 'comparaison') { t = 'Pour chaque critère, la meilleure valeur est encadrée. Écart de moins de 2 % : presque égal.'; g = 'ok'; } else { t = 'A = ' + frCourt(car.A / 100, 5) + ' cm²   |   Iz = ' + frCourt(car.Iz / 1e4, 5) + ' cm⁴   |   Iy = ' + frCourt(car.Iy / 1e4, 5) + ' cm⁴' + (tor && tor.r.ok ? '   |   J = ' + frCourt(tor.r.J / 1e4, 5) + ' cm⁴' : '   |   calcul de la torsion…'); g = 'ok'; }
   m.textContent = t; m.className = g; m.hidden = !t;
   const s = vide() && !message && relire();
   if (s) { m.hidden = false; m.className = 'info'; m.append('Section gardée sur cet ordinateur : ' + (s.etude.titre || 'sans nom') + ' (' + new Date(s.date).toLocaleDateString('fr-FR') + '). ', html('button', { type: 'button', id: 'reprendre', onclick: () => remplacer(s.etude) }, 'Reprendre'), ' ', html('button', { type: 'button', id: 'oublier', onclick: () => { try { stockage().removeItem(CLE_SECTION); } catch (err) { /* rien */ } afficher(); } }, 'Effacer')); }
@@ -238,8 +247,20 @@ function resultatsMixtes(z) {
   if (q && q.fissure) z.append(html('h2', {}, 'Béton armé fissuré'), html('table', { id: 'tableauFissure' }, html('tbody', {}, [['Hauteur de béton comprimé', 'x', frCourt(q.x, 4) + ' mm', 'axe neutre à ' + frCourt(q.x, 4) + ' mm du bord comprimé'], ['Moment quadratique fissuré', 'Ifiss', frCourt(q.Ifiss / 1e4, 5) + ' cm⁴', 'béton tendu enlevé, en ' + MATERIAUX_SECTION[mix.ref].nom], ['Rigidité fissurée', 'EIfiss', frCourt(q.EI / 1e9, 5) + ' kN·m²', 'au lieu de ' + frCourt(mix.EIz / 1e9, 5) + ' sans fissure']].map(l => html('tr', { title: l[3] }, html('th', { scope: 'row' }, l[0], html('em', {}, ' ' + l[1])), html('td', {}, l[2]))))), html('p', { class: 'aide' }, 'Les valeurs du haut (A*, Iz*) sont celles de la section entière, sans fissure.'));
   if (q) z.append(html('h2', {}, 'Contraintes' + (q.fissure ? ' (béton fissuré)' : '')), html('table', { id: 'contraintesMateriaux' }, html('thead', {}, html('tr', {}, ['Matériau', 'σ min', 'σ max', 'résistance'].map(t => html('th', { scope: 'col' }, t)))), html('tbody', {}, q.materiaux.map(m => { const r = MATERIAUX_SECTION[m.mat], taux = Math.max(Math.abs(m.min), Math.abs(m.max)) / r.f; return html('tr', {}, html('th', { scope: 'row' }, m.nom), html('td', {}, frCourt(m.min, 4)), html('td', {}, frCourt(m.max, 4)), html('td', {}, r.nomF + ' ' + fr(r.f) + ' (' + frCourt(100 * taux, 3) + ' %)')); }))),
     html('p', { class: 'aide' }, 'Contraintes en MPa, sous les efforts de l\'onglet Contraintes (Mfz = ' + fr(et.efforts.Mz) + ' N·m). Pourcentage : contrainte / résistance caractéristique, sans coefficient de sécurité.'));
-  z.append(html('p', { class: 'aide' }, 'Section homogénéisée : chaque matériau compte n = E / E de référence fois son aire. Hypothèses : sections planes, matériaux collés sans glissement, élastiques. Torsion et cisaillement : non calculés pour plusieurs matériaux. Sources : ' + [...new Set(et.contours.filter(c => !c.trou).map(c => MATERIAUX_SECTION[c.mat].source))].join(' ; ') + '.'));
+  z.append(html('p', { class: 'aide' }, 'Section homogénéisée : chaque matériau compte n = E / E de référence fois son aire. Hypothèses : sections planes, matériaux collés sans glissement, élastiques. Sources : ' + [...new Set(et.contours.filter(c => !c.trou).map(c => MATERIAUX_SECTION[c.mat].source))].join(' ; ') + '.'));
+  torsionMixteResultats(z);
   if (affichage.reg.facile) z.append(html('h2', {}, 'Description'), html('ul', {}, decrireMixte(et).map(t => html('li', {}, t))));
+}
+/** Tableau Torsion et cisaillement d'une section mixte, et τ maximal de chaque matériau sous les efforts de la page. */
+function torsionMixteResultats(z) {
+  z.append(html('h2', {}, 'Torsion et cisaillement'));
+  if (!torM) { z.append(html('p', { class: 'aide' }, 'Torsion en cours de calcul…')); return; }
+  const r = torM.r;
+  if (!r) { z.append(html('p', { class: 'aide' }, 'Le maillage n’a pas abouti : simplifie le contour des pièces.')); return; }
+  z.append(html('table', { id: 'torsionMixte' }, html('tbody', {}, lignesTorsionMixte(r).map(l => html('tr', { title: l[3] || false }, html('th', { scope: 'row' }, l[0], l[1] ? html('em', {}, ' ' + l[1]) : null), html('td', {}, l[2]))))));
+  const e = et.efforts, c = cisaillementPage(et, r);
+  z.append(html('table', { id: 'cisaillementMateriaux' }, html('thead', {}, html('tr', {}, ['Matériau', 'G (MPa)', 'τ max (MPa)'].map(t => html('th', { scope: 'col' }, t)))), html('tbody', {}, c.materiaux.map(m => html('tr', {}, html('th', { scope: 'row' }, m.nom), html('td', {}, fr(m.G) + (m.indicatifG ? ' (indicatif)' : '')), html('td', {}, frCourt(m.tauMax, 4)))))),
+    html('p', { class: 'aide' }, 'τ sous Ty = ' + fr(e.Ty || 0) + ' N, Tz = ' + fr(e.Tz || 0) + ' N et Mt = ' + fr(e.Mt || 0) + ' N·m (onglet Contraintes). Éléments finis : ' + fr(r.triangles) + ' triangles à 6 nœuds ; chaque matériau a son module de cisaillement G. Hypothèses : pièces collées sans glissement, béton non fissuré, coefficient de Poisson négligé dans le cisaillement d’effort tranchant. Modules G : ' + sourcesG(et) + '.'));
 }
 function galerie() {
   const z = $('#galerie');
@@ -494,7 +515,7 @@ function exporterPng() {
 function ouvrir() { $('#fichier').value = ''; $('#fichier').click(); }
 function copieImprimable() { const c = $('#dessin').cloneNode(true); c.removeAttribute('id'); return c; }
 function contenuNotice() {
-  if (mix) { const z = html('div', { class: 'notice' }, html('h1', {}, 'Notice – Section en plusieurs matériaux'), html('p', {}, (et.titre ? 'Section : ' + et.titre + '. ' : '') + 'Date : ' + new Date().toLocaleDateString('fr-FR') + '. Dimensions en mm.'), html('section', {}, html('h2', {}, 'Pièces'), decrireMixte(et).map(t => html('p', {}, t))), html('section', {}, html('h2', {}, 'Caractéristiques homogénéisées'), html('table', {}, html('tbody', {}, lignesMixtes(et, mix).map(l => html('tr', {}, [l[0] + (l[1] ? ' (' + l[1] + ')' : ''), l[2], l[3]].map(t => html('td', {}, t))))))), html('section', {}, html('h2', {}, 'Contraintes'), html('p', {}, (() => { try { return phraseMixte(et, contraintesPage(et, mix)); } catch (err) { return err.message; } })()))); return z; }
+  if (mix) { lancerTorsionMixte(); const z = html('div', { class: 'notice' }, html('h1', {}, 'Notice – Section en plusieurs matériaux'), html('p', {}, (et.titre ? 'Section : ' + et.titre + '. ' : '') + 'Date : ' + new Date().toLocaleDateString('fr-FR') + '. Dimensions en mm.'), html('section', {}, html('h2', {}, 'Pièces'), decrireMixte(et).map(t => html('p', {}, t))), html('section', {}, html('h2', {}, 'Caractéristiques homogénéisées'), html('table', {}, html('tbody', {}, lignesMixtes(et, mix).map(l => html('tr', {}, [l[0] + (l[1] ? ' (' + l[1] + ')' : ''), l[2], l[3]].map(t => html('td', {}, t))))))), html('section', {}, html('h2', {}, 'Contraintes'), html('p', {}, (() => { try { return phraseMixte(et, contraintesPage(et, mix)); } catch (err) { return err.message; } })()))); if (torM && torM.r) z.append(html('section', {}, html('h2', {}, 'Torsion et cisaillement'), html('table', {}, html('tbody', {}, lignesTorsionMixte(torM.r).map(l => html('tr', {}, [l[0] + ' (' + l[1] + ')', l[2], l[3]].map(x => html('td', {}, x)))))), html('p', {}, phraseCisaillement(cisaillementPage(et, torM.r)) + ' Efforts : Ty = ' + fr(et.efforts.Ty || 0) + ' N, Tz = ' + fr(et.efforts.Tz || 0) + ' N, Mt = ' + fr(et.efforts.Mt || 0) + ' N·m. Modules G : ' + sourcesG(et) + '.'))); return z; }
   calculerTorsion();
   const q = tor.r.ok ? cartes() : null, r = rectanglesDe(et);
   return html('div', { class: 'notice' }, html('h1', {}, 'Notice – Section droite'), html('p', {}, (et.titre ? 'Section : ' + et.titre + '. ' : '') + 'Date : ' + new Date().toLocaleDateString('fr-FR') + '. Dimensions en mm.'), html('section', {}, html('h2', {}, 'Géométrie'), decrireSection(et).map(t => html('p', {}, t))),
@@ -510,7 +531,7 @@ function editer() {
 }
 function lireTout() {
   if (lectureEnCours()) { arreterLecture(); majLire(); return; }
-  lireVoixHaute([$('#outil').innerText].concat(mix ? decrireMixte(et) : decrireSection(et), mix ? lignesMixtes(et, mix).map(l => l[0] + ' : ' + l[2] + '.') : [], !mix && car ? lignesResultats(car, tor && tor.r).map(l => l[0] + ' : ' + l[2] + '.') : [defaut]), m => signaler(m, 'attention'), majLire);
+  lireVoixHaute([$('#outil').innerText].concat(mix ? decrireMixte(et) : decrireSection(et), mix ? lignesMixtes(et, mix).map(l => l[0] + ' : ' + l[2] + '.') : [], mix && torM && torM.r ? lignesTorsionMixte(torM.r).map(l => l[0] + ' : ' + l[2] + '.').concat(phraseCisaillement(cisaillementPage(et, torM.r))) : [], !mix && car ? lignesResultats(car, tor && tor.r).map(l => l[0] + ' : ' + l[2] + '.') : [defaut]), m => signaler(m, 'attention'), majLire);
 }
 function majLire() { const b = $('#b-lire'); if (b) b.textContent = lectureEnCours() ? 'Arrêter la lecture' : 'Lire'; }
 function loupe() { if (vide()) return; basculerLoupe(); afficherCentre(); }

@@ -10,18 +10,18 @@
 import { orienter, pointArete, longueurArete, ligneBrisee, dansLigne } from './geometrie.js';
 import { delaunay, sansPlats } from './maillage.js';
 
-function distSeg(p, a, b) {
+function distSegMixte(p, a, b) {
   var dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
   return Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
 }
-function aire(l) { var s = 0; l.forEach(function (p, i) { var q = l[(i + 1) % l.length]; s += p.x * q.y - q.x * p.y; }); return Math.abs(s / 2); }
+function aireMixte(l) { var s = 0; l.forEach(function (p, i) { var q = l[(i + 1) % l.length]; s += p.x * q.y - q.x * p.y; }); return Math.abs(s / 2); }
 
 /** Maillage : { noeuds: [{x, y}], tri: [[6 nœuds]], piece: [indice du contour plein de chaque triangle], bord: [{ a, m, b }] } ou null.
  *  nb : nombre de triangles visé ; A : aire réelle de la section. */
 export function maillerMixte(s, nb, A) {
   var ct = orienter(s), h0 = Math.sqrt(A / nb * 2.31);
   // pièce la plus intérieure qui contient un point (−1 : dehors ou dans un trou)
-  var lignes = s.contours.map(function (c, k) { var l = ligneBrisee(c, 24); return { k: k, trou: !!c.trou, l: l, a: aire(l) }; }).sort(function (u, v) { return u.a - v.a; });
+  var lignes = s.contours.map(function (c, k) { var l = ligneBrisee(c, 24); return { k: k, trou: !!c.trou, l: l, a: aireMixte(l) }; }).sort(function (u, v) { return u.a - v.a; });
   function piece(x, y) { for (var i = 0; i < lignes.length; i++) if (dansLigne(lignes[i].l, x, y)) return lignes[i].trou ? -1 : lignes[i].k; return -1; }
   // 1. segments élémentaires de tous les bords (arêtes droites entières, arcs en petits morceaux)
   var V = [], brut = [], X0 = Infinity, X1 = -Infinity;
@@ -38,7 +38,7 @@ export function maillerMixte(s, nb, A) {
   var segs = [], vus = {};
   brut.forEach(function (g) {
     var a = V[g.a], b = V[g.b], L2 = (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y), coupes = [];
-    if (g.e.t === 'l') V.forEach(function (p, i) { if (i === g.a || i === g.b) return; var t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L2; if (t > 1e-9 && t < 1 - 1e-9 && distSeg(p, a, b) < tol) coupes.push({ i: i, t: t }); });
+    if (g.e.t === 'l') V.forEach(function (p, i) { if (i === g.a || i === g.b) return; var t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L2; if (t > 1e-9 && t < 1 - 1e-9 && distSegMixte(p, a, b) < tol) coupes.push({ i: i, t: t }); });
     coupes.sort(function (u, v) { return u.t - v.t; });
     var suite = [{ i: g.a, t: 0 }].concat(coupes, [{ i: g.b, t: 1 }]);
     for (var k = 0; k + 1 < suite.length; k++) {
@@ -51,7 +51,7 @@ export function maillerMixte(s, nb, A) {
   function lieu(g, t) { return pointArete(g.e, g.ta + (g.tb - g.ta) * t); }
   function taille(g) {
     var d = Infinity;
-    [0.25, 0.5, 0.75].forEach(function (t) { var p = lieu(g, t); segs.forEach(function (o) { if (o === g || o.a === g.a || o.a === g.b || o.b === g.a || o.b === g.b) return; d = Math.min(d, distSeg(p, V[o.a], V[o.b])); }); });
+    [0.25, 0.5, 0.75].forEach(function (t) { var p = lieu(g, t); segs.forEach(function (o) { if (o === g || o.a === g.a || o.a === g.b || o.b === g.a || o.b === g.b) return; d = Math.min(d, distSegMixte(p, V[o.a], V[o.b])); }); });
     var v = Math.min(h0, 0.62 * d);
     if (g.e.t === 'a') v = Math.min(v, g.e.r * 0.45);
     return Math.max(v, h0 / 40);
@@ -70,7 +70,7 @@ export function maillerMixte(s, nb, A) {
     var nb0 = pts.length, B = pts.map(function (p) { return { x: p.x, y: p.y, s: 0 }; });
     bord.forEach(function (q) { var d = Math.hypot(pts[q.a].x - pts[q.b].x, pts[q.a].y - pts[q.b].y); B[q.a].s = Math.max(B[q.a].s, d); B[q.b].s = Math.max(B[q.b].s, d); });
     var tailleEn = function (x, y) { var v = h0; B.forEach(function (b) { var q = b.s + 0.28 * Math.hypot(b.x - x, b.y - y); if (q < v) v = q; }); return v; };
-    var loin = function (x, y, v) { return bord.every(function (q) { return distSeg({ x: x, y: y }, pts[q.a], pts[q.b]) > v; }); };
+    var loin = function (x, y, v) { return bord.every(function (q) { return distSegMixte({ x: x, y: y }, pts[q.a], pts[q.b]) > v; }); };
     // points intérieurs : arbre de cellules, un point par feuille
     var xs = pts.map(function (p) { return p.x; }), ys = pts.map(function (p) { return p.y; }), x0 = Math.min.apply(null, xs), y0 = Math.min.apply(null, ys), cote = Math.max(Math.max.apply(null, xs) - x0, Math.max.apply(null, ys) - y0), int = [], pile = [[x0, y0, cote, 0]];
     while (pile.length) {
@@ -92,7 +92,7 @@ export function maillerMixte(s, nb, A) {
     var ar = {};
     T.forEach(function (t) { for (var z = 0; z < 3; z++) ar[Math.min(t[z], t[(z + 1) % 3]) + '_' + Math.max(t[z], t[(z + 1) % 3])] = true; });
     var manque = bord.filter(function (q) { return !ar[Math.min(q.a, q.b) + '_' + Math.max(q.a, q.b)]; });
-    if (!manque.length) return finir(P, T, bord, piece);
+    if (!manque.length) return finirMixte(P, T, bord, piece);
     // sinon on coupe ces segments en deux et on recommence
     var nouveau = [];
     bord.forEach(function (q) {
@@ -105,7 +105,7 @@ export function maillerMixte(s, nb, A) {
   return null;
 }
 /** Triangles à 6 nœuds ; milieux des côtés courbes sur l'arc ; pièce de chaque triangle. */
-function finir(P, T, bord, piece) {
+function finirMixte(P, T, bord, piece) {
   var noeuds = P.map(function (p) { return { x: p.x, y: p.y }; }), mil = {}, surBord = {};
   bord.forEach(function (q) { surBord[Math.min(q.a, q.b) + '_' + Math.max(q.a, q.b)] = q; });
   function milieu(a, b) {
