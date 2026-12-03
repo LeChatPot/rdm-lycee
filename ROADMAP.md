@@ -89,7 +89,9 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
   Critère : panne sur deux appuis calculée par plan (5pL⁴/384EI, σ = M/Wz + M/Wy) retrouvée à 0,1 % ; actions de liaison, angle de la flèche et axe neutre vérifiés ; recette flexion déviée verte.
 - [x] Flexion déviée des sections à axes principaux inclinés (**cornières**).
   Critère : console et poutre sur deux appuis en cornière comparées à la flexion dissymétrique écrite avec K = [[Iz, Iyz], [Iyz, Iy]] (sans passer par les axes principaux), à 0,1 % ; θ et I1, I2 par le cercle de Mohr ; recette verte.
-- [ ] Torsion et cisaillement des sections en plusieurs matériaux ; flexion déviée des sections mixtes.
+- [x] Flexion déviée des **sections en plusieurs matériaux**.
+  Critère : bois C24 renforcé d'un plat S235 en console sous Fy et Fz : Iz*, Iy* par Huygens avec n, flèches F L³/3EI*, contrainte du bois et de l'acier (n × σ*) à 0,1 % ; recette verte.
+- [ ] Torsion et cisaillement des sections en plusieurs matériaux.
 
 ## v4 — Mode professeur
 

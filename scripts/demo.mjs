@@ -145,9 +145,14 @@ await clic('[data-exemple-mixte="2"]'); await dire('Une poutre en béton armé :
 await clic('#onglet-contraintes'); await dire('Béton tendu négligé : on trouve l\'axe neutre ; les aciers du bas reprennent la traction.', 5.5); await bilan('Béton armé, contraintes');
 await clic('#onglet-calcul'); await dire('Le calcul à la main : chaque matériau compte n fois son aire (n = E / E de référence).', 5);
 await clic('#b-nouvelle'); await ok(); await clic('[data-exemple-mixte="0"]'); await clic('#onglet-contraintes'); await dire('Bois renforcé d\'un plat d\'acier : la contrainte saute au changement de matériau.', 5); await bilan('Bois et acier');
+await clic('#b-envoyer'); await taper('nom', 'Moise bois acier'); await ok();
 await clic('#b-nouvelle'); await ok(); await clic('[data-forme=T]'); await page.waitForFunction(() => /Constante de torsion/.test(document.querySelector('#resultats').textContent)); await ecrireMm('p-h', '180');
 await clic('#b-envoyer'); await taper('nom', 'Mon T'); await dire('Utiliser : je la nomme, elle passe dans Flexion et Ossatures.', 3.5); await ok();
 await ouvrir('index.html', '', true); await clic('#b-nouvelle'); await taper('x1', '4'); await ok(); await clic('#g-section'); await clic('#boite [data-forme=perso]'); await clic('[data-perso="Mon T"]'); await dire('Dans Flexion : Section, puis Mes sections. Elle est là, avec son croquis.', 4.5); await ok();
+await clic('#g-materiau'); await clic('#boite [data-code="C24"]'); await ok(); await clic('#g-section'); await clic('#boite [data-forme=perso]'); await clic('[data-perso="Moise bois acier"]'); await dire('Nouveau : la poutre bois et acier, en flexion déviée.', 3); await ok();
+await clic('#g-liaisons'); await clic('[data-outil=encastrement]'); await noeud(1); await page.keyboard.press('Escape');
+await clic('#g-charges'); await clic('[data-outil=force]'); await taper('Fy', '-2000'); await taper('Fz', '1000'); await ok(); await noeud(2); await page.keyboard.press('Escape');
+await clic('#b-vue-sDev'); await dire('Une force verticale et une horizontale : chaque matériau a sa contrainte, comparée à sa propre résistance (fm,k du bois, fy de l\'acier).', 6); await bilan('Moise déviée');
 await clic('[data-menu="Fichier"]'); await clic('#menu button:has-text("Exemples")'); await clic('#boite button:has-text("IPE 200")'); await clic('#b-valeur'); await taper('x', '1'); await dire('L\'inverse marche aussi : à x = 1 m, « Contraintes dans la section ».', 3.5);
 { const [n] = await Promise.all([ctx.waitForEvent('page'), clic('[data-action=versSections]')]); await n.waitForLoadState(); await n.waitForFunction(() => /Contrainte normale/.test(document.querySelector('#message').textContent)); await att(5); console.log('Efforts repris : ' + (await n.innerText('#message')).replace(/\s+/g, ' ')); await n.close(); }
 
