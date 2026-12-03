@@ -3,7 +3,7 @@
    nœuds de l'étude. Le moteur n'est pas modifié. Module sans DOM.
    ===================================================================== */
 import M from '../moteur/index.js';
-import { longueur, numero, noeud, sectionElement, LIAISONS } from './etude.js';
+import { longueur, numero, noeud, sectionElement, partiesSection, LIAISONS } from './etude.js';
 
 /** Ce qu'il reste à faire avant de pouvoir calculer (dans l'ordre de la démarche). */
 export function manques(e) {
@@ -16,29 +16,45 @@ export function manques(e) {
   return r;
 }
 
-/** Modèle du moteur (abscisses ramenées à 0). */
-export function versMoteur(e) {
-  var s = M.section(e.section), x0 = e.noeuds[0].x;
+/** Flexion déviée : section inclinée, ou charge hors du plan vertical. */
+export function estDeviee(e) {
+  return !!e.orientation || e.charges.some(function (c) { return c.Fz || c.dir === 'horizontale'; });
+}
+
+/** Modèle du moteur (abscisses ramenées à 0).
+ *  plan (flexion déviée) : 1 = flexion selon l'axe y de la section (Iz), 2 = selon son axe z (Iy) ;
+ *  les charges sont alors décomposées selon ces axes. Sans plan : flexion plane habituelle. */
+export function versMoteur(e, plan) {
+  var s = M.section(e.section), x0 = e.noeuds[0].x, a = (e.orientation || 0) * Math.PI / 180;
   var pos = function (id) { return noeud(e, id).x - x0; };
+  var comp = function (v, dir) { return plan ? M.composantes(v || 0, dir || 'verticale', a)[plan - 1] : v; };
+  var I = function (q) { return plan === 2 ? q.Iy : q.Iz; };
   var charges = [];
+  // flexion déviée : un nœud de calcul à chaque nœud de l'étude, pour que les deux plans soient échantillonnés aux mêmes abscisses
+  if (plan) e.noeuds.forEach(function (n) { charges.push({ type: 'force', x: n.x - x0, F: 0 }); });
   e.charges.forEach(function (c) {
     if (c.type === 'force') {
-      if (c.Fy) charges.push({ type: 'force', x: pos(c.noeud), F: c.Fy });
-      if (c.Mz) charges.push({ type: 'couple', x: pos(c.noeud), M: c.Mz });
+      var F = plan ? comp(c.Fy, 'verticale') + comp(c.Fz, 'horizontale') : c.Fy, Mc = comp(c.Mz, 'verticale');
+      if (F) charges.push({ type: 'force', x: pos(c.noeud), F: F });
+      if (Mc) charges.push({ type: 'couple', x: pos(c.noeud), M: Mc });
     } else if (c.type === 'poids_propre') charges.push({ type: 'poids_propre' });
-    else charges.push({ type: 'repartie', x1: pos(c.origine), x2: pos(c.extremite), p1: c.p1, p2: c.p2 });
+    else {
+      var p1 = comp(c.p1, c.dir), p2 = comp(c.p2, c.dir);
+      if (p1 || p2) charges.push({ type: 'repartie', x1: pos(c.origine), x2: pos(c.extremite), p1: p1, p2: p2 });
+    }
   });
   var troncons = [];
   for (var i = 0; i < e.noeuds.length - 1; i++) {
     var q = sectionElement(e, i);
     if (q === e.section) continue;
     var t = M.section(q);
-    troncons.push({ x1: e.noeuds[i].x - x0, x2: e.noeuds[i + 1].x - x0, Iz: t.Iz, A: t.A, vsup: t.vsup, vinf: t.vinf });
+    troncons.push({ x1: e.noeuds[i].x - x0, x2: e.noeuds[i + 1].x - x0, Iz: I(t), A: t.A, vsup: t.vsup, vinf: t.vinf });
   }
   return {
-    troncons: troncons, L: longueur(e), E: e.materiau.E, rho: e.materiau.rho, g: e.g,
-    Iz: s.Iz, A: s.A, vsup: s.vsup, vinf: s.vinf,
-    appuis: e.liaisons.map(function (l) { return { type: l.type, x: pos(l.noeud), valeur: l.valeur }; }),
+    troncons: troncons, L: longueur(e), E: e.materiau.E, rho: e.materiau.rho, g: plan ? comp(e.g, 'verticale') : e.g,
+    Iz: I(s), A: s.A, vsup: s.vsup, vinf: s.vinf,
+    // déplacement et pente imposés : donnés dans le plan vertical, décomposés comme les charges
+    appuis: e.liaisons.map(function (l) { return { type: l.type, x: pos(l.noeud), valeur: (l.type === 'deplacement' || l.type === 'rotation') ? comp(l.valeur, 'verticale') : l.valeur }; }),
     charges: charges
   };
 }
@@ -79,14 +95,24 @@ export function estMecanisme(e) {
 export function resoudre(e) {
   var m = manques(e);
   if (m.length) return { etat: 'incomplet', manques: m, message: 'Pour calculer, il manque : ' + m.join(', ') + '.' };
+  if (estDeviee(e)) return resoudreDeviee(e);
+  var mod = versMoteur(e), r = calculerPlan(e, mod);
+  return r.etat ? r : lireResultats(e, mod, r);
+}
+/** Calcul d'un plan par le moteur ; en cas d'échec, { etat, message }. */
+function calculerPlan(e, mod) {
   var r;
-  try { r = M.calculer(versMoteur(e)); } catch (err) { return { etat: 'erreur', message: err.message }; }
+  try { r = M.calculer(mod); } catch (err) { return { etat: 'erreur', message: err.message }; }
   if (!r.ok) {
     if (r.hypostatique && !estMecanisme(e)) {
       return { etat: 'erreur', message: 'Le calcul est impossible : deux nœuds sont trop proches ou un appui élastique est beaucoup trop raide. Écarte les nœuds ou diminue la raideur.' };
     }
     return { etat: r.hypostatique ? 'mecanisme' : 'erreur', message: r.erreurs.join(' ') };
   }
+  return r;
+}
+/** Résultats aux nœuds de l'étude, extrêmes et échantillons d'un calcul plan. */
+function lireResultats(e, mod, r) {
   var x0 = e.noeuds[0].x, L = longueur(e);
   function valeur(x, cote) { var o = r.valeurEn(x - x0, cote); o.x = x; return o; }
   function pres(a, b) { return Math.abs(a - b) <= 2e-7; }
@@ -108,7 +134,6 @@ export function resoudre(e) {
     ext[k] = { max: q.max, xmax: q.xmax + x0, min: q.min, xmin: q.xmin + x0 };
   });
   // σsup = −vsup·Mf/Iz ; σinf = vinf·Mf/Iz : mêmes positions que les extrêmes de Mf
-  var mod = versMoteur(e);
   var sig = function (Mf, v) { return Mf * v / mod.Iz; };
   ext.sSup = { max: sig(-ext.Mf.min, mod.vsup), xmax: ext.Mf.xmin, min: sig(-ext.Mf.max, mod.vsup), xmin: ext.Mf.xmax };
   ext.sInf = { max: sig(ext.Mf.max, mod.vinf), xmax: ext.Mf.xmax, min: sig(ext.Mf.min, mod.vinf), xmin: ext.Mf.xmin };
@@ -125,6 +150,76 @@ export function resoudre(e) {
     equilibre: r.equilibre, avertissements: r.avertissements,
     sigmaMax: Math.max(Math.abs(ext.sSup.abs.val), Math.abs(ext.sInf.abs.val)), moteur: r
   };
+}
+
+/* ---------------- flexion déviée ---------------- */
+/** Sections de la poutre sans Iy ou sans contour : la flexion déviée est alors impossible. */
+function sectionsIncompletes(e) {
+  return partiesSection(e).map(function (p) { return M.section(p.section); }).filter(function (s) { return !(s.Iy > 0) || !s.bord; });
+}
+/** Extrêmes d'une liste de valeurs échantillonnées. */
+function extremesListe(xs, ys) {
+  var q = { max: -Infinity, min: Infinity, xmax: xs[0], xmin: xs[0] };
+  ys.forEach(function (y, i) { if (y > q.max) { q.max = y; q.xmax = xs[i]; } if (y < q.min) { q.min = y; q.xmin = xs[i]; } });
+  q.abs = Math.abs(q.max) >= Math.abs(q.min) ? { val: q.max, x: q.xmax } : { val: q.min, x: q.xmin };
+  return q;
+}
+/** Deux calculs plans (axes y et z de la section), puis superposition. */
+function resoudreDeviee(e) {
+  var manque = sectionsIncompletes(e);
+  if (manque.length) return { etat: 'erreur', message: 'Flexion déviée : le moment quadratique Iy de la section « ' + manque[0].description + ' » est inconnu. Choisis une section du catalogue, ou dessine-la dans la page Sections.' };
+  var a = (e.orientation || 0) * Math.PI / 180, x0 = e.noeuds[0].x;
+  var m1 = versMoteur(e, 1), m2 = versMoteur(e, 2);
+  var r1 = calculerPlan(e, m1); if (r1.etat) return r1;
+  var r2 = calculerPlan(e, m2); if (r2.etat) return r2;
+  var res = lireResultats(e, m1, r1), res2 = lireResultats(e, m2, r2);
+  var e1 = res.echantillons, e2 = res2.echantillons;
+  if (e1.x.length !== e2.x.length || e1.x.some(function (x, i) { return Math.abs(x - e2.x[i]) > 1e-9; })) return { etat: 'erreur', message: 'Flexion déviée : les deux calculs ne sont pas échantillonnés aux mêmes abscisses.' };
+  // contrainte maximale (en valeur absolue) dans la section en x ; à un changement de section, les deux sont regardées
+  function sectionsEn(x) {
+    var l = [];
+    for (var i = 0; i + 1 < e.noeuds.length; i++) if (x >= e.noeuds[i].x - 1e-9 && x <= e.noeuds[i + 1].x + 1e-9) l.push(M.section(sectionElement(e, i)));
+    return l;
+  }
+  function contrainte(x, M1, M2) {
+    return Math.max.apply(null, sectionsEn(x).map(function (s) { var c = M.contraintesSection(s.bord, M1, M2, s.Iz, s.Iy); return Math.max(Math.abs(c.max), Math.abs(c.min)); }));
+  }
+  var f = e1.x.map(function (x, i) { return Math.hypot(e1.v[i], e2.v[i]); });
+  var sDev = e1.x.map(function (x, i) { return contrainte(x, e1.Mf[i], e2.Mf[i]); });
+  Object.assign(e1, { w: e2.v, thz: e2.th, Tz: e2.T, My: e2.Mf, f: f, sDev: sDev });
+  var ext = res.extrema;
+  ext.w = res2.extrema.v; ext.thz = res2.extrema.th; ext.Tz = res2.extrema.T; ext.My = res2.extrema.Mf;
+  ext.f = extremesListe(e1.x, f); ext.sDev = extremesListe(e1.x, sDev);
+  var valeur1 = res.valeur;
+  res.valeur = function (x, cote) {
+    var o = valeur1(x, cote), o2 = res2.valeur(x, cote);
+    o.w = o2.v; o.thz = o2.th; o.Tz = o2.T; o.My = o2.Mf; o.f = Math.hypot(o.v, o2.v); o.sDev = contrainte(x, o.Mf, o2.Mf);
+    return o;
+  };
+  // nœuds : flèche latérale ; réactions ramenées au repère vertical / horizontal
+  res.noeuds.forEach(function (n, i) {
+    var n2 = res2.noeuds[i];
+    n.w = n2.v; n.thzG = n2.thG; n.thzD = n2.thD;
+    if (n.reaction) {
+      var R = n.reaction, R2 = n2.reaction, F = null, Mo = null;
+      if (R.Fy !== null) F = M.versGlobal(R.Fy, R2.Fy, a);
+      if (R.Mz !== null) Mo = M.versGlobal(R.Mz, R2.Mz, a);
+      n.reactionPlans = { Fy1: R.Fy, Fy2: R2.Fy, Mz1: R.Mz, Mz2: R2.Mz };
+      n.reaction = { Fy: F ? F[0] : null, Fz: F ? F[1] : null, Mz: Mo ? Mo[0] : null, My: Mo ? Mo[1] : null };
+    }
+  });
+  var fm = ext.f.abs, ref = longueurReference(e, fm.x);
+  res.rapport = ref && fm.val > 1e-9 ? { n: Math.floor(ref.L / fm.val), L: ref.L, type: ref.type } : null;
+  res.sigmaMax = ext.sDev.max;
+  // sens de la flèche au point de flèche maximale : angle avec la verticale (vers +z)
+  var o = res.valeur(fm.x), g = M.versGlobal(o.v, o.w, a), sm = res.valeur(ext.sDev.xmax);
+  res.deviee = {
+    alpha: e.orientation || 0,
+    fleche: { verticale: g[0], horizontale: g[1], angle: fm.val > 1e-12 ? Math.atan2(g[1], -g[0]) * 180 / Math.PI : null },
+    axeNeutre: { x: ext.sDev.xmax, angle: M.axeNeutre(sm.Mf, sm.My, sectionsEn(ext.sDev.xmax)[0].Iz, sectionsEn(ext.sDev.xmax)[0].Iy) },
+    equilibre2: r2.equilibre, plan2: res2
+  };
+  return res;
 }
 
 /** Masse de la poutre (kg). */

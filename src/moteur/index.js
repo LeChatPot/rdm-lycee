@@ -18,9 +18,10 @@
 import { MATERIAUX } from './materiaux.js';
 import { PROFILES, section } from './sections.js';
 import { calculer, degreHyperstatique } from './calcul.js';
+import { composantes, versGlobal, contraintesSection, axeNeutre } from './deviee.js';
 
 export const version = '1.0.0';
-export { MATERIAUX, PROFILES, section, calculer, degreHyperstatique };
+export { MATERIAUX, PROFILES, section, calculer, degreHyperstatique, composantes, versGlobal, contraintesSection, axeNeutre };
 
-const MoteurRDM = { version, MATERIAUX, PROFILES, section, calculer, degreHyperstatique };
+const MoteurRDM = { version, MATERIAUX, PROFILES, section, calculer, degreHyperstatique, composantes, versGlobal, contraintesSection, axeNeutre };
 export default MoteurRDM;

@@ -6,11 +6,11 @@ import { lireNombre, nombreObligatoire, fr, frCourt, pourChamp, afficheurs, UNIT
 import {
   LIAISONS, CHARGES, etudeVide, materiauBibliotheque, longueur, numero, noeud, creerNoeuds, ajouterNoeud, deplacerNoeud, modifierAbscisses,
   sectionElement, sectionAuPoint, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
-  supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier
+  supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier, poserOrientation, DIRECTIONS
 } from './etude.js';
 import { creerHistorique } from './historique.js';
 import { EXEMPLES } from './exemples.js';
-import { manques, versMoteur, estMecanisme, resoudre, massePoutre, longueurReference, valeursEnUnPoint } from './resolution.js';
+import { manques, versMoteur, estMecanisme, estDeviee, resoudre, massePoutre, longueurReference, valeursEnUnPoint } from './resolution.js';
 import { optimiser, TYPES_OPTIMISER, CRITERES_OPTIMISER } from './optimiser.js';
 import { construireNotice } from './notice.js';
 import { estFle, lireFle, ecrireFle, octetsFle } from './fichier_rdm7.js';
@@ -33,7 +33,8 @@ const ModeleRDM = {
   LIAISONS, CHARGES, etudeVide, materiauBibliotheque, longueur, numero, noeud, creerNoeuds, ajouterNoeud, deplacerNoeud, modifierAbscisses,
   sectionElement, sectionAuPoint, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier,
-  creerHistorique, manques, versMoteur, estMecanisme, resoudre, massePoutre, valeursEnUnPoint, construireNotice,
+  creerHistorique, manques, versMoteur, estMecanisme, estDeviee, resoudre, massePoutre, valeursEnUnPoint, construireNotice,
+  poserOrientation, DIRECTIONS,
   estFle, lireFle, ecrireFle, octetsFle, sauvegarder, relireSauvegarde, effacerSauvegarde, longueurReference, EXEMPLES,
   TAILLES, CLE_REGLAGES, reglagesDefaut, reglagesFaciles, validerReglages, lireAdresse, ecrireAdresse, lireReglages, garderReglages, oublierReglages,
   tailleTexte, echelle, couleursDessin, couleursInterface, nomsCouleurs, creerPlan, positionsAutour, traitRappel,

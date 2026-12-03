@@ -36,7 +36,8 @@ export function materiauBibliotheque(code) {
 export function etudeVide() {
   return {
     format: FORMAT, version: 2, titre: '', noeuds: [], materiau: materiauBibliotheque('S235'),
-    section: null, troncons: {}, liaisons: [], charges: [], g: 10, unites: Object.assign({}, UNITES_DEFAUT), compteur: 0
+    section: null, troncons: {}, liaisons: [], charges: [], g: 10, unites: Object.assign({}, UNITES_DEFAUT), compteur: 0,
+    orientation: 0 // inclinaison de la section (°) : angle de son axe y avec la verticale
   };
 }
 function nouvelId(e, prefixe) { e.compteur += 1; return prefixe + e.compteur; }
@@ -170,30 +171,35 @@ export function supprimerLiaison(e, id) { e.liaisons = e.liaisons.filter(functio
 
 /* ---------------- charges ---------------- */
 /** Charge déjà présente au même endroit (elle sera modifiée, jamais doublée en cachette). */
-export function chargeExistante(e, type, a, b) {
+export function chargeExistante(e, type, a, b, dir) {
   return e.charges.find(function (c) {
     if (c.type !== type) return false;
     if (type === 'force') return c.noeud === a;
     if (type === 'poids_propre') return true;
-    return c.origine === a && c.extremite === b;
+    return c.origine === a && c.extremite === b && (c.dir || 'verticale') === (dir || 'verticale');
   });
 }
 function poser(e, c, idRemplace) {
   var remplacees = e.charges.filter(function (q) { return q.id === idRemplace; });
   e.charges = e.charges.filter(function (q) { return q.id !== idRemplace; });
-  var meme = chargeExistante(e, c.type, c.noeud || c.origine, c.extremite);
+  var meme = chargeExistante(e, c.type, c.noeud || c.origine, c.extremite, c.dir);
   if (meme) e.charges = e.charges.filter(function (q) { return q.id !== meme.id; });
   c.id = (remplacees[0] || meme || {}).id || nouvelId(e, 'c');
   e.charges.push(c);
   return c;
 }
-export function poserForce(e, idNoeud, Fy, Mz, idRemplace) {
+/** Fz : force horizontale, perpendiculaire au plan du dessin (flexion déviée ; 0 par défaut). */
+export function poserForce(e, idNoeud, Fy, Mz, idRemplace, Fz) {
   noeud(e, idNoeud);
-  if (!isFinite(Fy) || !isFinite(Mz)) throw new Error('Il manque une valeur : Fy ou Mz.');
-  if (Fy === 0 && Mz === 0) throw new Error('La force et le couple sont nuls : écris au moins une valeur.');
-  return poser(e, { type: 'force', noeud: idNoeud, Fy: Fy, Mz: Mz }, idRemplace);
+  Fz = Fz === undefined ? 0 : Fz;
+  if (!isFinite(Fy) || !isFinite(Mz) || !isFinite(Fz)) throw new Error('Il manque une valeur : Fy, Fz ou Mz.');
+  if (Fy === 0 && Mz === 0 && Fz === 0) throw new Error('La force et le couple sont nuls : écris au moins une valeur.');
+  var c = { type: 'force', noeud: idNoeud, Fy: Fy, Mz: Mz };
+  if (Fz) c.Fz = Fz;
+  return poser(e, c, idRemplace);
 }
-export function poserRepartie(e, type, idOrigine, idExtremite, p1, p2, idRemplace) {
+/** dir : 'verticale' (défaut), 'horizontale' ou 'section' (selon l'axe y de la section inclinée). */
+export function poserRepartie(e, type, idOrigine, idExtremite, p1, p2, idRemplace, dir) {
   if (type !== 'uniforme' && type !== 'lineaire') throw new Error('Charge inconnue : ' + type);
   var a = numero(e, idOrigine), b = numero(e, idExtremite);
   if (!a || !b) throw new Error('Nœud introuvable.');
@@ -202,8 +208,21 @@ export function poserRepartie(e, type, idOrigine, idExtremite, p1, p2, idRemplac
   if (!isFinite(p1) || !isFinite(p2)) throw new Error('Il manque une valeur de charge répartie.');
   if (p1 === 0 && p2 === 0) throw new Error('La charge répartie est nulle : écris une valeur.');
   if (a > b) { var t = idOrigine; idOrigine = idExtremite; idExtremite = t; t = p1; p1 = p2; p2 = t; }
-  return poser(e, { type: type, origine: idOrigine, extremite: idExtremite, p1: p1, p2: p2 }, idRemplace);
+  var c = { type: type, origine: idOrigine, extremite: idExtremite, p1: p1, p2: p2 };
+  if (dir && dir !== 'verticale') { if (!DIRECTIONS[dir]) throw new Error('Direction de charge inconnue : ' + dir); c.dir = dir; }
+  return poser(e, c, idRemplace);
 }
+/** Inclinaison de la section (°), comptée de la verticale vers +z, entre −90° et 90°. */
+export function poserOrientation(e, deg) {
+  if (!isFinite(deg) || deg < -90 || deg > 90) throw new Error('L\'inclinaison de la section doit être comprise entre −90° et 90°.');
+  e.orientation = +deg;
+}
+/** Directions possibles d'une charge répartie. */
+export const DIRECTIONS = {
+  verticale: { nom: 'verticale', p: 'py' },
+  horizontale: { nom: 'horizontale (perpendiculaire au plan du dessin)', p: 'pz' },
+  section: { nom: 'selon l\'axe y de la section (perpendiculaire au versant)', p: 'pn' }
+};
 export function poserPoidsPropre(e) { return poser(e, { type: 'poids_propre' }); }
 export function supprimerCharge(e, id) { e.charges = e.charges.filter(function (c) { return c.id !== id; }); }
 
@@ -215,11 +234,12 @@ export function decrireLiaison(e, l) {
 export function decrireCharge(e, c, aff) {
   var t = CHARGES[c.type].nom;
   if (c.type === 'force') {
-    return t + ' au nœud ' + numero(e, c.noeud) + ' : ' + [c.Fy ? 'Fy = ' + aff.force.donnee(c.Fy) : '', c.Mz ? 'Mz = ' + aff.moment.donnee(c.Mz) : ''].filter(Boolean).join(' ; ');
+    return t + ' au nœud ' + numero(e, c.noeud) + ' : ' + [c.Fy ? 'Fy = ' + aff.force.donnee(c.Fy) : '', c.Fz ? 'Fz = ' + aff.force.donnee(c.Fz) : '', c.Mz ? 'Mz = ' + aff.moment.donnee(c.Mz) : ''].filter(Boolean).join(' ; ');
   }
   if (c.type === 'poids_propre') return t + ' (g = ' + fr(e.g) + ' m/s²)';
   var ou = ' du nœud ' + numero(e, c.origine) + ' au nœud ' + numero(e, c.extremite) + ' : ';
-  return t + ou + (c.type === 'uniforme' ? 'py = ' + aff.repartie.donnee(c.p1) : 'py de ' + aff.repartie.donnee(c.p1) + ' à ' + aff.repartie.donnee(c.p2));
+  var d = DIRECTIONS[c.dir || 'verticale'], p = d.p;
+  return t + (c.dir ? ' ' + d.nom : '') + ou + (c.type === 'uniforme' ? p + ' = ' + aff.repartie.donnee(c.p1) : p + ' de ' + aff.repartie.donnee(c.p1) + ' à ' + aff.repartie.donnee(c.p2));
 }
 
 /* ---------------- fichier ---------------- */
@@ -233,6 +253,7 @@ export function depuisFichier(texte) {
   try {
     e.titre = String(o.titre || '');
     e.g = isFinite(o.g) && o.g > 0 ? +o.g : 10;
+    if (o.orientation) poserOrientation(e, +o.orientation);
     ['longueur', 'force', 'pente'].forEach(function (k) { if (o.unites && typeof o.unites[k] === 'string') e.unites[k] = o.unites[k]; });
     var ids = {};
     creerNoeuds(e, o.noeuds.map(function (n) { return +n.x; }));
@@ -245,9 +266,9 @@ export function depuisFichier(texte) {
     Object.keys(o.troncons || {}).forEach(function (k) { if (!ids[k]) throw new Error('tronçon inconnu'); M.section(o.troncons[k]); e.troncons[ids[k]] = o.troncons[k]; });
     (o.liaisons || []).forEach(function (l) { poserLiaison(e, ids[l.noeud], l.type, +l.valeur); });
     (o.charges || []).forEach(function (c) {
-      if (c.type === 'force') poserForce(e, ids[c.noeud], +c.Fy, +c.Mz);
+      if (c.type === 'force') poserForce(e, ids[c.noeud], +c.Fy, +c.Mz, undefined, c.Fz ? +c.Fz : 0);
       else if (c.type === 'poids_propre') poserPoidsPropre(e);
-      else poserRepartie(e, c.type, ids[c.origine], ids[c.extremite], +c.p1, +c.p2);
+      else poserRepartie(e, c.type, ids[c.origine], ids[c.extremite], +c.p1, +c.p2, undefined, c.dir);
     });
   } catch (err) { throw new Error('Le fichier est abîmé : ' + err.message); }
   return e;
