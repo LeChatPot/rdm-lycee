@@ -115,4 +115,6 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
   Critère : TS L1 et TT L1 du manuel RDM – Éléments finis à 0,1 % ; solutions exactes (paroi, cylindre, source) ; aucune oscillation au début d'un choc thermique.
 - [x] **Plaques en flexion** (Kirchhoff, triangles DKT) : appuis, encastrements, symétries, pression, forces ; flèche et moments.
   Critère : PLA 1 du manuel (pression et force au centre) et série de Navier à 0,1 % ; test du « patch ».
-- [ ] Thermique en plusieurs matériaux (mur multicouche TS L2, TS L8) ; rayonnement (TS NL) ; modes propres des plaques (PLA 2, PLA 3).
+- [x] **Thermique en plusieurs matériaux** (zones rectangulaires, mur multicouche TS L2, TS L8).
+  Critère : TS L2 du manuel à 0,1 % (Ti, Tm, Te, φri) ; mur plan en couches exact ; TS L8 entre les bornes rigoureuses ; recette verte.
+- [ ] Rayonnement (TS NL) ; modes propres des plaques (PLA 2, PLA 3) ; zones de forme quelconque.

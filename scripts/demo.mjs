@@ -178,6 +178,8 @@ await clic('#b-exemples'); await clic('[data-exemple="9"]'); await attendreEf();
 await clic('#onglet-carte'); await clic('#voirDirections'); await dire('Du froid (bleu) au chaud (orange). Au coin intérieur, le mur est plus froid : pont thermique. Les flèches suivent la chaleur.', 6); await clic('#voirDirections');
 await clic('#b-exemples'); await clic('[data-exemple="12"]'); await attendreEf(); await clic('#onglet-carte'); await dire('Régime transitoire, exercice TT L1 de RDM 7 : le curseur fait défiler le temps.', 4);
 for (const v of ['5', '20', '60']) { await page.evaluate(k => { const i = document.querySelector('#instant'); i.value = k; i.dispatchEvent(new Event('input', { bubbles: true })); }, v); await att(1.2); }
+await clic('#b-exemples'); await clic('[data-exemple="16"]'); await attendreEf(); await clic('#onglet-modele'); await dire('Nouveau : une pièce en plusieurs matériaux. Exercice TS L8 : mur en brique, plâtre et isolant, chaque zone avec sa couleur, son motif et sa conductivité.', 6); await bilan('Mur TS L8');
+await clic('#onglet-carte'); await dire('17,42 W/m² : entre les bornes exactes, comme la page Pont thermique. Le bord de chaque zone est en tirets.', 5);
 await clic('#b-exemples'); await clic('[data-exemple="14"]'); await attendreEf(); await dire('Nouveau : la plaque en flexion. Une dalle de 4 m sur 4, appuyée sur ses quatre côtés, vue de dessus.', 5); await clic('#onglet-carte'); await dire('Flèche au centre 0,61 mm, comme la formule des tables (série de Navier).', 4.5); await clic('[data-grandeur=Mxx]'); await dire('Les moments : négatifs au milieu (fibre du bas tendue), avec la torsion près des coins.', 4.5);
 
 // ================= 6 bis. Ossatures 3D

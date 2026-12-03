@@ -21,7 +21,7 @@ C'est **une seule page web autonome** : elle fonctionne hors ligne, sans install
 - Page **Ossatures** à part (`dist/ossatures.html`) : portiques, treillis, fermes, cas de charges et combinaisons, N, T, Mf, σ, flambement, modes propres, fichiers `.por` de RDM 7.
 - Page **Ossatures 3D** à part (`dist/ossatures_3d.html`) : ossature spatiale ou plancher, vue en perspective que l'on tourne, déformée, diagrammes des six efforts (N, TY, TZ, Mt, MfY, MfZ), contrainte normale, réactions, flambement, modes propres.
 - Page **Sections** à part (`dist/sections.html`) : section dessinée (contour, rayons, trous), caractéristiques, torsion, cartes de contraintes, calcul de Iz à la main ; sections en plusieurs matériaux (bois-acier, acier-béton, béton armé fissuré, lamellé-collé panaché), avec leur torsion et leur cisaillement (G de chaque matériau, τ dans chaque matériau) ; la section sert ensuite dans Flexion et Ossatures, et leurs efforts N, Ty, Mfz arrivent d'un clic dans la page Sections.
-- Page **Éléments finis** à part (`dist/elements_finis.html`) : plaques, pièces longues, pièces de révolution ; déformée, cartes de contraintes, coupe, concentration de contraintes (Kt), directions principales, cercle de Mohr, température ; thermique (convection, flux, sources, transitoire) ; plaques en flexion (flèche, moments).
+- Page **Éléments finis** à part (`dist/elements_finis.html`) : plaques, pièces longues, pièces de révolution ; déformée, cartes de contraintes, coupe, concentration de contraintes (Kt), directions principales, cercle de Mohr, température ; thermique (convection, flux, sources, transitoire, pièce en plusieurs matériaux) ; plaques en flexion (flèche, moments).
 - Page **Pont thermique** à part (`dist/pont_thermique.html`) : liaison type à choisir, épaisseurs dans la liste, solutions A / B côte à côte, isothermes, flux, condensation, calcul de ψ pas à pas. Dessin libre possible.
 - Fichiers de RDM 7 (.fle) : ouverture et enregistrement, vérifiés dans les deux sens.
 - Corrigé par rapport à RDM 7 : charge visible dès le clic et jamais doublée, outil actif toujours affiché, calcul et dessin à jour en permanence, Annuler / Rétablir, pas de limite de nœuds, virgule acceptée, messages clairs.
@@ -110,7 +110,7 @@ Données matériaux, profilés et charges (citées aussi dans le code, à côté
 - NF EN 1999-1-1 — calcul des structures en aluminium.
 - NF EN 1992-1-1 — calcul des structures en béton (C25/30).
 - ISO 10211 (cas 1 et 2) et ISO 13786 (mur de béton), valeurs publiées par QuickField : <https://quickfield.com/advanced/iso_10211_2007_case2.htm> ; géométrie du cas 2 : documentation COMSOL.
-- Y. Debard, *RDM – Éléments finis*, exercices TS L1, TS L8, TT L1 et PLA 1.
+- Y. Debard, *RDM – Éléments finis*, exercices TS L1, TS L2, TS L8, TT L1 et PLA 1.
 - Y. Debard, *RDM – Ossatures, manuel d'exercices* (2011) : exemples 4 (plancher), 5 (ossature spatiale), E10 (treillis spatial), S10, S11, F4, F6, F7, F8, D3, D5, D6 et D8 ; bibliothèque de profilés de RDM 7.04 (Iy, J, coefficients d'aire cisaillée des IPE, HEA, HEB).
 - S. Timoshenko, J. N. Goodier, *Theory of elasticity*, § 109 : torsion du rectangle (constante J).
 - S. Timoshenko, J. Gere, *Theory of elastic stability*, chap. 6 : déversement d'une poutre en I sous moment constant (torsion de Vlasov, gauchissement).
