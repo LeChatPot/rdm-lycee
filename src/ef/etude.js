@@ -151,6 +151,7 @@ export const CHARGES_EF = {
   force: { nom: 'Force en un point', sur: 'point', champs: [['Fx', 'Fx', 'N'], ['Fy', 'Fy', 'N']], aide: 'Fy négatif : vers le bas. Sous une force ponctuelle, la contrainte théorique est infinie.' },
   temperature: { nom: 'Température d\'un côté', sur: 'cote', champs: [['T', 'Température', '°C']], aide: 'La température se calcule dans toute la pièce (régime permanent).' },
   convection: { nom: 'Convection (air)', sur: 'cote', champs: [['h', 'Coefficient d\'échange h', 'W/(m²·K)'], ['Tf', 'Température de l\'air Tf', '°C']], aide: 'φ = h (Tf − T). Mur : h = 7,69 à l\'intérieur et 25 à l\'extérieur (NF EN ISO 6946 : Rsi = 0,13 et Rse = 0,04 m²·K/W).', famille: 'th' },
+  rayonnement: { nom: 'Rayonnement', sur: 'cote', champs: [['eps', 'Émissivité ε (0 à 1)', ''], ['Tinf', 'Température du milieu T∞', '°C']], aide: 'φ = ε σ (T∞⁴ − T⁴), températures en kelvins (T + 273,15), σ = 5,67·10⁻⁸ W/(m²·K⁴). Avec une convection sur le même côté, les deux s\'ajoutent. Le calcul se refait jusqu\'à ce que les températures ne bougent plus.', famille: 'th' },
   flux: { nom: 'Flux imposé', sur: 'cote', champs: [['q', 'Densité de flux q', 'W/m²']], aide: 'Positif : la chaleur entre dans la pièce. Un côté sans condition est isolé (flux nul).', famille: 'th' },
   source: { nom: 'Source en un point', sur: 'point', champs: [['P', 'Puissance P', 'W']], aide: 'Pièce plane : pour toute l\'épaisseur. Révolution : pour tout le tour.', famille: 'th' },
   forceZ: { nom: 'Force en un point', sur: 'point', champs: [['Fz', 'Fz', 'N']], aide: 'Négative : vers le bas. Sous une force ponctuelle, le moment théorique est infini.', famille: 'pla' },
@@ -215,6 +216,8 @@ export function poserCharge(e, type, sur, v) {
   t.champs.forEach(function (c) { var x = v[c[0]]; if (typeof x !== 'number' || !isFinite(x)) throw new Error('Il manque une valeur : ' + c[1] + '.'); n[c[0]] = x; });
   if (type !== 'temperature' && Object.keys(n).every(function (k) { return n[k] === 0; })) throw new Error('La charge est nulle : écris une valeur.');
   if (type === 'convection' && !(n.h > 0)) throw new Error('Le coefficient d\'échange h doit être plus grand que 0.');
+  if (type === 'rayonnement' && !(n.eps > 0 && n.eps <= 1)) throw new Error('L\'émissivité ε doit être entre 0 (exclu) et 1.');
+  if (type === 'rayonnement' && !(n.Tinf > -273.15)) throw new Error('La température du milieu doit être au-dessus du zéro absolu (−273,15 °C).');
   if (e.type === 'AXI' && (type === 'force' || type === 'repartie') && n.Fx) throw new Error('Pièce de révolution : une force horizontale n\'a pas de sens, utilise une pression.');
   var a = e.charges.find(function (q) { return q.sur === sur && q.type === type; });
   if (a) { Object.assign(a, n); return false; }
@@ -266,7 +269,7 @@ export function manqueEf(e) {
   var m = verifierPiece(e), fa = familleEf(e.type);
   if (m) return m;
   if (fa === 'th') {
-    if (!e.blocages.length && !e.charges.some(function (c) { return c.type === 'convection'; }) && !e.transitoire) return 'Impose une température ou pose une convection sur un côté.';
+    if (!e.blocages.length && !e.charges.some(function (c) { return c.type === 'convection' || c.type === 'rayonnement'; }) && !e.transitoire) return 'Impose une température, ou pose une convection ou un rayonnement sur un côté.';
     if (!(e.thermo.lambda > 0)) return 'Donne la conductivité λ du matériau.';
     if (e.transitoire && !(e.thermo.rho > 0 && e.thermo.cp > 0)) return 'Régime transitoire : donne la masse volumique et la capacité thermique du matériau.';
     for (var iz = 0; iz < e.zones.length; iz++) {
@@ -377,7 +380,7 @@ function resoudreTh(e) {
   e.blocages.forEach(function (b) { noeudsDe(e, m, b.sur).forEach(function (i) { p.imposees.push({ n: i, T: b.v || 0 }); }); });
   e.charges.forEach(function (q) {
     if (q.type === 'source') { p.sources.push({ n: noeudsDe(e, m, q.sur)[0], P: q.P }); return; }
-    m.bord.forEach(function (b) { if (b.cle === q.sur) p.bords.push({ b: b, h: q.type === 'convection' ? q.h : 0, Tf: q.type === 'convection' ? q.Tf : 0, q: q.type === 'flux' ? q.q : 0 }); });
+    m.bord.forEach(function (b) { if (b.cle === q.sur) p.bords.push(q.type === 'rayonnement' ? { b: b, eps: q.eps, Tinf: q.Tinf } : { b: b, h: q.type === 'convection' ? q.h : 0, Tf: q.type === 'convection' ? q.Tf : 0, q: q.type === 'flux' ? q.q : 0 }); });
   });
   var r = calculerThermique(p);
   if (!r.ok) return { ok: false, message: r.message, mouvements: [] };
@@ -485,6 +488,7 @@ export function texteCharge(e, c) {
   if (c.type === 'temperature') return 'Température ' + fr(c.T) + ' °C, ' + ou;
   if (c.type === 'convection') return 'Convection h = ' + fr(c.h) + ' W/(m²·K), air à ' + fr(c.Tf) + ' °C, ' + ou;
   if (c.type === 'flux') return 'Flux ' + fr(c.q) + ' W/m², ' + ou;
+  if (c.type === 'rayonnement') return 'Rayonnement ε = ' + fr(c.eps) + ', milieu à ' + fr(c.Tinf) + ' °C, ' + ou;
   if (c.type === 'source') return 'Source ' + fr(c.P) + ' W, ' + ou;
   if (c.type === 'forceZ' || c.type === 'ligneZ') return (c.type === 'forceZ' ? 'Force ' : 'Force répartie ') + 'Fz = ' + fr(c.Fz) + ' N, ' + ou;
   return (c.type === 'force' ? 'Force ' : 'Force répartie ') + [c.Fx ? 'Fx = ' + fr(c.Fx) + ' N' : '', c.Fy ? 'Fy = ' + fr(c.Fy) + ' N' : ''].filter(Boolean).join(', ') + ', ' + ou;

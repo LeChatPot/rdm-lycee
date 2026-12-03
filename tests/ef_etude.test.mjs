@@ -85,7 +85,7 @@ test('coupe, fichier, textes', () => {
 test('familles : liaisons et charges propres à chaque type, rien ne passe d’une famille à l’autre', () => {
   const e = neuve('rectangle'); E.poserBlocage(e, '0-3s', 'xy'); E.definirEf(e, 'type', 'TH');
   assert.equal(e.blocages.length, 0, 'les liaisons de l’élasticité partent'); assert.throws(() => E.poserBlocage(e, '0-3s', 'xy'), /ne va pas/); assert.throws(() => E.poserCharge(e, 'pression', '0-1s', { p: 1 }), /ne va pas/);
-  assert.equal(E.manqueEf(e), 'Impose une température ou pose une convection sur un côté.');
+  assert.equal(E.manqueEf(e), 'Impose une température, ou pose une convection ou un rayonnement sur un côté.');
   E.poserBlocage(e, '0-3s', 'T', 20); E.poserBlocage(e, '0-3s', 'T', 25); assert.equal(e.blocages.length, 1); assert.equal(e.blocages[0].v, 25, 'remplacée, pas cumulée');
   assert.throws(() => E.poserCharge(e, 'convection', '0-1s', { h: 0, Tf: 20 }), /plus grand que 0/); E.poserCharge(e, 'convection', '0-1s', { h: 25, Tf: 0 }); assert.equal(E.manqueEf(e), '');
   assert.match(E.texteBlocage(e, e.blocages[0]), /température imposée 25 °C/); assert.match(E.decrirePlaque(e).join(' '), /Températures imposées.*Échanges : Convection h = 25/);
