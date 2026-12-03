@@ -202,6 +202,6 @@ test('rapport L/flèche : travée, poutre continue, console', () => {
 });
 
 test('exemples : tous calculables, aucune solive de référence', () => {
-  assert.equal(D.EXEMPLES.length, 6);
+  assert.equal(D.EXEMPLES.length, 7);
   D.EXEMPLES.forEach(x => { const e = x.creer(); assert.equal(D.resoudre(e).etat, 'ok', x.nom); assert.notEqual(D.longueur(e), 5.905); });
 });

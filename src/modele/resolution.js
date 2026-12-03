@@ -261,6 +261,11 @@ function resoudreDeviee(e) {
     principal: th ? { theta: th * 180 / Math.PI, I1: ap.I1, I2: ap.I2 } : null,
     equilibre2: r2.equilibre, plan2: res2
   };
+  // cornière droite sous charges verticales : ce que donnerait le calcul plan avec Iz seul (RDM 7 – Flexion)
+  if (th && !e.orientation && !e.charges.some(function (c) { return c.Fz || c.dir === 'horizontale' || c.dir === 'section'; })) {
+    var mp0 = versMoteur(e), rp = calculerPlan(e, mp0);
+    if (!rp.etat) { var lp = lireResultats(e, mp0, rp); res.deviee.plane = { fleche: Math.abs(lp.extrema.v.abs.val), sigma: lp.sigmaMax }; }
+  }
   return res;
 }
 

@@ -373,7 +373,9 @@ function encartCoupe(g, ctx, Hzone) {
   }
   if (!q) return;
   const d = ctx.res && ctx.res.etat === 'ok' ? ctx.res.deviee : null, avecF = d && d.fleche.angle !== null && ctx.vue !== 'modele';
-  const bulle = 'encart Coupe : section ' + (a ? 'inclinée de ' + D.fr(a) + '° par rapport à la verticale' : 'droite') + (avecF ? ' ; flèche inclinée de ' + D.frCourt(Math.abs(d.fleche.angle), 3) + '° par rapport à la verticale' : '');
+  // axes principaux inclinés (cornière) : θ en radians, compté de y vers z
+  const thp = M.axesPrincipaux(car.Iz, car.Iy || car.Iz, car.Iyz || 0).theta;
+  const bulle = 'encart Coupe : section ' + (a ? 'inclinée de ' + D.fr(a) + '° par rapport à la verticale' : 'droite') + (thp ? ' ; axes principaux 1 et 2 inclinés de ' + D.frCourt(Math.abs(thp * 180 / Math.PI), 3) + '° par rapport aux axes y et z (tirets et points)' : '') + (avecF ? ' ; flèche inclinée de ' + D.frCourt(Math.abs(d.fleche.angle), 3) + '° par rapport à la verticale' : '');
   const k = svg('g', { class: 'encartCoupe', 'data-bulle': bulle }, g);
   svg('rect', { x: q.x, y: q.y, width: T, height: T + ht, class: 'fondEncart' }, k);
   texteSvg(k, q.x + 6, q.y + st.txt * 1.1, (T >= 100 ? 'Coupe' + (a ? ', ' : '') : '') + (a ? 'α = ' + D.fr(a) + '°' : (T >= 100 ? '' : 'Coupe')), { class: 'discret' });
@@ -400,6 +402,11 @@ function encartCoupe(g, ctx, Hzone) {
   const dans = (x, y) => [Math.max(q.x + 4, Math.min(q.x + T - 10, x)), Math.max(q.y + ht + 12, Math.min(q.y + ht + T - 4, y))];
   texteSvg(k, ...dans(X + Math.sin(ar) * r + 5, Y - Math.cos(ar) * r + 4), 'y', { class: 'discret' });
   texteSvg(k, ...dans(X + Math.cos(ar) * r + 2, Y + Math.sin(ar) * r - 5), 'z', { class: 'discret' });
+  if (thp) [[ar + thp, '1'], [ar + thp + Math.PI / 2, '2']].forEach(([b, nom]) => {
+    const u = Math.sin(b) * r * 0.95, w = -Math.cos(b) * r * 0.95;
+    svg('line', { x1: X - u, y1: Y - w, x2: X + u, y2: Y + w, class: 'axePrincipal' }, k);
+    texteSvg(k, ...dans(X + u * 1.08 + 2, Y + w * 1.08 + 4), nom, { class: 'discret petit' });
+  });
   if (avecF) {
     // direction de la flèche totale (repère de l'encart : z à droite, y vers le haut)
     const n = Math.hypot(d.fleche.horizontale, d.fleche.verticale) || 1, L = 62 * s;

@@ -7,6 +7,7 @@
 import M from '../moteur/index.js';
 import { afficheurs, fr, frCourt } from './nombres.js';
 import { longueur, decrireLiaison, decrireCharge, partiesSection } from './etude.js';
+import { phrasePrincipale } from './description.js';
 
 export function construireNotice(e, res) {
   var a = afficheurs(e.unites), n = [];
@@ -59,7 +60,7 @@ export function construireNotice(e, res) {
     return [nom, f.txt(q.max), a.x.txt(q.xmax), f.txt(q.min), a.x.txt(q.xmin)];
   };
   var dev = res.deviee;
-  partie('Résultats – Valeurs extrêmes', dev ? ['Flexion déviée : les deux flexions, selon les axes y et z de la section, sont superposées.'] : [], ['Grandeur', 'Maximum', 'à x =', 'Minimum', 'à x ='], dev ? [
+  partie('Résultats – Valeurs extrêmes', dev ? (dev.principal ? ['Flexion déviée : les deux flexions, selon les axes principaux 1 et 2 de la section, sont superposées, puis ramenées à ses axes y et z.', phrasePrincipale(dev.principal)] : ['Flexion déviée : les deux flexions, selon les axes y et z de la section, sont superposées.']) : [], ['Grandeur', 'Maximum', 'à x =', 'Minimum', 'à x ='], dev ? [
     ext('Flèche totale f', 'f', a.fleche), ext('Effort tranchant Ty', 'T', a.force), ext('Effort tranchant Tz', 'Tz', a.force),
     ext('Moment fléchissant Mfz', 'Mf', a.moment), ext('Moment fléchissant Mfy', 'My', a.moment), ext('Contrainte maximale |σ|', 'sDev', a.contrainte)
   ] : [
@@ -78,7 +79,7 @@ export function construireNotice(e, res) {
     return [plan + 'Σ actions de liaison = ' + a.force.txt(q.sommeReactionsF) + ' ; Σ charges = ' + a.force.txt(q.sommeChargesF) + ' ; somme = ' + a.force.txt(nul(q.sommeF, q.sommeChargesF)),
       plan + 'Σ moments au nœud 1 : liaisons ' + a.moment.txt(q.sommeReactionsM) + ' ; charges ' + a.moment.txt(q.sommeChargesM) + ' ; somme = ' + a.moment.txt(nul(q.sommeM, q.sommeChargesM))];
   };
-  partie('Vérification de l\'équilibre', dev ? equilibre(res.equilibre, 'Selon y de la section : ').concat(equilibre(dev.equilibre2, 'Selon z de la section : ')) : equilibre(res.equilibre, ''));
+  partie('Vérification de l\'équilibre', dev ? equilibre(res.equilibre, dev.principal ? 'Selon l’axe principal 1 : ' : 'Selon y de la section : ').concat(equilibre(dev.equilibre2, dev.principal ? 'Selon l’axe principal 2 : ' : 'Selon z de la section : ')) : equilibre(res.equilibre, ''));
   return n;
 }
 function nul(v, ref) { return Math.abs(v) <= 1e-6 * Math.max(1, Math.abs(ref)) ? 0 : v; }

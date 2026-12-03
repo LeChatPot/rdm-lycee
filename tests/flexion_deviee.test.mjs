@@ -166,6 +166,17 @@ test('cornière en console sous une force verticale : elle fléchit de travers',
   const R = r.noeuds[0].reaction; proche(R.Fy, -F, 'Fy'); proche(R.Mz * Math.sign(R.Mz), -F * L, '|Mz| = F L'); assert.ok(Math.abs(R.Fz) < 1e-6 && Math.abs(R.My) < 1e-6, 'ni Fz ni My');
   // axe neutre : perpendiculaire à K⁻¹·M dans le plan (y, z) : y·m0 + z·m1 = 0, angle compté depuis z
   proche(r.deviee.axeNeutre.angle, Math.atan(-m[1] / m[0]) * 180 / Math.PI, 'axe neutre');
+  // comparaison avec le calcul plan de RDM 7 – Flexion (Iz seul) : F L³ / 3 E Iz
+  proche(r.deviee.plane.fleche, -F * L ** 3 / (3 * E * K.Iz), 'flèche plane avec Iz seul');
+  assert.ok(r.extrema.f.max > 1.5 * r.deviee.plane.fleche, 'la cornière fléchit bien plus que ne le dit le calcul plan');
+});
+
+test('exemple « Console en cornière » : mêmes résultats que la cornière tracée à la main', () => {
+  const e = D.EXEMPLES.find(q => q.nom.startsWith('Console en cornière')).creer(), r = D.resoudre(e), c = corniere();
+  assert.equal(r.etat, 'ok'); ['A', 'Iz', 'Iy', 'Iyz'].forEach(k => proche(e.section[k], c.def[k], k));
+  const K = { Iz: c.Iz * 1e-12, Iy: c.Iy * 1e-12, Iyz: c.Iyz * 1e-12 }, d = inverse(K, [-500, 0]).map(k => k / (3 * 210e9));
+  proche(r.extrema.f.max, Math.hypot(d[0], d[1]), 'flèche totale');
+  assert.ok(/fois plus grande/.test(D.decrireResultat(e, r, 'f').join(' ')), 'description : comparaison avec le calcul plan');
 });
 
 test('cornière inclinée de 30° sur deux appuis, charge verticale uniforme', () => {

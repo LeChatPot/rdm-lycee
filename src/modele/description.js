@@ -59,6 +59,10 @@ export function decrireModele(e) {
   e.charges.filter(function (c) { return c.type !== 'force'; }).forEach(function (c) { t.push(phraseCharge(e, c) + '.'); });
   t.push('Matériau : ' + e.materiau.nom + '. Section : ' + (e.section ? nomSection(e) : 'à choisir') + '.');
   if (e.orientation) t.push('La section est inclinée de ' + fr(e.orientation) + '° : son axe y fait cet angle avec la verticale (flexion déviée).');
+  if (e.section) {
+    var s = M.section(e.section), ap = M.axesPrincipaux(s.Iz, s.Iy || s.Iz, s.Iyz || 0);
+    if (ap.theta) t.push('Les axes principaux de la section sont inclinés de ' + frCourt(Math.abs(ap.theta * 180 / Math.PI), 3) + '° (comme une cornière) : la poutre est calculée en flexion déviée.');
+  }
   return t;
 }
 
@@ -130,6 +134,10 @@ export function decrireResultat(e, res, vue) {
   return r;
 }
 /** Flexion déviée : flèche totale et sa direction, contrainte maximale et axe neutre. */
+/** Axes principaux inclinés (cornière) : phrase d'explication (p : { theta en degrés, I1, I2 en m⁴ }). */
+export function phrasePrincipale(p) {
+  return 'Les axes principaux de la section sont inclinés de ' + frCourt(Math.abs(p.theta), 3) + '° par rapport à ses axes y et z (produit d\'inertie Iyz non nul, comme une cornière) : la poutre fléchit de travers, même sous une charge verticale. I1 = ' + frCourt(p.I1 * 1e8, 4) + ' cm⁴, I2 = ' + frCourt(p.I2 * 1e8, 4) + ' cm⁴.';
+}
 export function decrireDeviee(e, res, vue) {
   var d = res.deviee, x = res.extrema, t = [];
   if (!d) return [];
@@ -137,11 +145,14 @@ export function decrireDeviee(e, res, vue) {
     t.push('Flèche totale maximale ' + enMm(x.f.max) + ' à x = ' + enX(e, x.f.xmax) + ', ' + situer(e, x.f.xmax) + ' : f = √(v² + w²).');
     if (res.rapport) t.push('Rapport : L/' + res.rapport.n + ', avec L = ' + enMetres(res.rapport.L) + '.');
     if (d.fleche.angle !== null) t.push('En ce point, la poutre se déplace de ' + enMm(d.fleche.verticale) + ' ' + versOu(d.fleche.verticale) + ' et de ' + enMm(d.fleche.horizontale) + ' ' + (d.fleche.horizontale < 0 ? 'vers −z' : 'vers +z') + ' : la flèche est inclinée de ' + frCourt(Math.abs(d.fleche.angle), 3) + '° par rapport à la verticale.');
-    if (d.alpha && d.fleche.angle !== null) t.push('La section n\'est inclinée que de ' + fr(Math.abs(d.alpha)) + '° : la poutre fléchit de travers, vers son côté le moins raide.');
+    if (d.principal) t.push(phrasePrincipale(d.principal));
+    if (d.plane && d.plane.fleche > 1e-12) t.push('Avec Iz seul, comme le calcul plan de RDM 7 – Flexion, on trouverait ' + enMm(d.plane.fleche) + ' : la flèche réelle est ' + frCourt(x.f.max / d.plane.fleche, 2) + ' fois plus grande.');
+    if (!d.principal && d.alpha && d.fleche.angle !== null) t.push('La section n\'est inclinée que de ' + fr(Math.abs(d.alpha)) + '° : la poutre fléchit de travers, vers son côté le moins raide.');
     return t;
   }
   t.push('Contrainte maximale ' + avecUnite(GRANDEURS.sDev, x.sDev.max) + ' à x = ' + enX(e, x.sDev.xmax) + ', ' + situer(e, x.sDev.xmax) + ', dans un angle de la section.');
-  t.push('Elle additionne les deux flexions : σ = Mz·y/Iz + My·z/Iy (en valeur absolue, aux angles : |Mz|/Wz + |My|/Wy pour un rectangle ou un I).');
+  if (d.principal) t.push('Elle additionne les deux flexions selon les axes principaux 1 et 2 de la section : σ = M1·y1/I1 + M2·y2/I2, au sommet le plus éloigné de l\'axe neutre.');
+  else t.push('Elle additionne les deux flexions : σ = Mz·y/Iz + My·z/Iy (en valeur absolue, aux angles : |Mz|/Wz + |My|/Wy pour un rectangle ou un I).');
   if (d.axeNeutre.angle !== null) t.push('En ce point, l\'axe neutre est incliné de ' + frCourt(Math.abs(d.axeNeutre.angle), 3) + '° par rapport à l\'axe z de la section.');
   return t;
 }
