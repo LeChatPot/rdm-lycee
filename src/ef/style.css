@@ -30,7 +30,8 @@ h3.famille { font-size: .95rem; margin: .5rem 0 .2rem; }
 .zm0 { fill: #d8c27a; } .zm1 { fill: #c98a6b; } .zm2 { fill: #9fb8a0; } .zm3 { fill: #b3a6c9; }
 .puceZone { display: inline-block; width: .9em; height: .9em; margin-right: .4em; vertical-align: -.1em; border: 1px solid var(--texte); }
 .puceZone.zm0 { background: #d8c27a; } .puceZone.zm1 { background: #c98a6b; } .puceZone.zm2 { background: #9fb8a0; } .puceZone.zm3 { background: #b3a6c9; }
-.bordZone { fill: none; stroke: var(--clair); stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; }
+.bordZoneFond { fill: none; stroke: #fff; stroke-width: 3.5; pointer-events: none; }
+.bordZone { fill: none; stroke: #111; stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; }
 fieldset.zoneEf { border: 1px solid var(--bord, #9aa5b1); margin: .5rem 0; padding: .3rem .5rem .5rem; } fieldset.zoneEf legend { font-weight: 600; padding: 0 .3rem; }
 .retirerZone { margin-top: .3rem; }
 svg .numeroZone { font-weight: 700; }

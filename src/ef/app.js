@@ -450,7 +450,8 @@ function dessinerZones(g, plein) {
   if (plein) { const defs = svg('defs', {}, g); MOTIFS_ZONE.forEach((d, i) => { const p = svg('pattern', { id: 'motifZone' + i, width: 8, height: 8, patternUnits: 'userSpaceOnUse' }, defs); svg('path', { d, class: 'traitMotif' }, p); }); }
   et.zones.forEach((z, k) => {
     const d = cheminAretes(aretes(contourZone(z)), X, Y) + 'Z';
-    if (!plein) { svg('path', { d, class: 'bordZone' }, g); return; }
+    // sur la carte : trait double (clair dessous, foncé en tirets dessus), lisible sur toutes les couleurs
+    if (!plein) { svg('path', { d, class: 'bordZoneFond' }, g); svg('path', { d, class: 'bordZone' }, g); return; }
     svg('path', { d, class: 'zoneMatiere zm' + (k % 4), 'data-zone': z.id }, g);
     svg('path', { d, fill: 'url(#motifZone' + (k % 4) + ')', class: 'motifMatiere' }, g);
   });
