@@ -14,7 +14,7 @@ test('formes : toutes valables, côtés nommés, dimensions impossibles refusée
 });
 test('liaisons et charges : remplacées, jamais cumulées ; refus clairs', () => {
   const e = neuve('rectangle'); assert.equal(E.manqueEf(e), 'Pose une liaison sur un côté ou un point.');
-  assert.equal(E.poserBlocage(e, '0-3s', 'x'), true); assert.equal(E.poserBlocage(e, '0-3s', 'xy'), false); assert.equal(e.blocages.length, 1); assert.equal(e.blocages[0].d, 'xy'); assert.equal(E.manqueEf(e), 'Pose une charge.');
+  assert.equal(E.poserBlocage(e, '0-3s', 'x'), true); assert.equal(E.poserBlocage(e, '0-3s', 'xy'), false); assert.equal(e.blocages.length, 1); assert.equal(e.blocages[0].d, 'xy'); assert.equal(E.manqueEf(e), 'Pose une charge ou un déplacement imposé.');
   assert.equal(E.poserCharge(e, 'pression', '0-1s', { p: 5 }), true); assert.equal(E.poserCharge(e, 'pression', '0-1s', { p: 8 }), false); assert.equal(e.charges.length, 1); assert.equal(e.charges[0].p, 8);
   assert.throws(() => E.poserCharge(e, 'pression', '0-p1', { p: 5 }), /sur un côté/); assert.throws(() => E.poserCharge(e, 'force', '0-1s', { Fx: 1, Fy: 0 }), /sur un point/); assert.throws(() => E.poserCharge(e, 'force', '0-p1', { Fx: 0, Fy: 0 }), /nulle/); assert.throws(() => E.poserCharge(e, 'force', '0-p1', { Fx: 1 }), /manque/); assert.throws(() => E.poserBlocage(e, '9-9s', 'x'), /n'existe pas/);
   E.supprimerCharge(e, e.charges[0].id); assert.equal(e.charges.length, 0); E.definirEf(e, 'type', 'AXI'); assert.throws(() => E.poserCharge(e, 'force', '0-p1', { Fx: 1, Fy: 0 }), /révolution/);

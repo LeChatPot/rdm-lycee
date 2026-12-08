@@ -95,10 +95,12 @@ export function forcesBord(p, b, o, F) {
 }
 /** Calcul. p : { type, maillage { noeuds, tri }, E, nu, t, rho, alpha, g [gx, gy] (m/s²), omega (rad/s), T (écart de température par nœud),
  *  blocages [{ n, d, v }], ressorts [{ n, d, k }], F (forces nodales) }. */
+/** Matériau du triangle k : p.mats[k] s'il existe (pièce en plusieurs matériaux), sinon celui de la pièce. */
+function matiere(p, k) { var q = p.mats && p.mats[k]; return q ? q : { E: p.E, nu: p.nu, rho: p.rho || 0, alpha: p.alpha || 0 }; }
 export function calculerElasticite(p) {
   var m = p.maillage, n = m.noeuds.length, mv = mouvements(p);
   if (mv.length) return { ok: false, message: mv[0], mouvements: mv };
-  var D = matriceElastique(p.type, p.E, p.nu), axi = p.type === 'AXI', F = p.F ? Float64Array.from(p.F) : new Float64Array(2 * n), u = new Float64Array(2 * n), fixe = new Uint8Array(2 * n);
+  var Ds = m.tri.map(function (t, k) { var q = matiere(p, k); return matriceElastique(p.type, q.E, q.nu); }), D = Ds[0], axi = p.type === 'AXI', F = p.F ? Float64Array.from(p.F) : new Float64Array(2 * n), u = new Float64Array(2 * n), fixe = new Uint8Array(2 * n);
   // un même déplacement bloqué deux fois (coin de deux côtés) ne compte qu'une fois
   var blocages = (p.blocages || []).filter(function (b) { var q = 2 * b.n + b.d; if (fixe[q]) return false; fixe[q] = 1; return true; });
   blocages.forEach(function (b) { fixe[2 * b.n + b.d] = 1; u[2 * b.n + b.d] = b.v || 0; });
@@ -107,6 +109,7 @@ export function calculerElasticite(p) {
   inv.forEach(function (i) { for (var d = 0; d < 2; d++) if (!fixe[2 * i + d]) eq[2 * i + d] = k++; });
   var dl = m.tri.map(function (t) { var l = []; t.forEach(function (i) { l.push(2 * i, 2 * i + 1); }); return l; }), K = matriceProfil(k, dl.map(function (l) { return l.map(function (d) { return eq[d]; }); })), f = new Float64Array(k);
   var gx = p.g ? p.g[0] : 0, gy = p.g ? p.g[1] : 0, rho = p.rho || 0, om2 = p.omega ? p.omega * p.omega : 0, al = p.alpha || 0;
+  function choisir(k) { var q = matiere(p, k); D = Ds[k]; rho = q.rho || 0; al = q.alpha || 0; }
   function gauss(z) { // B (4 × 12) en colonnes
     var B = [];
     for (var i = 0; i < 6; i++) { B.push([z.gx[i], 0, z.gy[i], axi ? z.N[i] / z.x : 0], [0, z.gy[i], z.gx[i], 0]); }
@@ -115,6 +118,7 @@ export function calculerElasticite(p) {
   function dilatation(z, t) { var T = 0; if (!p.T) return 0; for (var i = 0; i < 6; i++) T += z.N[i] * p.T[t[i]]; return al * T; }
   function contrainte(e, e0) { var x = [e[0] - e0, e[1] - e0, e[2], e[3] - e0], s = [0, 0, 0, 0]; for (var i = 0; i < 4; i++) for (var j = 0; j < 4; j++) s[i] += D[i][j] * x[j]; return s; }
   m.tri.forEach(function (t, it) {
+    choisir(it);
     var ke = [], l = dl[it], i, j, c;
     for (i = 0; i < 12; i++) ke.push(new Float64Array(12));
     var fe = new Float64Array(12);
@@ -145,7 +149,8 @@ export function calculerElasticite(p) {
   var som = [], R = new Float64Array(2 * n), energie = 0, i, P3 = [[1 / 6, 1 / 6], [2 / 3, 1 / 6], [1 / 6, 2 / 3]].map(function (q) { return forme(q[0], q[1]); }), parElement = [], mesures = [], densites = [];
   for (i = 0; i < n; i++) som.push([0, 0, 0, 0, 0]);
   function def(z, t) { var e = [0, 0, 0, 0]; for (var a = 0; a < 6; a++) { var ux = u[2 * t[a]], uy = u[2 * t[a] + 1]; e[0] += z.gx[a] * ux; e[1] += z.gy[a] * uy; e[2] += z.gy[a] * ux + z.gx[a] * uy; if (axi) e[3] += z.N[a] * ux / z.x; } return e; }
-  m.tri.forEach(function (t) {
+  m.tri.forEach(function (t, it) {
+    choisir(it);
     var s = P3.map(function (q) { var z = enPointEF(m, t, q), c = contrainte(def(z, t), dilatation(z, t)); c.push(z.x, z.y); return c; }), v = [0, 1, 2].map(function (a) { return [0, 1, 2, 3].map(function (c) { return (5 * s[a][c] - s[(a + 1) % 3][c] - s[(a + 2) % 3][c]) / 3; }); });
     [v[0], v[1], v[2], moy(v[0], v[1]), moy(v[1], v[2]), moy(v[2], v[0])].forEach(function (q, a) { var z = som[t[a]]; for (var c = 0; c < 4; c++) z[c] += q[c]; z[4] += 1; });
     parElement.push(v); mesures.push(s);
@@ -159,10 +164,10 @@ export function calculerElasticite(p) {
     densites.push([(energie - e1) / aire, aire]);
   });
   var sig = som.map(function (q) { return [q[0] / q[4], q[1] / q[4], q[2] / q[4], q[3] / q[4]]; });
-  sig = lisser(m, mesures, sig);
+  if (!p.mats) sig = lisser(m, mesures, sig);
   for (d = 0; d < 2 * n; d++) R[d] -= F[d];
   var q2 = erreurs(p, m, sig, parElement), e2 = q2.reduce(function (s, v) { return s + v; }, 0), sortie = { ok: true, type: p.type, u: u, sig: sig, reactions: blocages.map(function (b) { return { n: b.n, d: b.d, R: R[2 * b.n + b.d] }; }).concat((p.ressorts || []).map(function (q) { return { n: q.n, d: q.d, R: -q.k * u[2 * q.n + q.d], ressort: true }; })), F: F, energie: energie, erreur: 0, erreurs: null, noeuds: n, triangles: m.tri.length, inconnues: k };
-  sortie.erreurs = q2; sortie.densites = densites; sortie.erreur = energie > 0 ? Math.sqrt(e2 / (energie + e2)) : 0;
+  sortie.erreurs = q2; sortie.densites = densites; sortie.parElement = parElement; sortie.erreur = energie > 0 ? Math.sqrt(e2 / (energie + e2)) : 0;
   return sortie;
 }
 /** Contraintes aux nœuds par morceaux (Zienkiewicz-Zhu) : autour de chaque sommet intérieur, un polynôme du second degré
@@ -203,9 +208,9 @@ function lisser(m, mesures, sig) {
 function moy(a, b) { return a.map(function (v, i) { return (v + b[i]) / 2; }); }
 /** Précision estimée (Zienkiewicz-Zhu) : écart entre les contraintes de chaque triangle et les contraintes moyennées, en énergie. */
 function erreurs(p, m, sig, par) {
-  var E = p.E, nu = p.nu, dp = p.type === 'DP';
+  var dp = p.type === 'DP';
   return m.tri.map(function (t, k) {
-    var e2 = 0;
+    var e2 = 0, q0 = matiere(p, k), E = q0.E, nu = q0.nu;
     PG.forEach(function (q, g) {
       var z = enPointEF(m, t, FG[g]), w = q[2] * z.d * ep(p, z.x), r = q[0], s = q[1], L = [1 - r - s, r, s], d = [0, 1, 2, 3].map(function (c) { var h = 0, n = 0, a; for (a = 0; a < 3; a++) h += L[a] * par[k][a][c]; for (a = 0; a < 6; a++) n += z.N[a] * sig[t[a]][c]; return n - h; });
       var tt = dp ? nu * (d[0] + d[1]) : d[3];
@@ -264,15 +269,16 @@ export function valeurEn(m, r, x, y, T) {
  *  Pièce libre ou mal tenue : décalage spectral (K + s M), puis retiré ; les modes de corps rigide (fréquence nulle) sont signalés.
  *  Retourne { ok, modes [{ w2, f, rigide, u }] } ; u : déplacements du mode, le plus grand vaut 1. */
 export function modesElasticite(p, nb) {
-  var m = p.maillage, n = m.noeuds.length, D = matriceElastique(p.type, p.E, p.nu), axi = p.type === 'AXI', fixe = new Uint8Array(2 * n), i, j, d;
+  var m = p.maillage, n = m.noeuds.length, axi = p.type === 'AXI', fixe = new Uint8Array(2 * n), i, j, d;
   (p.blocages || []).forEach(function (b) { fixe[2 * b.n + b.d] = 1; });
   var vois = []; for (i = 0; i < n; i++) vois.push([]);
   m.tri.forEach(function (t) { t.forEach(function (a) { t.forEach(function (b) { if (a !== b && vois[a].indexOf(b) < 0) vois[a].push(b); }); }); });
   var rang = new Int32Array(2 * n).fill(-1), k = 0;
   ordonner(n, vois).forEach(function (a) { for (d = 0; d < 2; d++) if (!fixe[2 * a + d]) rang[2 * a + d] = k++; });
   if (!k) return { ok: false, message: 'La pièce est bloquée partout : elle ne peut pas vibrer.' };
-  var K = { n: k, els: [], diag: [] }, M = { n: k, els: [], diag: [] }, rho = (p.rho || 0) * 1e-12; // t/mm³ (N, mm, s)
-  m.tri.forEach(function (t) {
+  var K = { n: k, els: [], diag: [] }, M = { n: k, els: [], diag: [] };
+  m.tri.forEach(function (t, it) {
+    var q0 = matiere(p, it), D = matriceElastique(p.type, q0.E, q0.nu), rho = (q0.rho || 0) * 1e-12; // t/mm³ (N, mm, s)
     var ke = [], me = [], rg = [];
     for (i = 0; i < 12; i++) { ke.push(new Float64Array(12)); me.push(new Float64Array(12)); }
     t.forEach(function (a) { rg.push(rang[2 * a], rang[2 * a + 1]); });

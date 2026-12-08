@@ -18,7 +18,7 @@ import { ajouterPoint, modifierPoint, supprimerPoint, supprimerTrou } from '../s
 import { mailler } from '../section/maillage.js';
 import { calculerElasticite, conduction, forcesBord, grandeurs, affiner, valeurEn, localiser, modesElasticite } from './elasticite.js';
 import { calculerThermique, flux } from './thermique.js';
-import { verifierZone, maillerZones, proprietesZones, formeZone, aireZone } from './zones.js';
+import { verifierZone, maillerZones, proprietesZones, formeZone, aireZone, separerMateriaux } from './zones.js';
 import { calculerFlexion, momentsPrincipaux, modesPlaque } from './plaque.js';
 import { CONDUCTIVITES, SOURCE_LAMBDA } from '../thermique/materiaux.js';
 
@@ -167,6 +167,15 @@ function thermoZone(m) {
   if (m.rho < 0 || m.cp < 0) throw new Error('La valeur doit être positive.');
   return { code: '', nom: String(m.nom || 'Matériau'), lambda: m.lambda, rho: m.rho || 0, cp: m.cp || 0 };
 }
+/** Matériau élastique de zone : code de la bibliothèque, ou { nom, E, nu, rho, alpha, sigmaE } tapés. */
+function elastiqueZone(m) {
+  if (typeof m === 'string') return materiauEf(m);
+  if (!m || !(m.E > 0)) throw new Error('Le module de Young doit être plus grand que 0.');
+  if (!(m.nu >= 0 && m.nu < 0.5)) throw new Error('Le coefficient de Poisson doit être entre 0 et 0,5.');
+  if (m.rho < 0 || m.alpha < 0 || m.sigmaE < 0) throw new Error('La valeur doit être positive.');
+  return { code: '', nom: String(m.nom || 'Matériau'), E: m.E, nu: m.nu, rho: m.rho || 0, alpha: m.alpha || 0, sigmaE: m.sigmaE || 0, resistance: String(m.resistance || '') };
+}
+const copieJson = function (o) { return JSON.parse(JSON.stringify(o)); };
 const fini = function (v) { return typeof v === 'number' && isFinite(v); };
 /** Géométrie d'une zone, vérifiée : rectangle { x, y, b, h }, disque { forme: 'disque', cx, cy, r } ou polygone { forme: 'poly', pts: [{ x, y, r }] }. */
 function geometrieZone(z) {
@@ -182,7 +191,8 @@ function geometrieZone(z) {
 }
 /** Ajoute une zone d'un autre matériau (rectangle, disque ou polygone, en mm) ; retourne son numéro (à partir de 1). */
 export function ajouterZoneEf(e, z, materiau) {
-  var q = Object.assign({ id: e.compteur + 1 }, geometrieZone(z), { thermo: thermoZone(materiau) }), m = verifierZone(e, q);
+  // la zone garde un matériau pour chaque famille : celui qu'on choisit, et pour l'autre celui de la pièce (sans effet)
+  var th = familleEf(e.type) === 'th', q = Object.assign({ id: e.compteur + 1 }, geometrieZone(z), { thermo: th ? thermoZone(materiau) : copieJson(e.thermo), materiau: th ? copieJson(e.materiau) : elastiqueZone(materiau) }), m = verifierZone(e, q);
   if (m) throw new Error(m);
   e.compteur = q.id; e.zones.push(q); return e.zones.length;
 }
@@ -192,9 +202,18 @@ export function modifierZoneEf(e, id, o) {
   if (!z) throw new Error('Zone introuvable.');
   var g = Object.assign({}, z);
   ['x', 'y', 'b', 'h', 'cx', 'cy', 'r', 'pts'].forEach(function (k) { if (o[k] !== undefined) g[k] = o[k]; });
-  var n = Object.assign({ id: z.id }, geometrieZone(g), { thermo: Object.assign({}, z.thermo) });
-  if (o.materiau) n.thermo = thermoEf(o.materiau);
-  ['lambda', 'rho', 'cp'].forEach(function (k) {
+  var th = familleEf(e.type) === 'th', n = Object.assign({ id: z.id }, geometrieZone(g), { thermo: Object.assign({}, z.thermo), materiau: Object.assign({}, z.materiau || copieJson(e.materiau)) });
+  if (o.materiau) { if (th) n.thermo = thermoEf(o.materiau); else n.materiau = materiauEf(o.materiau); }
+  if (!th) ['E', 'nu', 'rho', 'alpha', 'sigmaE'].forEach(function (k) {
+    if (o[k] === undefined) return;
+    if (typeof o[k] !== 'number' || !isFinite(o[k])) throw new Error('Il manque une valeur.');
+    if (k === 'E' && !(o[k] > 0)) throw new Error('Le module de Young doit être plus grand que 0.');
+    if (k === 'nu' && !(o[k] >= 0 && o[k] < 0.5)) throw new Error('Le coefficient de Poisson doit être entre 0 et 0,5.');
+    if (o[k] < 0) throw new Error('La valeur doit être positive.');
+    if (n.materiau.code) n.materiau = { code: '', nom: n.materiau.nom + ' (modifié)', E: n.materiau.E, nu: n.materiau.nu, rho: n.materiau.rho, alpha: n.materiau.alpha, sigmaE: n.materiau.sigmaE, resistance: n.materiau.resistance };
+    n.materiau[k] = o[k];
+  });
+  if (th) ['lambda', 'rho', 'cp'].forEach(function (k) {
     if (o[k] === undefined) return;
     if (typeof o[k] !== 'number' || !isFinite(o[k])) throw new Error('Il manque une valeur.');
     if (k === 'lambda' ? !(o[k] > 0) : o[k] < 0) throw new Error(k === 'lambda' ? 'La conductivité doit être plus grande que 0.' : 'La valeur doit être positive.');
@@ -219,7 +238,7 @@ export function lirePointsZone(t) {
 export function textePointsZone(pts) { return pts.map(function (p) { return [p.x, p.y].concat(p.r > 0 ? [p.r] : []).map(function (v) { return String(+v.toPrecision(9)).replace('.', ','); }).join(' ; '); }).join('\n'); }
 export function supprimerZoneEf(e, id) { var k = e.zones.findIndex(function (q) { return q.id === id; }); if (k < 0) throw new Error('Zone introuvable.'); e.zones.splice(k, 1); }
 /** Texte d'une zone. */
-export function texteZone(e, z) { return 'Zone ' + (e.zones.indexOf(z) + 1) + ' : ' + z.thermo.nom + ', λ = ' + fr(z.thermo.lambda) + ' W/(m·K), ' + formeTexteZone(z); }
+export function texteZone(e, z) { var th = familleEf(e.type) === 'th', M = z.materiau || e.materiau; return 'Zone ' + (e.zones.indexOf(z) + 1) + ' : ' + (th ? z.thermo.nom + ', λ = ' + fr(z.thermo.lambda) + ' W/(m·K), ' : M.nom + ', E = ' + fr(M.E) + ' MPa, ') + formeTexteZone(z); }
 /** Forme et position d'une zone, en mots. */
 export function formeTexteZone(z) {
   var f = formeZone(z), pt = function (x, y) { return '(' + mmE(x) + ' ; ' + mmE(y) + ')'; };
@@ -319,10 +338,19 @@ export function manqueEf(e) {
     }
     return '';
   }
+  if (fa === 'ela' && e.zones.length) {
+    if (e.points.length) return 'Les points intérieurs ne vont pas encore avec les zones d\'un autre matériau : retire les points ou les zones.';
+    for (var jz = 0; jz < e.zones.length; jz++) {
+      var mj = verifierZone(e, e.zones[jz]);
+      if (mj) return 'Zone ' + (jz + 1) + ' : ' + mj.charAt(0).toLowerCase() + mj.slice(1);
+      if (e.modes && !(e.zones[jz].materiau.rho > 0)) return 'Donne la masse volumique ρ de la zone ' + (jz + 1) + ' : elle fixe les fréquences.';
+      if ((e.dT || e.charges.some(function (c) { return c.type === 'temperature'; })) && !(e.zones[jz].materiau.alpha > 0) && !(e.materiau.alpha > 0)) return 'Donne la dilatation α des matériaux.';
+    }
+  }
   if (e.modes) return e.materiau.rho > 0 ? '' : 'Donne la masse volumique ρ du matériau : elle fixe les fréquences.';
   if (fa === 'pla') { if (!e.blocages.length) return 'Pose un appui sur un côté ou un point.'; if (!e.charges.length && !e.q && !e.poids) return 'Pose une charge.'; return ''; }
   if (!e.blocages.length) return 'Pose une liaison sur un côté ou un point.';
-  if (!e.charges.length && !e.poids && !e.rotation && !e.dT) return 'Pose une charge.';
+  if (!e.charges.length && !e.poids && !e.rotation && !e.dT && !e.blocages.some(function (b) { return b.v; })) return 'Pose une charge ou un déplacement imposé.';
   if ((e.dT || e.charges.some(function (c) { return c.type === 'temperature'; })) && !(e.materiau.alpha > 0)) return 'Donne la dilatation α du matériau.';
   return '';
 }
@@ -363,6 +391,14 @@ function donnees(e, m) {
   if (e.dT) p.T = Array.from({ length: n }, function (q, i) { return (p.T ? p.T[i] : 0) + e.dT; });
   return p;
 }
+/** Matériau élastique de chaque triangle d'un maillage de zones (null : celui de la pièce). */
+function matsZones(e, m) { return m.zone.map(function (k) { if (k < 0) return null; var q = e.zones[k].materiau || e.materiau; return { E: q.E, nu: q.nu, rho: q.rho || 0, alpha: (q.alpha || 0) * 1e-6 }; }); }
+/** Masse (kg) d'une pièce élastique dont des zones sont d'un autre matériau (zones qui ne se chevauchent pas). */
+function masseZonesEla(e, base) {
+  var mt = base;
+  e.zones.forEach(function (z) { var a = aireZone(z), v = e.type === 'AXI' ? 2 * Math.PI * a.Sx : a.A * (e.type === 'DP' ? 1 : e.epaisseur); mt += v * (((z.materiau || e.materiau).rho || 0) - (e.materiau.rho || 0)) * 1e-9; });
+  return mt;
+}
 export const FINESSES = { rapide: ['Rapide', 250, 0.05, 0.1, 1], normale: ['Normale', 400, 0.01, 0.015, 3], fine: ['Fine', 700, 0.003, 0.006, 4] };
 /** Maillage, calcul, maillage affiné là où c'est utile. Retourne { ok, message } ou { ok, m, r, p, T, reactions, extremes, hors… }. */
 export function resoudrePlaque(e) {
@@ -372,7 +408,17 @@ export function resoudrePlaque(e) {
   if (familleEf(e.type) === 'pla') return resoudrePla(e);
   if (e.modes) return resoudreModesEla(e);
   var f = FINESSES[e.finesse] || FINESSES.normale, c = caracteristiques(e), sing = singularites(e), rayon = 0.35 * Math.min(2 * c.A / c.perimetre, Math.sqrt(c.A)), raffine = [], m, p, r, h0 = Math.sqrt(c.A / f[1] * 2.31);
-  for (var k = 0; k <= f[4]; k++) {
+  var zones = e.zones.length > 0, matNoeud = null;
+  if (zones) { // pièce en plusieurs matériaux : maillage commun plus fin, sans raffinement (le bord des zones est une ligne du maillage)
+    m = maillerZones(e, 2 * f[1], c.A);
+    if (!m) return { ok: false, message: 'Le maillage n\'a pas abouti : simplifie la forme ou les zones.' };
+    p = donnees(e, m); p.mats = matsZones(e, m); r = calculerElasticite(p);
+    if (!r.ok) return { ok: false, message: r.message, mouvements: r.mouvements, maillage: m };
+    var sep = separerMateriaux(m, r);
+    m = sep.m; r = sep.r; matNoeud = sep.zoneNoeud;
+    if (p.temperatures) p = Object.assign({}, p, { temperatures: sep.orig.map(function (i) { return p.temperatures[i]; }) });
+  }
+  for (var k = 0; !zones && k <= f[4]; k++) {
     var m2 = mailler(e, f[1], c.A, { fixes: e.points, raffine: raffine });
     if (!m2) { if (m) break; return { ok: false, message: 'Le maillage n\'a pas abouti : simplifie la forme.' }; }
     var p2 = donnees(e, m2), r2 = calculerElasticite(p2);
@@ -396,10 +442,10 @@ export function resoudrePlaque(e) {
   var par = {};
   r.reactions.forEach(function (z) { var b = p.blocages.find(function (w) { return w.n === z.n && w.d === z.d; }), o = (par[b.id] = par[b.id] || [0, 0]); o[z.d] += z.R; });
   var F = [0, 0], S = [0, 0];
-  for (var i = 0; i < m.noeuds.length; i++) { F[0] += r.F[2 * i]; F[1] += r.F[2 * i + 1]; }
+  for (var i = 0; 2 * i < r.F.length; i++) { F[0] += r.F[2 * i]; F[1] += r.F[2 * i + 1]; }
   r.reactions.forEach(function (z) { if (e.type !== 'AXI' || z.d === 1) S[z.d] += z.R; });
   var vol = e.type === 'AXI' ? 2 * Math.PI * c.A * c.x : c.A * (e.type === 'DP' ? 1 : e.epaisseur);
-  return { ok: true, m: m, r: r, p: p, T: T, champs: champs, ext: ext, hors: hors, sing: sing, rayon: rayon, reactions: e.blocages.map(function (b) { return { id: b.id, sur: b.sur, Rx: (par[b.id] || [0, 0])[0], Ry: (par[b.id] || [0, 0])[1] }; }), somme: { Fx: F[0], Fy: F[1], Rx: S[0], Ry: S[1] }, masse: vol * e.materiau.rho * 1e-9, c: c, precision: r.erreur, nulle: contrainteNulle(e, m, r, c) };
+  return { ok: true, m: m, r: r, p: p, T: T, champs: champs, ext: ext, hors: hors, sing: sing, rayon: rayon, reactions: e.blocages.map(function (b) { return { id: b.id, sur: b.sur, Rx: (par[b.id] || [0, 0])[0], Ry: (par[b.id] || [0, 0])[1] }; }), somme: { Fx: F[0], Fy: F[1], Rx: S[0], Ry: S[1] }, masse: masseZonesEla(e, vol * e.materiau.rho * 1e-9), matNoeud: matNoeud, c: c, precision: r.erreur, nulle: contrainteNulle(e, m, r, c) };
 }
 /** Plus grande et plus petite valeur de chaque champ, partout (ext) et loin des points singuliers (hors). */
 function extremes(champs, loin, partout) {
@@ -459,15 +505,16 @@ function resoudreModesPla(e, m, c) {
 function rigiditeD(M, t) { return M.E * t * t * t / (12 * (1 - M.nu * M.nu)); }
 /** Élasticité : modes propres (fréquences et formes), sans affinage du maillage ; les charges ne comptent pas. */
 function resoudreModesEla(e) {
-  var f = FINESSES[e.finesse] || FINESSES.normale, c = caracteristiques(e), M = e.materiau, m = mailler(e, f[1], c.A, { fixes: e.points });
+  var f = FINESSES[e.finesse] || FINESSES.normale, c = caracteristiques(e), M = e.materiau, m = e.zones.length ? maillerZones(e, f[1], c.A) : mailler(e, f[1], c.A, { fixes: e.points });
   if (!m) return { ok: false, message: 'Le maillage n\'a pas abouti : simplifie la forme.' };
   var p = { type: e.type, maillage: m, E: M.E, nu: M.nu, t: e.epaisseur, rho: M.rho, blocages: [] };
+  if (e.zones.length) p.mats = matsZones(e, m);
   e.blocages.forEach(function (b) { noeudsDe(e, m, b.sur).forEach(function (i) { if (b.d !== 'y') p.blocages.push({ n: i, d: 0 }); if (b.d !== 'x') p.blocages.push({ n: i, d: 1 }); }); });
   if (e.type === 'AXI') m.noeuds.forEach(function (q, i) { if (Math.abs(q.x) < 1e-9) p.blocages.push({ n: i, d: 0 }); });
   var r = modesElasticite(p, e.modes.nb);
   if (!r.ok) return { ok: false, message: r.message, mouvements: [] };
   var vol = e.type === 'AXI' ? 2 * Math.PI * c.A * c.x : c.A * (e.type === 'DP' ? 1 : e.epaisseur);
-  var R0 = { ok: true, famille: 'ela', modal: true, m: m, p: p, modesP: r.modes, sing: [], rayon: 0, c: c, reactions: [], somme: { Fx: 0, Fy: 0, Rx: 0, Ry: 0 }, masse: vol * (M.rho || 0) * 1e-9, nulle: false, precision: null, T: null };
+  var R0 = { ok: true, famille: 'ela', modal: true, m: m, p: p, modesP: r.modes, sing: [], rayon: 0, c: c, reactions: [], somme: { Fx: 0, Fy: 0, Rx: 0, Ry: 0 }, masse: masseZonesEla(e, vol * (M.rho || 0) * 1e-9), nulle: false, precision: null, T: null };
   var k = r.modes.findIndex(function (q) { return !q.rigide; });
   return modeEf(R0, k < 0 ? 0 : k);
 }
@@ -577,7 +624,7 @@ export function decrirePlaque(e) {
   var fa = familleEf(e.type), th = e.thermo, t = [TYPES_EF[e.type].nom + (e.type === 'CP' || e.type === 'TH' || e.type === 'PLA' ? ', épaisseur ' + fr(e.epaisseur) + ' mm' : '') + '. Matériau : ' + (fa === 'th' ? th.nom + ', λ = ' + fr(th.lambda) + ' W/(m·K)' + (e.transitoire ? ', ρ = ' + fr(th.rho) + ' kg/m³, Cp = ' + fr(th.cp) + ' J/(kg·K)' : '') : e.materiau.nom + ', E = ' + fr(e.materiau.E) + ' MPa, ν = ' + fr(e.materiau.nu)) + '.'];
   if (e.forme) t.push(FORMES_EF[e.forme.cle].nom + ' : ' + FORMES_EF[e.forme.cle].params.map(function (q) { return q[1].replace(/ [a-zA-Z]\w?$/, '').toLowerCase() + ' ' + mmE(e.forme.params[q[0]]) + ' mm'; }).join(', ') + '.');
   else e.contours.forEach(function (c, k) { var nom = c.trou ? 'Trou ' + e.contours.slice(0, k + 1).filter(function (q) { return q.trou; }).length : 'Contour'; t.push(c.type === 'cercle' ? nom + ' : cercle de rayon ' + mmE(c.r) + ' mm, centre en (' + mmE(c.x) + ' ; ' + mmE(c.y) + ').' : nom + ' : ' + c.pts.length + ' points, ' + c.pts.map(function (p, i) { return (i + 1) + ' (' + mmE(p.x) + ' ; ' + mmE(p.y) + (p.r ? ', rayon ' + mmE(p.r) : '') + ')'; }).join(', ') + '.'); });
-  if (fa === 'th' && e.zones.length) t.push('Autres matériaux : ' + e.zones.map(function (z) { return texteZone(e, z); }).join(' ; ') + '.');
+  if (fa !== 'pla' && e.zones.length) t.push('Autres matériaux : ' + e.zones.map(function (z) { return texteZone(e, z); }).join(' ; ') + '.');
   if (e.points.length) t.push('Points intérieurs : ' + e.points.map(function (p) { return nomSupport(e, 'i-' + p.id).slice(-1) + ' (' + mmE(p.x) + ' ; ' + mmE(p.y) + ')'; }).join(', ') + '.');
   var nl = { ela: ['Liaisons', 'Aucune liaison.'], th: ['Températures imposées', 'Aucune température imposée.'], pla: ['Appuis', 'Aucun appui.'] }[fa];
   t.push(e.blocages.length ? nl[0] + ' : ' + e.blocages.map(function (b) { return texteBlocage(e, b); }).join(' ; ') + '.' : nl[1]);
@@ -592,6 +639,16 @@ export function decrirePlaque(e) {
   else t.push(ch.length ? (fa === 'th' ? 'Échanges : ' : 'Charges : ') + ch.join(' ; ') + '.' : 'Aucune charge.');
   return t;
 }
+/** Pièce en plusieurs matériaux : von Mises maximale de chaque matériau (loin des points singuliers) et part de sa limite. */
+export function partsLimite(e, R0) {
+  var mats = [{ k: -1, M: e.materiau, nom: 'pièce' }].concat(e.zones.map(function (z, k) { return { k: k, M: z.materiau || e.materiau, nom: 'zone ' + (k + 1) }; })), loin = R0.m.noeuds.map(function (n) { return R0.sing.every(function (s) { return Math.hypot(n.x - s.x, n.y - s.y) > R0.rayon; }); });
+  return mats.map(function (q) {
+    var i0 = -1; R0.champs.vm.forEach(function (v, i) { if (R0.matNoeud[i] === q.k && (loin[i] || !R0.sing.length) && (i0 < 0 || v > R0.champs.vm[i0])) i0 = i; });
+    if (i0 < 0) return null;
+    var v = R0.champs.vm[i0], S = q.M.sigmaE, part = S > 0 ? Math.round(100 * v / S) : null;
+    return { k: q.k, vm: v, part: part, ligne: ['Von Mises, ' + q.nom + ' (' + q.M.nom + ')', frCourt(v, 4) + ' MPa' + (part !== null ? ', ' + fr(part) + ' % de ' + fr(S) + ' MPa' : ''), 'au point ' + oui(e, R0, i0) + (part === null ? '' : part <= 100 ? ', reste élastique' : ', limite dépassée')] };
+  }).filter(Boolean);
+}
 function oui(e, R0, i) { var n = R0.m.noeuds[i]; void e; return '(' + mmE(+n.x.toFixed(2)) + ' ; ' + mmE(+n.y.toFixed(2)) + ')'; }
 /** Résultats : [nom, valeur, aide]. */
 export function lignesPlaque(e, R0) {
@@ -600,7 +657,8 @@ export function lignesPlaque(e, R0) {
   if (R0.modal) return lignesModes(e, R0);
   if (R0.nulle) return [['Contraintes', 'nulles', 'la pièce se déforme librement'], ['Déplacement maximal', frCourt(R0.ext.dep.max, 4) + ' mm', 'au point ' + oui(e, R0, R0.ext.dep.imax)]].concat(R0.T ? [['Température', frCourt(R0.ext.T.min, 4) + ' à ' + frCourt(R0.ext.T.max, 4) + ' °C', '']] : [], [['Masse', frCourt(R0.masse, 4) + ' kg', ''], ['Maillage', fr(R0.m.tri.length) + ' triangles, ' + fr(R0.m.noeuds.length) + ' nœuds', 'triangles à 6 nœuds']]);
   var h = R0.hors.vm, M = e.materiau, g = grandeursEf(e, R0.T), n4 = function (v) { return frCourt(v, 4); }, l = [['Von Mises maximale', n4(h.max) + ' MPa', 'au point ' + oui(e, R0, h.imax)]];
-  if (M.sigmaE > 0) l.push(['Part de la limite (' + fr(M.sigmaE) + ' MPa)', fr(Math.round(100 * h.max / M.sigmaE)) + ' %', h.max <= M.sigmaE ? 'la matière reste élastique' : 'la limite est dépassée']);
+  if (R0.matNoeud) partsLimite(e, R0).forEach(function (q) { l.push(q.ligne); });
+  else if (M.sigmaE > 0) l.push(['Part de la limite (' + fr(M.sigmaE) + ' MPa)', fr(Math.round(100 * h.max / M.sigmaE)) + ' %', h.max <= M.sigmaE ? 'la matière reste élastique' : 'la limite est dépassée']);
   l.push(['Déplacement maximal', n4(R0.ext.dep.max) + ' mm', 'au point ' + oui(e, R0, R0.ext.dep.imax)]);
   ['sx', 'sy', 'txy'].concat(e.type === 'CP' ? [] : ['sz'], ['s1', 's2']).forEach(function (k) { var z = R0.hors[k]; l.push([g[k][0], n4(z.min) + ' à ' + n4(z.max) + ' MPa', 'maximum au point ' + oui(e, R0, z.imax)]); });
   if (R0.T) l.push(['Température', n4(R0.ext.T.min) + ' à ' + n4(R0.ext.T.max) + ' °C', '']);
@@ -689,7 +747,7 @@ export function phrasePlaque(e, R0) {
     return t2;
   }
   if (R0.nulle) return 'La pièce se déforme librement : contraintes nulles. Déplacement maximal ' + frCourt(R0.ext.dep.max, 4) + ' mm.';
-  var h = R0.hors.vm, t = 'Von Mises maximale ' + frCourt(h.max, 4) + ' MPa au point ' + oui(e, R0, h.imax) + (e.materiau.sigmaE > 0 ? ', ' + fr(Math.round(100 * h.max / e.materiau.sigmaE)) + ' % de la limite' : '') + '. Déplacement maximal ' + frCourt(R0.ext.dep.max, 4) + ' mm.';
+  var h = R0.hors.vm, pl = R0.matNoeud ? partsLimite(e, R0).filter(function (q) { return q.part !== null; }).sort(function (a, b) { return b.part - a.part; })[0] : null, t = 'Von Mises maximale ' + frCourt(h.max, 4) + ' MPa au point ' + oui(e, R0, h.imax) + (pl ? ', ' + fr(pl.part) + ' % de la limite au plus (' + (pl.k < 0 ? 'pièce' : 'zone ' + (pl.k + 1)) + ')' : (e.materiau.sigmaE > 0 ? ', ' + fr(Math.round(100 * h.max / e.materiau.sigmaE)) + ' % de la limite' : '')) + '. Déplacement maximal ' + frCourt(R0.ext.dep.max, 4) + ' mm.';
   if (R0.ext.vm.max > 1.02 * h.max) { var n = R0.m.noeuds[R0.ext.vm.imax], s = R0.sing.slice().sort(function (a, b) { return Math.hypot(a.x - n.x, a.y - n.y) - Math.hypot(b.x - n.x, b.y - n.y); })[0]; t += ' Près d\'un point singulier (' + s.nom + '), la contrainte grimpe sans limite : non comptée.'; }
   return t;
 }
@@ -723,7 +781,13 @@ export function depuisFichierEf(t) {
     var Th = o.thermo;
     if (Th && Th.code && THERMO_EF.indexOf(Th.code) >= 0) e.thermo = thermoEf(Th.code);
     else if (Th) { e.thermo = { code: '', nom: String(Th.nom || 'Matériau'), lambda: 1, rho: 0, cp: 0 }; definirEf(e, 'lambda', num(Th.lambda)); definirEf(e, 'rhoTh', num(Th.rho || 0)); definirEf(e, 'cp', num(Th.cp || 0)); }
-    (o.zones || []).forEach(function (z) { var Tz = z.thermo || {}, mz = Tz.code && THERMO_EF.indexOf(Tz.code) >= 0 ? Tz.code : { nom: Tz.nom, lambda: num(Tz.lambda), rho: num(Tz.rho || 0), cp: num(Tz.cp || 0) }; var f = formeZone(z); ajouterZoneEf(e, f === 'disque' ? { forme: f, cx: num(z.cx), cy: num(z.cy), r: num(z.r) } : f === 'poly' ? { forme: f, pts: (z.pts || []).map(function (p) { return { x: num(p.x), y: num(p.y), r: num(p.r || 0) }; }) } : { x: num(z.x), y: num(z.y), b: num(z.b), h: num(z.h) }, mz); });
+    (o.zones || []).forEach(function (z) {
+      var f = formeZone(z), g = f === 'disque' ? { forme: f, cx: num(z.cx), cy: num(z.cy), r: num(z.r) } : f === 'poly' ? { forme: f, pts: (z.pts || []).map(function (p) { return { x: num(p.x), y: num(p.y), r: num(p.r || 0) }; }) } : { x: num(z.x), y: num(z.y), b: num(z.b), h: num(z.h) };
+      var Tz = z.thermo || {}, th = Tz.code && THERMO_EF.indexOf(Tz.code) >= 0 ? thermoEf(Tz.code) : thermoZone({ nom: Tz.nom, lambda: num(Tz.lambda), rho: num(Tz.rho || 0), cp: num(Tz.cp || 0) });
+      var Mz = z.materiau, el = !Mz ? copieJson(e.materiau) : Mz.code && MATERIAUX_EF.indexOf(Mz.code) >= 0 ? materiauEf(Mz.code) : elastiqueZone({ nom: Mz.nom, E: num(Mz.E), nu: num(Mz.nu), rho: num(Mz.rho || 0), alpha: num(Mz.alpha || 0), sigmaE: num(Mz.sigmaE || 0), resistance: Mz.resistance });
+      ajouterZoneEf(e, g, familleEf(e.type) === 'th' ? th : el);
+      var q = e.zones[e.zones.length - 1]; q.thermo = th; q.materiau = el;
+    });
     e.Q = num(o.Q || 0); e.q = num(o.q || 0);
     if (o.modes) definirModesEf(e, { nb: num(o.modes.nb) });
     if (o.transitoire) definirTransitoire(e, { duree: num(o.transitoire.duree), pas: num(o.transitoire.pas), Ti: num(o.transitoire.Ti) });

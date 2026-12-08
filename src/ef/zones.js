@@ -85,3 +85,29 @@ export function proprietesZones(e, m) {
     rhocs: m.zone.map(function (k) { var q = mat(k); return (q.rho || 0) * (q.cp || 0); })
   };
 }
+
+/** Pièce élastique en plusieurs matériaux : la contrainte saute d'un matériau à l'autre. Chaque nœud du bord d'une
+ *  zone est dédoublé (un exemplaire par matériau, même déplacement) et la contrainte de chaque exemplaire est la
+ *  moyenne des seuls triangles de son matériau. Retourne { m (nouveau maillage), r (résultats sur ce maillage),
+ *  orig (nœud d'origine de chaque nœud), zoneNoeud (numéro de zone de chaque nœud, −1 : pièce) }. */
+export function separerMateriaux(m, r) {
+  var cle = {}, orig = [], zoneNoeud = [], noeuds = [];
+  function nouveau(i, z) { var c = i + '|' + z; if (cle[c] === undefined) { cle[c] = orig.length; orig.push(i); zoneNoeud.push(z); noeuds.push(m.noeuds[i]); } return cle[c]; }
+  var tri = m.tri.map(function (t, k) { return t.map(function (i) { return nouveau(i, m.zone[k]); }); });
+  var n = orig.length, som = [], u = new Float64Array(2 * n), i;
+  for (i = 0; i < n; i++) { som.push([0, 0, 0, 0, 0]); u[2 * i] = r.u[2 * orig[i]]; u[2 * i + 1] = r.u[2 * orig[i] + 1]; }
+  var moy = function (a, b) { return a.map(function (v, c) { return (v + b[c]) / 2; }); };
+  tri.forEach(function (t, k) {
+    var v = r.parElement[k];
+    [v[0], v[1], v[2], moy(v[0], v[1]), moy(v[1], v[2]), moy(v[2], v[0])].forEach(function (q, a) { var z = som[t[a]]; for (var c = 0; c < 4; c++) z[c] += q[c]; z[4] += 1; });
+  });
+  var sig = som.map(function (q) { return [q[0] / q[4], q[1] / q[4], q[2] / q[4], q[3] / q[4]]; });
+  // côtés du bord : exemplaire du matériau du triangle qui les porte
+  var parNoeud = m.noeuds.map(function () { return []; });
+  m.tri.forEach(function (t, k) { for (var a = 0; a < 3; a++) parNoeud[t[a]].push(k); });
+  var bord = (m.bord || []).map(function (b) {
+    var k = parNoeud[b.a].find(function (q) { return m.tri[q].indexOf(b.b) >= 0; }), z = k === undefined ? -1 : m.zone[k];
+    return Object.assign({}, b, { a: nouveau(b.a, z), m: nouveau(b.m, z), b: nouveau(b.b, z) });
+  });
+  return { m: { noeuds: noeuds, tri: tri, bord: bord, zone: m.zone }, r: Object.assign({}, r, { u: u, sig: sig }), orig: orig, zoneNoeud: zoneNoeud };
+}
