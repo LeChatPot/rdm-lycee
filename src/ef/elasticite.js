@@ -9,6 +9,7 @@
    dessin, circonférentielle en révolution).
    ===================================================================== */
 import { renumeroter, matriceProfil } from './solveur.js';
+import { ordonner, factoriserProfil, sousEspace } from '../ossature/valeurs_propres.js';
 
 /* 6 points d'intégration, exact au degré 4 */
 export var PG = [], ga = 0.445948490915965, gb = 0.091576213509771, gp = 0.223381589678011 / 2, gq = 0.109951743655322 / 2;
@@ -257,4 +258,50 @@ export function valeurEn(m, r, x, y, T) {
   var t = m.tri[z.k], o = { u: 0, v: 0, s: [0, 0, 0, 0], T: 0 };
   for (var i = 0; i < 6; i++) { o.u += z.N[i] * r.u[2 * t[i]]; o.v += z.N[i] * r.u[2 * t[i] + 1]; if (T) o.T += z.N[i] * T[t[i]]; for (var c = 0; c < 4; c++) o.s[c] += z.N[i] * r.sig[t[i]][c]; }
   return o;
+}
+/** Modes propres en élasticité plane ou de révolution (modes de révolution seulement). p : { type, maillage, E, nu, t, rho (kg/m³),
+ *  blocages [{ n, d }] }, nb modes. Masse cohérente des triangles à 6 nœuds (mêmes fonctions de forme que la rigidité).
+ *  Pièce libre ou mal tenue : décalage spectral (K + s M), puis retiré ; les modes de corps rigide (fréquence nulle) sont signalés.
+ *  Retourne { ok, modes [{ w2, f, rigide, u }] } ; u : déplacements du mode, le plus grand vaut 1. */
+export function modesElasticite(p, nb) {
+  var m = p.maillage, n = m.noeuds.length, D = matriceElastique(p.type, p.E, p.nu), axi = p.type === 'AXI', fixe = new Uint8Array(2 * n), i, j, d;
+  (p.blocages || []).forEach(function (b) { fixe[2 * b.n + b.d] = 1; });
+  var vois = []; for (i = 0; i < n; i++) vois.push([]);
+  m.tri.forEach(function (t) { t.forEach(function (a) { t.forEach(function (b) { if (a !== b && vois[a].indexOf(b) < 0) vois[a].push(b); }); }); });
+  var rang = new Int32Array(2 * n).fill(-1), k = 0;
+  ordonner(n, vois).forEach(function (a) { for (d = 0; d < 2; d++) if (!fixe[2 * a + d]) rang[2 * a + d] = k++; });
+  if (!k) return { ok: false, message: 'La pièce est bloquée partout : elle ne peut pas vibrer.' };
+  var K = { n: k, els: [], diag: [] }, M = { n: k, els: [], diag: [] }, rho = (p.rho || 0) * 1e-12; // t/mm³ (N, mm, s)
+  m.tri.forEach(function (t) {
+    var ke = [], me = [], rg = [];
+    for (i = 0; i < 12; i++) { ke.push(new Float64Array(12)); me.push(new Float64Array(12)); }
+    t.forEach(function (a) { rg.push(rang[2 * a], rang[2 * a + 1]); });
+    PG.forEach(function (q, g) {
+      var z = enPointEF(m, t, FG[g]), w = q[2] * z.d * ep(p, z.x), B = [];
+      for (i = 0; i < 6; i++) B.push([z.gx[i], 0, z.gy[i], axi ? z.N[i] / z.x : 0], [0, z.gy[i], z.gx[i], 0]);
+      var DB = B.map(function (b) { return [0, 1, 2, 3].map(function (r) { return D[r][0] * b[0] + D[r][1] * b[1] + D[r][2] * b[2] + D[r][3] * b[3]; }); });
+      for (i = 0; i < 12; i++) for (j = 0; j < 12; j++) ke[i][j] += w * (B[i][0] * DB[j][0] + B[i][1] * DB[j][1] + B[i][2] * DB[j][2] + B[i][3] * DB[j][3]);
+      for (i = 0; i < 6; i++) for (j = 0; j < 6; j++) { var c = w * rho * z.N[i] * z.N[j]; me[2 * i][2 * j] += c; me[2 * i + 1][2 * j + 1] += c; }
+    });
+    K.els.push({ rg: rg, k: ke }); M.els.push({ rg: rg, k: me });
+  });
+  var F = factoriserProfil(K), s = 0;
+  if (!F) { // pièce libre ou mal tenue
+    var kd = 0, md = 0;
+    K.els.forEach(function (e, z) { e.rg.forEach(function (a, q) { if (a >= 0) { kd += e.k[q][q]; md += M.els[z].k[q][q]; } }); });
+    s = 1e-6 * kd / md;
+    F = factoriserProfil(K, s, M);
+    if (!F) return { ok: false, message: 'Le calcul des modes a échoué.' };
+  }
+  var Ks = s ? { n: k, els: K.els.concat(M.els.map(function (e) { return { rg: e.rg, k: e.k.map(function (l) { return l.map(function (v) { return v * s; }); }) }; })), diag: [] } : K;
+  var v = sousEspace(F, Ks, M, nb, function (mu) { return mu > 0; });
+  if (!v.length) return { ok: false, message: 'Pas de mode propre trouvé.' };
+  return { ok: true, decalage: s, modes: v.map(function (q) {
+    var w2 = 1 / q.mu - s, rigide = !!s && w2 < 1e-3 * s, u = new Float64Array(2 * n), a = 0, g = 0;
+    for (i = 0; i < 2 * n; i++) { u[i] = rang[i] >= 0 ? q.x[rang[i]] : 0; if (Math.abs(u[i]) > Math.abs(g)) g = u[i]; }
+    for (i = 0; i < n; i++) a = Math.max(a, Math.hypot(u[2 * i], u[2 * i + 1]));
+    // signe fixé : la plus grande composante est positive (formes reproductibles)
+    for (i = 0; i < 2 * n; i++) u[i] = a ? u[i] / a * (g < 0 ? -1 : 1) : 0;
+    return { w2: rigide ? 0 : w2, f: rigide ? 0 : Math.sqrt(Math.max(0, w2)) / (2 * Math.PI), rigide: rigide, u: u };
+  }) };
 }

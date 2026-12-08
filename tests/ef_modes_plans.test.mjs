@@ -1,0 +1,56 @@
+// Éléments finis, élasticité plane et de révolution (triangles à 6 nœuds) : modes propres, masse cohérente.
+// Références (formules classiques de dynamique des milieux continus et de RDM) :
+//  - barre dont les bouts sont bloqués en long et les côtés glissent (déplacement normal nul) : le mode n est une onde
+//    de compression u = sin(nπx/L), f_n = n c / (2L), c = √(E' / ρ) avec E' = E/(1 − ν²) en contraintes planes,
+//    E(1 − ν)/((1 + ν)(1 − 2ν)) en déformations planes et en révolution (S. Timoshenko, D. H. Young, W. Weaver,
+//    Vibration Problems in Engineering, § vibrations longitudinales des barres ; module de l'onde de compression) ;
+//  - poutre console élancée avec ν = 0 : f1 = (1,87510)² / (2π L²) · √(E I / ρ A) (Euler-Bernoulli, racine de
+//    cos βL · ch βL = −1, formulaires de RDM) ; poutre libre-libre : βL = 4,73004 (cos βL · ch βL = 1).
+// Tolérance 0,1 % sauf mention écrite.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mailler } from '../src/section/maillage.js';
+import { caracteristiques } from '../src/section/geometrie.js';
+import { modesElasticite } from '../src/ef/elasticite.js';
+
+function pres(v, ref, nom, rel = 1e-3) { assert.ok(Math.abs(v - ref) <= rel * Math.abs(ref) + 1e-12, `${nom} : ${v} au lieu de ${ref} (${((v / ref - 1) * 100).toFixed(3)} %)`); }
+const poly = l => ({ type: 'poly', pts: l.map(([x, y]) => ({ x, y, r: 0 })) }), rect = (x, y, L, H) => poly([[x, y], [x + L, y], [x + L, y + H], [x, y + H]]);
+const maille = (ct, nb) => { const s = { contours: [ct] }; return mailler(s, nb, caracteristiques(s).A); };
+const surBord = (m, cle) => [...new Set(m.bord.filter(b => b.cle === cle).flatMap(b => [b.a, b.m, b.b]))];
+const bl = (m, cle, d) => surBord(m, cle).map(n => ({ n, d }));
+const E = 200000, rho = 7800, nu = 0.3;
+
+test('barre en compression-traction : ondes longitudinales exactes (contraintes planes, déformations planes)', () => {
+  const m = maille(rect(0, 0, 1000, 50), 200), b = bl(m, '0-0s', 1).concat(bl(m, '0-2s', 1), bl(m, '0-1s', 0), bl(m, '0-3s', 0));
+  [['CP', E / (1 - nu * nu)], ['DP', E * (1 - nu) / ((1 + nu) * (1 - 2 * nu))]].forEach(([type, Ee]) => {
+    const r = modesElasticite({ type, maillage: m, E, nu, t: 10, rho, blocages: b }, 3), c = Math.sqrt(Ee / (rho * 1e-12));
+    assert.ok(r.ok); r.modes.forEach((q, i) => { pres(q.f, (i + 1) * c / 2000, type + ', mode ' + (i + 1)); assert.ok(!q.rigide); });
+    // forme : u = sin(πx/L), v = 0
+    const u = r.modes[0].u; m.noeuds.forEach((p, i) => { assert.ok(Math.abs(u[2 * i] - Math.sin(Math.PI * p.x / 1000)) < 1e-3); assert.ok(Math.abs(u[2 * i + 1]) < 1e-6); });
+  });
+});
+
+test('révolution : tige dont le côté glisse, onde longitudinale exacte', () => {
+  const m = maille(rect(0, 0, 40, 1000), 200), b = bl(m, '0-1s', 0).concat(bl(m, '0-3s', 0), bl(m, '0-0s', 1), bl(m, '0-2s', 1));
+  const r = modesElasticite({ type: 'AXI', maillage: m, E, nu, rho, blocages: b }, 2), c = Math.sqrt(E * (1 - nu) / ((1 + nu) * (1 - 2 * nu)) / (rho * 1e-12));
+  pres(r.modes[0].f, c / 2000, 'mode 1'); pres(r.modes[1].f, c / 1000, 'mode 2');
+});
+
+test('poutre élancée (ν = 0) : console et poutre libre (Euler-Bernoulli)', () => {
+  const m = maille(rect(0, 0, 1000, 20), 400), I = 10 * 20 ** 3 / 12, c = Math.sqrt(E * I / (rho * 1e-12 * 200)) / (2 * Math.PI * 1e6);
+  const k = modesElasticite({ type: 'CP', maillage: m, E, nu: 0, t: 10, rho, blocages: bl(m, '0-3s', 0).concat(bl(m, '0-3s', 1)) }, 2);
+  pres(k.modes[0].f, 1.87510 ** 2 * c, 'console, mode 1');
+  // poutre libre : 3 mouvements d'ensemble (glisser en x, en y, tourner), puis la flexion. Euler néglige le cisaillement et
+  // l'inertie de rotation, que l'élasticité plane prend en compte : à h/L = 1/50, f est 0,13 % plus basse (correction de
+  // Timoshenko, de l'ordre de (βL)² h²/L²). Tolérance 0,2 %, et le résultat doit être sous la valeur d'Euler.
+  const l = modesElasticite({ type: 'CP', maillage: m, E, nu: 0, t: 10, rho, blocages: [] }, 4);
+  assert.deepEqual(l.modes.map(q => q.rigide), [true, true, true, false]);
+  pres(l.modes[3].f, 4.73004 ** 2 * c, 'libre-libre, mode 1', 2e-3); assert.ok(l.modes[3].f < 4.73004 ** 2 * c);
+});
+
+test('modes : pièce bloquée partout, déplacement du mode normé à 1', () => {
+  const m = maille(rect(0, 0, 100, 50), 60), tout = m.noeuds.flatMap((p, n) => [{ n, d: 0 }, { n, d: 1 }]);
+  assert.equal(modesElasticite({ type: 'CP', maillage: m, E, nu, t: 10, rho, blocages: tout }, 2).ok, false);
+  const r = modesElasticite({ type: 'CP', maillage: m, E, nu, t: 10, rho, blocages: bl(m, '0-3s', 0).concat(bl(m, '0-3s', 1)) }, 2), u = r.modes[0].u;
+  pres(Math.max(...m.noeuds.map((p, i) => Math.hypot(u[2 * i], u[2 * i + 1]))), 1, 'plus grand déplacement');
+});
