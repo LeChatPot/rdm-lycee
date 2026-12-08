@@ -81,3 +81,18 @@ test('étude : pièce libre (3 mouvements d’ensemble), révolution, refus', ()
   e.materiau = { ...e.materiau, rho: 0 }; assert.match(Et.manqueEf(e), /masse volumique/);
   e.type = 'TH'; assert.throws(() => Et.definirModesEf(e, { nb: 2 }), /thermique/);
 });
+
+// Masses effectives (masses modales participantes) : m_eff = (φᵀ M r)² / (φᵀ M φ), r = translation d'ensemble.
+// Références : barre encastrée-libre en vibration longitudinale, mode 1 u = sin(πx/2L) : m_eff/m = 8/π² = 0,81057 ;
+// poutre console d'Euler-Bernoulli : m_eff/m = 0,61308 (mode 1) et 0,18830 (mode 2), valeurs obtenues par
+// intégration de la déformée exacte cos βx − ch βx − σ (sin βx − sh βx) (A. K. Chopra, Dynamics of Structures,
+// tableau des masses modales effectives de la console : 0,613 ; 0,188).
+test('masses effectives : barre encastrée-libre (8/π²) et console d’Euler (0,6131 ; 0,1883)', () => {
+  const m = maille(rect(0, 0, 1000, 50), 200), b = bl(m, '0-3s', 0).concat(bl(m, '0-0s', 1), bl(m, '0-2s', 1));
+  const r = modesElasticite({ type: 'CP', maillage: m, E, nu, t: 10, rho, blocages: b }, 2), masse = rho * 1000 * 50 * 10 * 1e-9;
+  pres(r.masse, masse, 'masse de la barre (kg)'); pres(r.modes[0].mx / masse, 8 / Math.PI ** 2, 'barre, mode 1'); pres(r.modes[1].mx / masse, 8 / (9 * Math.PI ** 2), 'barre, mode 2 (8/9π²)');
+  assert.ok(r.modes[0].my < 1e-9 * masse, 'aucune masse en y');
+  const c = maille(rect(0, 0, 1000, 20), 400), cb = bl(c, '0-3s', 0).concat(bl(c, '0-3s', 1));
+  const q = modesElasticite({ type: 'CP', maillage: c, E, nu: 0, t: 10, rho, blocages: cb }, 2), mc = rho * 1000 * 20 * 10 * 1e-9;
+  pres(q.modes[0].my / mc, 0.61308, 'console, mode 1'); pres(q.modes[1].my / mc, 0.18830, 'console, mode 2');
+});

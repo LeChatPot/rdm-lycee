@@ -296,12 +296,27 @@ export function modesElasticite(p, nb) {
   var Ks = s ? { n: k, els: K.els.concat(M.els.map(function (e) { return { rg: e.rg, k: e.k.map(function (l) { return l.map(function (v) { return v * s; }); }) }; })), diag: [] } : K;
   var v = sousEspace(F, Ks, M, nb, function (mu) { return mu > 0; });
   if (!v.length) return { ok: false, message: 'Pas de mode propre trouvé.' };
-  return { ok: true, decalage: s, modes: v.map(function (q) {
-    var w2 = 1 / q.mu - s, rigide = !!s && w2 < 1e-3 * s, u = new Float64Array(2 * n), a = 0, g = 0;
+  // masse totale (t) et masses effectives : m_eff = (φᵀ M r)² / (φᵀ M φ), r = translation d'ensemble en x ou en y (degrés libres)
+  var masseT = 0;
+  M.els.forEach(function (e) { for (i = 0; i < 12; i += 2) for (j = 0; j < 12; j += 2) masseT += e.k[i][j]; });
+  function effectives(x) {
+    var gx = 0, gy = 0, mm = 0;
+    M.els.forEach(function (e) {
+      for (i = 0; i < 12; i++) {
+        if (e.rg[i] < 0) continue;
+        var mi = 0; for (j = 0; j < 12; j++) if (e.rg[j] >= 0) mi += e.k[i][j] * x[e.rg[j]];
+        mm += mi * x[e.rg[i]];
+        for (j = 0; j < 12; j++) if (e.rg[j] >= 0) { if (j % 2 === 0) gx += e.k[i][j] * x[e.rg[i]]; else gy += e.k[i][j] * x[e.rg[i]]; }
+      }
+    });
+    return mm > 0 ? { mx: gx * gx / mm, my: gy * gy / mm } : { mx: 0, my: 0 };
+  }
+  return { ok: true, decalage: s, masse: masseT * 1000, modes: v.map(function (q) {
+    var eff = effectives(q.x), w2 = 1 / q.mu - s, rigide = !!s && w2 < 1e-3 * s, u = new Float64Array(2 * n), a = 0, g = 0;
     for (i = 0; i < 2 * n; i++) { u[i] = rang[i] >= 0 ? q.x[rang[i]] : 0; if (Math.abs(u[i]) > Math.abs(g)) g = u[i]; }
     for (i = 0; i < n; i++) a = Math.max(a, Math.hypot(u[2 * i], u[2 * i + 1]));
     // signe fixé : la plus grande composante est positive (formes reproductibles)
     for (i = 0; i < 2 * n; i++) u[i] = a ? u[i] / a * (g < 0 ? -1 : 1) : 0;
-    return { w2: rigide ? 0 : w2, f: rigide ? 0 : Math.sqrt(Math.max(0, w2)) / (2 * Math.PI), rigide: rigide, u: u };
+    return { w2: rigide ? 0 : w2, f: rigide ? 0 : Math.sqrt(Math.max(0, w2)) / (2 * Math.PI), rigide: rigide, u: u, mx: eff.mx * 1000, my: eff.my * 1000 };
   }) };
 }

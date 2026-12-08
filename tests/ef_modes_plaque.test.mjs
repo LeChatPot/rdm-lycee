@@ -69,3 +69,14 @@ test('modes : refus, description, fichier, annonce', () => {
   E.modeEf(R, 0); assert.match(E.phrasePlaque(e, R), /^Mode 1 : 0 Hz \(corps rigide\)\. Premier mode qui déforme la plaque : 32,/);
   assert.equal(Math.max(...R.champs.w.map(Math.abs)), 1, 'forme normée : la plus grande flèche vaut 1');
 });
+
+// Masse effective verticale : plaque appuyée, mode (1,1) w = sin(πx/a) sin(πy/b) :
+// m_eff/m = (∫∫ w)² / (aire × ∫∫ w²) = (8/π²)² = 0,65703 (intégrales exactes de la forme de Navier) ;
+// les modes (1,2) et (2,1) sont antisymétriques : masse effective nulle.
+test('plaque appuyée : masse effective du mode 1 = (8/π²)², nulle pour les modes antisymétriques', () => {
+  const e = plaque(1000, 1000, 0.3, 8000, 'fine'); ['0-0s', '0-1s', '0-2s', '0-3s'].forEach(s => E.poserBlocage(e, s, 'w'));
+  const R = modes(e, 3), m = 8000 * 1 * 1 * 0.01;
+  pres(R.masse, m, 'masse de la plaque (kg)'); pres(R.modesP[0].mz / m, (8 / Math.PI ** 2) ** 2, 'mode 1');
+  assert.ok(R.modesP[1].mz + R.modesP[2].mz < 1e-3 * m, 'modes 2 et 3 : masse effective nulle');
+  assert.ok(E.lignesPlaque(e, R).some(l => l[0] === 'Masse mise en mouvement par ces modes' && /^65,[67] %$/.test(l[1])));
+});

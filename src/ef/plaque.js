@@ -135,10 +135,13 @@ export function modesPlaque(p, nb) {
   var Ks = s ? { n: k, els: K.els, diag: M.diag.map(function (q) { return [q[0], q[1] * s]; }) } : K;
   var v = sousEspace(F, Ks, M, nb, function (mu) { return mu > 0; });
   if (!v.length) return { ok: false, message: 'Pas de mode propre trouvé.' };
-  return { ok: true, decalage: s, modes: v.map(function (q) {
-    var w2 = 1 / q.mu - s, rigide = !!s && w2 < 1e-3 * s, w = new Float64Array(n), a = 0;
+  // masse effective verticale (masses aux nœuds) : m_eff = (Σ mᵢ φᵢ)² / Σ mᵢ φᵢ²
+  var masseT = 0; for (i = 0; i < n; i++) masseT += mw[i];
+  return { ok: true, decalage: s, masse: masseT * 1000, modes: v.map(function (q) {
+    var w2 = 1 / q.mu - s, rigide = !!s && w2 < 1e-3 * s, w = new Float64Array(n), a = 0, G = 0, mm = 0;
+    M.diag.forEach(function (c) { G += c[1] * q.x[c[0]]; mm += c[1] * q.x[c[0]] * q.x[c[0]]; });
     for (i = 0; i < n; i++) { w[i] = rang[3 * i] >= 0 ? q.x[rang[3 * i]] : 0; if (Math.abs(w[i]) > Math.abs(a)) a = w[i]; }
     for (i = 0; i < n; i++) w[i] = a ? w[i] / a : 0;
-    return { w2: rigide ? 0 : w2, f: rigide ? 0 : Math.sqrt(Math.max(0, w2)) / (2 * Math.PI), rigide: rigide, w: w };
+    return { w2: rigide ? 0 : w2, f: rigide ? 0 : Math.sqrt(Math.max(0, w2)) / (2 * Math.PI), rigide: rigide, w: w, mz: mm > 0 ? G * G / mm * 1000 : 0 };
   }) };
 }

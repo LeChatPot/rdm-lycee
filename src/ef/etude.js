@@ -626,10 +626,30 @@ function lignesTh(e, R0) {
   l.push(['Maillage', fr(R0.m.tri.length) + ' triangles, ' + fr(R0.m.noeuds.length) + ' nœuds', 'triangles à 6 nœuds']);
   return l;
 }
+/** Direction où le mode bouge le plus (pièce plane ou de révolution) : comparaison de Σu² et Σv² sur les nœuds. */
+export function directionMode(e, q) {
+  if (!q || !q.u || q.rigide) return '';
+  var sx = 0, sy = 0; for (var i = 0; i < q.u.length; i += 2) { sx += q.u[i] * q.u[i]; sy += q.u[i + 1] * q.u[i + 1]; }
+  var h = e.type === 'AXI' ? 'radial' : 'horizontal', v = e.type === 'AXI' ? 'le long de l\'axe' : 'vertical';
+  return sx > 4 * sy ? 'déplacement surtout ' + h : sy > 4 * sx ? 'déplacement surtout ' + v : 'déplacement dans les deux directions';
+}
+/** Part de la masse (%) mise en mouvement par un mode : en x et en y, ou le long de l'axe seulement en révolution. */
+function texteMasseMode(e, R0, z) {
+  if (z.mz !== undefined && R0.masse > 0) return 'masse effective ' + fr(Math.round(1000 * z.mz / R0.masse) / 10) + ' %';
+  if (z.mx === undefined || !(R0.masse > 0)) return '';
+  var p = function (v) { return fr(Math.round(1000 * v / R0.masse) / 10) + ' %'; };
+  return e.type === 'AXI' ? 'masse effective le long de l\'axe ' + p(z.my) : 'masse effective ' + p(z.mx) + ' en x, ' + p(z.my) + ' en y';
+}
 function texteFrequence(q) { return q.rigide ? '0 Hz (corps rigide)' : frCourt(q.f, 4) + ' Hz'; }
 function lignesModes(e, R0) {
   var q = R0.modesP[R0.mode], l = [['Mode affiché', 'mode ' + (R0.mode + 1) + ' sur ' + R0.modesP.length, q.rigide ? 'mouvement d\'ensemble, sans déformation' : 'ω = ' + frCourt(2 * Math.PI * q.f, 4) + ' rad/s, période ' + frCourt(1 / q.f, 4) + ' s']];
-  R0.modesP.forEach(function (z, i) { l.push(['Fréquence du mode ' + (i + 1), texteFrequence(z), z.rigide ? '' : 'ω = ' + frCourt(2 * Math.PI * z.f, 4) + ' rad/s']); });
+  if (q.u && !q.rigide) l[0][2] += ', ' + directionMode(e, q);
+  R0.modesP.forEach(function (z, i) { l.push(['Fréquence du mode ' + (i + 1), texteFrequence(z), z.rigide ? '' : ['ω = ' + frCourt(2 * Math.PI * z.f, 4) + ' rad/s', texteMasseMode(e, R0, z)].filter(Boolean).join(' ; ')]); });
+  if (R0.modesP.length && R0.modesP[0].mz !== undefined && R0.masse > 0) l.push(['Masse mise en mouvement par ces modes', fr(Math.round(1000 * R0.modesP.filter(function (z) { return !z.rigide; }).reduce(function (a, z) { return a + z.mz; }, 0) / R0.masse) / 10) + ' %', 'part de la masse de la plaque, verticalement ; on cherche d\'habitude au moins 90 % (NF EN 1998-1, 4.3.3.3.1)']);
+  if (R0.modesP.length && R0.modesP[0].mx !== undefined && R0.masse > 0) {
+    var dep = R0.modesP.filter(function (z) { return !z.rigide; }), sx = dep.reduce(function (a, z) { return a + z.mx; }, 0), sy = dep.reduce(function (a, z) { return a + z.my; }, 0), pc = function (v) { return fr(Math.round(1000 * v / R0.masse) / 10) + ' %'; };
+    l.push(['Masse mise en mouvement par ces modes', e.type === 'AXI' ? pc(sy) + ' le long de l\'axe' : pc(sx) + ' en x, ' + pc(sy) + ' en y', 'part de la masse totale ; on cherche d\'habitude au moins 90 % (NF EN 1998-1, 4.3.3.3.1)']);
+  }
   var nr = R0.modesP.filter(function (z) { return z.rigide; }).length;
   var pla = R0.famille === 'pla';
   if (nr) l.push(['Modes de corps rigide', fr(nr), (pla ? 'la plaque' : 'la pièce') + ' n\'est pas tenue : elle bouge sans se déformer']);

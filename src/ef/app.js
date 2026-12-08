@@ -20,7 +20,7 @@ import {
   plaqueVide, FORMES_EF, TYPES_EF, MATERIAUX_EF, materiauEf, BLOCAGES_EF, CHARGES_EF, FINESSES, EXEMPLES_EF, choisirFormeEf, tracerLibreEf, ajouterPointEf, modifierPointEf, supprimerPointEf, ajouterTrouEf, supprimerTrouEf,
   ajouterPointLibre, deplacerPointLibre, supprimerPointLibre, supports, supportEf, nomSupport, poserBlocage, poserCharge, supprimerCharge, definirEf, garderReferenceEf, resoudrePlaque, grandeursEf, valeursPiece, coupeEf, verifierPiece,
   decrirePlaque, lignesPlaque, phrasePlaque, mohrEf, texteMohr, ktEf, snomAuto, directionsEf, annoncerPlaque, texteCharge, texteBlocage, versFichierEf, depuisFichierEf,
-  FAMILLES_EF, familleEf, revolutionEf, THERMO_EF, thermoEf, definirTransitoire, instantEf, definirModesEf, modeEf, ajouterZoneEf, modifierZoneEf, supprimerZoneEf, lirePointsZone, textePointsZone, formeTexteZone
+  FAMILLES_EF, familleEf, revolutionEf, THERMO_EF, thermoEf, definirTransitoire, instantEf, definirModesEf, modeEf, ajouterZoneEf, modifierZoneEf, supprimerZoneEf, lirePointsZone, textePointsZone, formeTexteZone, directionMode
 } from './etude.js';
 import { formeZone, contourZone, aireZone } from './zones.js';
 
@@ -237,7 +237,7 @@ function blocKt() {
   if (et.snom) d.append(html('button', { type: 'button', id: 'snomAuto', onclick: () => essayer(q => { q.snom = null; }) }, 'Reprendre la valeur proposée'));
   return d;
 }
-function texteMode() { const q = res.R.modesP[res.R.mode]; return 'Mode ' + (res.R.mode + 1) + ' : ' + (q.rigide ? '0 Hz, corps rigide' : frCourt(q.f, 4) + ' Hz'); }
+function texteMode() { const q = res.R.modesP[res.R.mode], d = directionMode(et, q); return 'Mode ' + (res.R.mode + 1) + ' : ' + (q.rigide ? '0 Hz, corps rigide' : frCourt(q.f, 4) + ' Hz') + (d ? ', ' + d : ''); }
 /** Modes propres : choix du mode affiché (carte, coupe, déformée). */
 function blocMode(z) {
   z.append(html('h2', {}, 'Mode'), html('label', { class: 'ligneChamp' }, html('span', { id: 'texteMode' }, texteMode()), html('input', { type: 'range', id: 'mode', min: 0, max: res.R.modesP.length - 1, step: 1, value: res.R.mode, 'aria-label': 'Numéro du mode', 'aria-valuetext': texteMode(), oninput: ev => { modeEf(res.R, +ev.currentTarget.value); $('#texteMode').textContent = texteMode(); ev.currentTarget.setAttribute('aria-valuetext', texteMode()); afficherCentre(); afficherResultats(); } })), html('p', { class: 'aide' }, (res.R.famille === 'pla' ? 'Couleurs : flèche relative du mode (la plus grande vaut 1, le signe change d\'une bosse à l\'autre).' : 'Couleurs : déplacement relatif du mode (le plus grand vaut 1). La vue Déformée montre la forme du mode.') + ' Une vibration n\'a pas d\'amplitude fixée : seule la forme compte.'));
@@ -558,7 +558,7 @@ function dessinerDeformee(g) {
   R.m.bord.forEach((b, i) => { const suite = i && R.m.bord[i - 1].b === b.a && ouv !== null; if (!suite) { d += (ouv !== null ? 'z' : '') + 'M' + p(b.a); ouv = b.a; } d += q(b); });
   svg('path', { d: d + 'z', class: 'deformeeEf', 'fill-rule': 'evenodd' }, g);
   const k = R.ext.dep.imax;
-  texteSvg(g, 12, 20, R.modal ? 'Forme du ' + texteMode().charAt(0).toLowerCase() + texteMode().slice(1) + ' (amplitude au choix)' : 'Déformée × ' + frCourt(a, 3) + (a === 1 ? '' : ' (agrandie)'), { class: 'titreDiagramme', style: 'font-size:13px' }); plan.rect([0, 0, R.modal ? 380 : 220, 28]);
+  texteSvg(g, 12, 20, R.modal ? 'Forme du ' + texteMode().charAt(0).toLowerCase() + texteMode().slice(1) + ' (amplitude au choix)' : 'Déformée × ' + frCourt(a, 3) + (a === 1 ? '' : ' (agrandie)'), { class: 'titreDiagramme', style: 'font-size:13px' }); plan.rect([0, 0, R.modal ? 12 + largeurT('Forme du ' + texteMode() + ' (amplitude au choix)', 13) : 220, 28]);
   svg('circle', { cx: X(N[k].x), cy: Y(N[k].y), r: 4.5, class: 'extreme' }, g);
   if (!R.modal) etiquette(g, frCourt(R.ext.dep.max, 4) + ' mm', X(N[k].x), Y(N[k].y), { classe: 'valeurExtreme', ecart: 10 });
 }
