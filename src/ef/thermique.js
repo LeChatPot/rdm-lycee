@@ -14,6 +14,7 @@
    Convention : chaleur reçue par la pièce positive. Sans DOM.
    ===================================================================== */
 import { renumeroter, matriceProfil } from './solveur.js';
+import { facteursForme, matriceEchanges } from './cavite.js';
 import { PG, FG, enPointEF } from './elasticite.js';
 
 /* 3 points de Gauss sur un côté à 3 nœuds a, m, b (exact au degré 5) */
@@ -31,7 +32,7 @@ export function calculerThermique(p) {
   var m = p.maillage, n = m.noeuds.length, k0 = p.lambda * 1e-3, Q = (p.Q || 0) * 1e-9, rc0 = (p.rhoc || 0) * 1e-9, rc = rc0, tr = p.transitoire || null;
   var fixe = new Map(), Tf = new Float64Array(n);
   (p.imposees || []).forEach(function (q) { if (!fixe.has(q.n)) { fixe.set(q.n, q.T); Tf[q.n] = q.T; } });
-  if (!fixe.size && !(p.bords || []).some(function (b) { return b.h > 0 || b.eps > 0; }) && !tr) return { ok: false, message: 'La température n\'est fixée nulle part : impose une température ou pose une convection.' };
+  if (!fixe.size && !(p.bords || []).some(function (b) { return b.h > 0 || (b.eps > 0 && !b.cavite); }) && !tr) return { ok: false, message: 'La température n\'est fixée nulle part : impose une température ou pose une convection.' };
   if (tr && !(p.rhocs ? p.rhocs.every(function (v) { return v > 0; }) : rc > 0)) return { ok: false, message: 'Régime transitoire : donne la masse volumique et la capacité thermique du matériau.' };
   // matrices élémentaires : conduction K, capacité C, second membre F
   var el = m.tri.map(function (t, it) {
@@ -59,13 +60,44 @@ export function calculerThermique(p) {
     if (o.eps > 0) return;
     el.push(elementBord(o, function () { return o.h || 0; }, function (h) { return (o.q || 0) * 1e-6 + h * (o.Tf || 0); }));
   });
-  var base = el, rayons = (p.bords || []).filter(function (o) { return o.eps > 0; }), Fn;
+  var base = el, rayons = (p.bords || []).filter(function (o) { return o.eps > 0 && !o.cavite; }), Fn;
+  // rayonnement entre les faces d'une cavité : une enceinte par trou, facettes = cordes des côtés (cavité à droite de a → b)
+  var cav = (p.bords || []).filter(function (o) { return o.cavite; }), enceintes = [];
+  if (cav.length && p.type === 'THA') return { ok: false, message: 'Le rayonnement dans une cavité n\'est prévu que pour une pièce plane.' };
+  cav.forEach(function (o) {
+    var g = o.enceinte || 0, E = enceintes.find(function (x) { return x.g === g; });
+    if (!E) { E = { g: g, o: [] }; enceintes.push(E); }
+    E.o.push(o);
+  });
+  enceintes.forEach(function (E) {
+    var N = m.noeuds, fa = E.o.map(function (o) { return { a: N[o.b.b], b: N[o.b.a] }; });
+    E.F = facteursForme(fa, 1, 4).F; E.R = matriceEchanges(E.o.map(function (o) { return o.eps; }), E.F);
+  });
+  var nonLin = rayons.length > 0 || cav.length > 0;
   /** Éléments de rayonnement avec les températures Tc (convection équivalente), puis second membre. */
   function elementsRayon(Tc) {
     return rayons.map(function (o) {
       var Ti = o.Tinf + ZERO_ABSOLU;
       return elementBord(o, function (g, l) { var Tg = ZERO_ABSOLU; for (var i = 0; i < 3; i++) Tg += g.N[i] * Tc[l[i]]; Tg = Math.max(Tg, 0); return o.eps * SIGMA * (Tg * Tg + Ti * Ti) * (Tg + Ti); }, function (h) { return h * o.Tinf; });
+    }).concat(elementsCavite(Tc));
+  }
+  /** Cavité : q_k = Σ R_kj σ T_j⁴ = R_kk σ (T_k⁴ − T*_k⁴), avec T*_k⁴ = −Σ_{j≠k} R_kj T_j⁴ / R_kk (milieu vu par la facette k),
+   *  traité comme le rayonnement vers un milieu à T*_k ; T*_k est remis à jour à chaque passage. */
+  function elementsCavite(Tc) {
+    var l = [];
+    enceintes.forEach(function (E) {
+      var T4 = E.o.map(function (o) { var t = (Tc[o.b.a] + 4 * Tc[o.b.m] + Tc[o.b.b]) / 6 + ZERO_ABSOLU; t = Math.max(t, 0); return t * t * t * t; });
+      E.o.forEach(function (o, k) {
+        var r = E.R[k], d = r[k], s = 0;
+        if (!(d > 0)) return;
+        for (var j = 0; j < r.length; j++) if (j !== k) s -= r[j] * T4[j];
+        var Ti = Math.pow(Math.max(s / d, 0), 0.25), Tic = Ti - ZERO_ABSOLU;
+        // h constant sur le côté, pris à sa température moyenne : à convergence, le côté perd exactement R_kk σ L (T_k⁴ − T*_k⁴)
+        var Tk = Math.pow(T4[k], 0.25), hk = d * SIGMA * (Tk * Tk + Ti * Ti) * (Tk + Ti);
+        l.push(elementBord(o, function () { return hk; }, function (h) { return h * Tic; }));
+      });
     });
+    return l;
   }
   /** Chaleur perdue par rayonnement aux nœuds, Σ (K·x − F), avec les éléments l (températures x). */
   function perteRayon(l, x) {
@@ -108,7 +140,7 @@ export function calculerThermique(p) {
     var connues = rayons.map(function (o) { return o.Tinf; }).concat((p.bords || []).filter(function (o) { return o.h > 0; }).map(function (o) { return o.Tf; }), Array.from(fixe.values()));
     T.fill(connues.length ? connues.reduce(function (s, v) { return s + v; }, 0) / connues.length : 0);
     for (passages = 1; passages <= 200; passages++) {
-      if (rayons.length) avecRayonnement(T);
+      if (nonLin) avecRayonnement(T);
       var S = assembler(1, 0);
       if (!S) return { ok: false, message: 'La température n\'est fixée nulle part : impose une température ou pose une convection.' };
       var f = new Float64Array(ne);
@@ -117,9 +149,9 @@ export function calculerThermique(p) {
       var x = S.A.resoudre(f), T2 = new Float64Array(n), ecart = 0, ampl = 0;
       for (i = 0; i < n; i++) { T2[i] = eq[i] >= 0 ? x[eq[i]] : Tf[i]; ecart = Math.max(ecart, Math.abs(T2[i] - T[i])); ampl = Math.max(ampl, Math.abs(T2[i]) + ZERO_ABSOLU); }
       T = T2;
-      if (!rayons.length || ecart < 1e-10 * ampl) break;
+      if (!nonLin || ecart < 1e-10 * ampl) break;
     }
-    if (rayons.length) { if (passages > 200) return { ok: false, message: 'Le calcul avec rayonnement ne converge pas : vérifie les températures et les émissivités.' }; avecRayonnement(T); }
+    if (nonLin) { if (passages > 200) return { ok: false, message: 'Le calcul avec rayonnement ne converge pas : vérifie les températures et les émissivités.' }; avecRayonnement(T); }
     histoire.push({ t: 0, T: T });
   } else {
     // départ de Rannacher : les deux premiers pas en quatre demi-pas implicites (θ = 1), qui amortissent le choc du départ ;
@@ -137,7 +169,7 @@ export function calculerThermique(p) {
       return N2;
     };
     var pasDe = function (S, t2, c) {
-      if (!rayons.length) { T = un(S, t2, c); return; }
+      if (!nonLin) { T = un(S, t2, c); return; }
       // rayonnement : méthode θ appliquée à la perte vraie ε σ (T⁴ − T∞⁴) : θ × (perte en fin de pas, hr de fin de pas,
       // refait jusqu'à ce que T ne bouge plus) + (1 − θ) × (perte en début de pas, hr de début de pas)
       var G = T, P0 = t2 < 1 ? perteRayon(elementsRayon(T), T) : null;
@@ -156,7 +188,7 @@ export function calculerThermique(p) {
       if (U1 && s <= 2) { pasDe(U1, 1, 2 / dt); pasDe(U1, 1, 2 / dt); } else pasDe(U, th, 1 / dt);
       histoire.push({ t: s * dt, T: T });
     }
-    if (rayons.length) avecRayonnement(T);
+    if (nonLin) avecRayonnement(T);
   }
   // chaleur reçue aux nœuds imposés (régime permanent) : K·T − F
   var recu = null;
