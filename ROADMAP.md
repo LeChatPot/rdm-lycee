@@ -119,4 +119,6 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
   Critère : TS L2 du manuel à 0,1 % (Ti, Tm, Te, φri) ; mur plan en couches exact ; TS L8 entre les bornes rigoureuses ; recette verte.
 - [x] Rayonnement vers un milieu infini (TS NL1 à NL3, TT NL1, TT NL2).
 - [x] Modes propres des plaques (PLA 2, PLA 3).
-- [ ] Zones de forme quelconque ; rayonnement entre deux faces de la pièce (facteurs de forme) ; modes propres en élasticité plane.
+- [x] Modes propres en élasticité plane et de révolution.
+  Critère : barre en vibration longitudinale (solution exacte) et poutre élancée (Euler) à 0,1 % ; recette verte.
+- [ ] Zones de forme quelconque ; rayonnement entre deux faces de la pièce (facteurs de forme).
