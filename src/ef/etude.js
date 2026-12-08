@@ -16,7 +16,7 @@ import { fr, frCourt } from '../modele/nombres.js';
 import { aretes, pointArete, longueurArete, ligneBrisee, dansLigne, verifierSection, caracteristiques, anglesVifs } from '../section/geometrie.js';
 import { ajouterPoint, modifierPoint, supprimerPoint, supprimerTrou } from '../section/etude.js';
 import { mailler } from '../section/maillage.js';
-import { calculerElasticite, conduction, forcesBord, grandeurs, affiner, valeurEn, localiser } from './elasticite.js';
+import { calculerElasticite, conduction, forcesBord, grandeurs, affiner, valeurEn, localiser, modesElasticite } from './elasticite.js';
 import { calculerThermique, flux } from './thermique.js';
 import { verifierZone, maillerZones, proprietesZones } from './zones.js';
 import { calculerFlexion, momentsPrincipaux, modesPlaque } from './plaque.js';
@@ -261,9 +261,10 @@ export function definirTransitoire(e, o) {
   if (!isFinite(t.Ti)) throw new Error('Il manque la température de départ.');
   e.transitoire = { duree: t.duree, pas: t.pas, Ti: t.Ti };
 }
-/** Plaque : modes propres (o : { nb }) au lieu de la flexion sous les charges ; null pour revenir à la flexion. */
+/** Élasticité ou plaque : modes propres (o : { nb }) au lieu du calcul sous les charges ; null pour y revenir. */
 export function definirModesEf(e, o) {
   if (!o) { e.modes = null; return; }
+  if (familleEf(e.type) === 'th') throw new Error('Les modes propres ne concernent pas la thermique.');
   var nb = o.nb === undefined ? (e.modes ? e.modes.nb : 6) : o.nb;
   if (!(nb >= 1 && nb <= 20 && Math.round(nb) === nb)) throw new Error('Le nombre de modes doit être un entier de 1 à 20.');
   e.modes = { nb: nb };
@@ -286,7 +287,7 @@ export function manqueEf(e) {
     }
     return '';
   }
-  if (fa === 'pla' && e.modes) return e.materiau.rho > 0 ? '' : 'Donne la masse volumique ρ du matériau : elle fixe les fréquences.';
+  if (e.modes) return e.materiau.rho > 0 ? '' : 'Donne la masse volumique ρ du matériau : elle fixe les fréquences.';
   if (fa === 'pla') { if (!e.blocages.length) return 'Pose un appui sur un côté ou un point.'; if (!e.charges.length && !e.q && !e.poids) return 'Pose une charge.'; return ''; }
   if (!e.blocages.length) return 'Pose une liaison sur un côté ou un point.';
   if (!e.charges.length && !e.poids && !e.rotation && !e.dT) return 'Pose une charge.';
@@ -337,6 +338,7 @@ export function resoudrePlaque(e) {
   if (q) return { ok: false, manque: true, message: q };
   if (familleEf(e.type) === 'th') return resoudreTh(e);
   if (familleEf(e.type) === 'pla') return resoudrePla(e);
+  if (e.modes) return resoudreModesEla(e);
   var f = FINESSES[e.finesse] || FINESSES.normale, c = caracteristiques(e), sing = singularites(e), rayon = 0.35 * Math.min(2 * c.A / c.perimetre, Math.sqrt(c.A)), raffine = [], m, p, r, h0 = Math.sqrt(c.A / f[1] * 2.31);
   for (var k = 0; k <= f[4]; k++) {
     var m2 = mailler(e, f[1], c.A, { fixes: e.points, raffine: raffine });
@@ -423,9 +425,25 @@ function resoudreModesPla(e, m, c) {
   return modeEf(R0, k < 0 ? 0 : k);
 }
 function rigiditeD(M, t) { return M.E * t * t * t / (12 * (1 - M.nu * M.nu)); }
-/** Plaque, modes propres : forme du mode numéro k (flèche relative, la plus grande vaut 1). */
+/** Élasticité : modes propres (fréquences et formes), sans affinage du maillage ; les charges ne comptent pas. */
+function resoudreModesEla(e) {
+  var f = FINESSES[e.finesse] || FINESSES.normale, c = caracteristiques(e), M = e.materiau, m = mailler(e, f[1], c.A, { fixes: e.points });
+  if (!m) return { ok: false, message: 'Le maillage n\'a pas abouti : simplifie la forme.' };
+  var p = { type: e.type, maillage: m, E: M.E, nu: M.nu, t: e.epaisseur, rho: M.rho, blocages: [] };
+  e.blocages.forEach(function (b) { noeudsDe(e, m, b.sur).forEach(function (i) { if (b.d !== 'y') p.blocages.push({ n: i, d: 0 }); if (b.d !== 'x') p.blocages.push({ n: i, d: 1 }); }); });
+  if (e.type === 'AXI') m.noeuds.forEach(function (q, i) { if (Math.abs(q.x) < 1e-9) p.blocages.push({ n: i, d: 0 }); });
+  var r = modesElasticite(p, e.modes.nb);
+  if (!r.ok) return { ok: false, message: r.message, mouvements: [] };
+  var vol = e.type === 'AXI' ? 2 * Math.PI * c.A * c.x : c.A * (e.type === 'DP' ? 1 : e.epaisseur);
+  var R0 = { ok: true, famille: 'ela', modal: true, m: m, p: p, modesP: r.modes, sing: [], rayon: 0, c: c, reactions: [], somme: { Fx: 0, Fy: 0, Rx: 0, Ry: 0 }, masse: vol * (M.rho || 0) * 1e-9, nulle: false, precision: null, T: null };
+  var k = r.modes.findIndex(function (q) { return !q.rigide; });
+  return modeEf(R0, k < 0 ? 0 : k);
+}
+/** Modes propres : forme du mode numéro k (plaque : flèche relative ; élasticité : déplacement relatif ; le plus grand vaut 1). */
 export function modeEf(R0, k) {
-  var q = R0.modesP[Math.max(0, Math.min(R0.modesP.length - 1, k))], champs = { w: Array.from(q.w) }, x = extremes(champs, R0.m.noeuds.map(function () { return true; }), ['w']);
+  var q = R0.modesP[Math.max(0, Math.min(R0.modesP.length - 1, k))], champs = q.u ? { dep: [], u: [], v: [] } : { w: Array.from(q.w) };
+  if (q.u) R0.m.noeuds.forEach(function (z, i) { var u = q.u[2 * i], v = q.u[2 * i + 1]; champs.u.push(u); champs.v.push(v); champs.dep.push(Math.hypot(u, v)); });
+  var x = extremes(champs, R0.m.noeuds.map(function () { return true; }), Object.keys(champs));
   R0.mode = R0.modesP.indexOf(q); R0.champs = champs; R0.ext = x.ext; R0.hors = x.hors;
   return R0;
 }
@@ -462,6 +480,7 @@ function contrainteNulle(e, m, r, c) { var d = 0, s = 0; r.u.forEach(function (v
 export function grandeursEf(e, T) {
   if (familleEf(e.type) === 'th') { var r = e.type === 'THA'; return { T: ['Température', '°C'], q: ['Densité de flux', 'W/m²'], qx: [r ? 'Flux radial φr' : 'Flux horizontal φx', 'W/m²'], qy: ['Flux vertical φy', 'W/m²'] }; }
   if (familleEf(e.type) === 'pla' && e.modes) return { w: ['Forme du mode (flèche relative)', ''] };
+  if (e.modes) return { dep: ['Forme du mode (déplacement relatif)', ''], u: [e.type === 'AXI' ? 'Déplacement radial relatif u' : 'Déplacement horizontal relatif u', ''], v: ['Déplacement vertical relatif v', ''] };
   if (familleEf(e.type) === 'pla') return { w: ['Flèche w', 'mm'], s: ['Contrainte en surface σ', 'MPa'], Mxx: ['Moment Mxx', 'N·mm/mm'], Myy: ['Moment Myy', 'N·mm/mm'], Mxy: ['Moment de torsion Mxy', 'N·mm/mm'], M1: ['Moment principal M1', 'N·mm/mm'], M2: ['Moment principal M2', 'N·mm/mm'] };
   var a = e.type === 'AXI', l = { vm: ['Von Mises', 'MPa'], s1: ['Contrainte principale σ1', 'MPa'], s2: ['Contrainte principale σ2', 'MPa'], sx: [a ? 'σrr (radiale)' : 'σxx (horizontale)', 'MPa'], sy: [a ? 'σzz (verticale)' : 'σyy (verticale)', 'MPa'], txy: [a ? 'τrz (cisaillement)' : 'τxy (cisaillement)', 'MPa'] };
   if (e.type !== 'CP') l.sz = [a ? 'σθθ (tour)' : 'σzz (dans la longueur)', 'MPa'];
@@ -537,7 +556,7 @@ export function decrirePlaque(e) {
   if (e.poids) ch.push('poids propre (g = 10 m/s²)');
   if (e.rotation) ch.push('rotation ' + fr(e.rotation) + ' tr/min');
   if (e.dT) ch.push('échauffement uniforme ' + fr(e.dT) + ' °C');
-  if (fa === 'pla' && e.modes) t.push('Calcul : modes propres (vibrations libres), ' + fr(e.modes.nb) + ' mode' + (e.modes.nb > 1 ? 's' : '') + ' ; les charges ne comptent pas.');
+  if (e.modes) t.push('Calcul : modes propres (vibrations libres), ' + fr(e.modes.nb) + ' mode' + (e.modes.nb > 1 ? 's' : '') + ' ; les charges ne comptent pas.');
   else t.push(ch.length ? (fa === 'th' ? 'Échanges : ' : 'Charges : ') + ch.join(' ; ') + '.' : 'Aucune charge.');
   return t;
 }
@@ -546,6 +565,7 @@ function oui(e, R0, i) { var n = R0.m.noeuds[i]; void e; return '(' + mmE(+n.x.t
 export function lignesPlaque(e, R0) {
   if (R0.famille === 'th') return lignesTh(e, R0);
   if (R0.famille === 'pla') return lignesPla(e, R0);
+  if (R0.modal) return lignesModes(e, R0);
   if (R0.nulle) return [['Contraintes', 'nulles', 'la pièce se déforme librement'], ['Déplacement maximal', frCourt(R0.ext.dep.max, 4) + ' mm', 'au point ' + oui(e, R0, R0.ext.dep.imax)]].concat(R0.T ? [['Température', frCourt(R0.ext.T.min, 4) + ' à ' + frCourt(R0.ext.T.max, 4) + ' °C', '']] : [], [['Masse', frCourt(R0.masse, 4) + ' kg', ''], ['Maillage', fr(R0.m.tri.length) + ' triangles, ' + fr(R0.m.noeuds.length) + ' nœuds', 'triangles à 6 nœuds']]);
   var h = R0.hors.vm, M = e.materiau, g = grandeursEf(e, R0.T), n4 = function (v) { return frCourt(v, 4); }, l = [['Von Mises maximale', n4(h.max) + ' MPa', 'au point ' + oui(e, R0, h.imax)]];
   if (M.sigmaE > 0) l.push(['Part de la limite (' + fr(M.sigmaE) + ' MPa)', fr(Math.round(100 * h.max / M.sigmaE)) + ' %', h.max <= M.sigmaE ? 'la matière reste élastique' : 'la limite est dépassée']);
@@ -579,7 +599,9 @@ function lignesModes(e, R0) {
   var q = R0.modesP[R0.mode], l = [['Mode affiché', 'mode ' + (R0.mode + 1) + ' sur ' + R0.modesP.length, q.rigide ? 'mouvement d\'ensemble, sans déformation' : 'ω = ' + frCourt(2 * Math.PI * q.f, 4) + ' rad/s, période ' + frCourt(1 / q.f, 4) + ' s']];
   R0.modesP.forEach(function (z, i) { l.push(['Fréquence du mode ' + (i + 1), texteFrequence(z), z.rigide ? '' : 'ω = ' + frCourt(2 * Math.PI * z.f, 4) + ' rad/s']); });
   var nr = R0.modesP.filter(function (z) { return z.rigide; }).length;
-  if (nr) l.push(['Modes de corps rigide', fr(nr), 'la plaque n\'est pas tenue : elle bouge sans se déformer']);
+  var pla = R0.famille === 'pla';
+  if (nr) l.push(['Modes de corps rigide', fr(nr), (pla ? 'la plaque' : 'la pièce') + ' n\'est pas tenue : elle bouge sans se déformer']);
+  if (!pla) return l.concat([['Masse', frCourt(R0.masse, 4) + ' kg', e.type === 'DP' ? 'pour une tranche de 1 mm' : 'répartie dans la matière'], ['Maillage', fr(R0.m.tri.length) + ' triangles, ' + fr(R0.m.noeuds.length) + ' nœuds', 'triangles à 6 nœuds']]);
   l.push(['Rigidité de plaque D', frCourt(R0.D * 1e-6, 4) + ' kN·m', 'D = E t³ / (12 (1 − ν²))']);
   l.push(['Masse', frCourt(R0.masse, 4) + ' kg', 'concentrée aux nœuds']);
   l.push(['Maillage', fr(4 * R0.m.tri.length) + ' triangles DKT, ' + fr(R0.m.noeuds.length) + ' nœuds', 'Kirchhoff : plaque mince']);
@@ -605,9 +627,9 @@ export function phrasePlaque(e, R0) {
     if (!e.transitoire && ent > 0) t += ' Chaleur qui traverse la pièce : ' + f(ent) + ' W.';
     return t;
   }
-  if (R0.famille === 'pla' && R0.modal) {
-    var mo = R0.modesP[R0.mode], nr = R0.modesP.filter(function (z) { return z.rigide; }).length, pr = R0.modesP.find(function (z) { return !z.rigide; });
-    return 'Mode ' + (R0.mode + 1) + ' : ' + texteFrequence(mo) + '.' + (pr && pr !== mo ? ' Premier mode qui déforme la plaque : ' + texteFrequence(pr) + '.' : '') + (nr ? ' ' + fr(nr) + ' mode' + (nr > 1 ? 's' : '') + ' de corps rigide (plaque pas tenue).' : '');
+  if (R0.modal) {
+    var mo = R0.modesP[R0.mode], nr = R0.modesP.filter(function (z) { return z.rigide; }).length, pr = R0.modesP.find(function (z) { return !z.rigide; }), qui = R0.famille === 'pla' ? 'plaque' : 'pièce';
+    return 'Mode ' + (R0.mode + 1) + ' : ' + texteFrequence(mo) + '.' + (pr && pr !== mo ? ' Premier mode qui déforme la ' + qui + ' : ' + texteFrequence(pr) + '.' : '') + (nr ? ' ' + fr(nr) + ' mode' + (nr > 1 ? 's' : '') + ' de corps rigide (' + qui + ' pas tenue).' : '');
   }
   if (R0.famille === 'pla') {
     var w = Math.abs(R0.ext.w.min) >= Math.abs(R0.ext.w.max) ? R0.ext.w.imin : R0.ext.w.imax, h = R0.hors.s, t2 = 'Flèche maximale ' + frCourt(R0.champs.w[w], 4) + ' mm au point ' + oui(e, R0, w) + '. Contrainte en surface ' + frCourt(h.max, 4) + ' MPa' + (e.materiau.sigmaE > 0 ? ', ' + fr(Math.round(100 * h.max / e.materiau.sigmaE)) + ' % de la limite' : '') + '.';
@@ -691,4 +713,5 @@ export const EXEMPLES_EF = [
   { nom: 'Barreau qui chauffe dans un four', aide: 'Manuel RDM 7, TT NL2 : cylindre plein, rayonnement du four et convection sur la même face, 1000 s.', famille: 'th', creer: exemple('Barreau qui chauffe dans un four (TT NL2)', 'tube', { Ri: 0, Re: 10, H: 1 }, function (e) { e.type = 'THA'; thermo(e, 'Matériau du manuel', 800, 8000, 400); poserCharge(e, 'rayonnement', '0-1s', { eps: 0.8, Tinf: 500 }); poserCharge(e, 'convection', '0-1s', { h: 100, Tf: 60 }); definirTransitoire(e, { duree: 1000, pas: 100, Ti: 20 }); }) },
   { nom: 'Plaque en console qui vibre', aide: 'Manuel RDM 7, PLA 2 : plaque carrée d\'acier de 1 m, 10 mm, encastrée sur un côté, 6 modes.', famille: 'pla', creer: exemple('Plaque en console qui vibre (PLA 2)', 'rectangle', { L: 1000, H: 1000 }, function (e) { e.type = 'PLA'; mat(e, 200000, 0.3, 8000); e.epaisseur = 10; poserBlocage(e, '0-3s', 'enc'); definirModesEf(e, { nb: 6 }); }) },
   { nom: 'Plaque libre qui vibre', aide: 'Manuel RDM 7, PLA 3 : la même plaque sans appui, 3 modes de corps rigide puis 6 modes.', famille: 'pla', creer: exemple('Plaque libre qui vibre (PLA 3)', 'rectangle', { L: 1000, H: 1000 }, function (e) { e.type = 'PLA'; mat(e, 200000, 0.3, 7800); e.epaisseur = 10; definirModesEf(e, { nb: 9 }); }) },
+  { nom: 'Console qui vibre dans son plan', aide: 'Poutre d’acier S235 de 1 m × 100 mm, encastrée à gauche : deux modes de flexion, puis un mode de traction-compression.', creer: exemple('Console qui vibre dans son plan', 'rectangle', { L: 1000, H: 100 }, function (e) { poserBlocage(e, '0-3s', 'xy'); definirModesEf(e, { nb: 4 }); }) },
 ];

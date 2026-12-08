@@ -54,3 +54,30 @@ test('modes : pièce bloquée partout, déplacement du mode normé à 1', () => 
   const r = modesElasticite({ type: 'CP', maillage: m, E, nu, t: 10, rho, blocages: bl(m, '0-3s', 0).concat(bl(m, '0-3s', 1)) }, 2), u = r.modes[0].u;
   pres(Math.max(...m.noeuds.map((p, i) => Math.hypot(u[2 * i], u[2 * i + 1]))), 1, 'plus grand déplacement');
 });
+
+import * as Et from '../src/ef/etude.js';
+test('étude : console qui vibre dans son plan (exemple), modes de flexion puis de traction-compression', () => {
+  const e = Et.EXEMPLES_EF.find(q => q.nom === 'Console qui vibre dans son plan').creer(), R = Et.resoudrePlaque(e);
+  assert.ok(R.ok && R.modal && R.famille === 'ela', R.message);
+  assert.equal(R.modesP.length, 4); assert.ok(R.modesP.every(q => !q.rigide));
+  // mode 3 : la poutre s'allonge, v presque nul ; f ≈ c / (4L), c = √(E/ρ) (barre console, Timoshenko-Young-Weaver).
+  // L'encastrement empêche la contraction latérale au bout (ν = 0,3) : la barre y est un peu plus raide. Tolérance 1 %.
+  Et.modeEf(R, 2); const u = R.champs.u.reduce((m, v) => Math.max(m, Math.abs(v)), 0), v = R.champs.v.reduce((m, q) => Math.max(m, Math.abs(q)), 0);
+  assert.ok(u > 0.99 && v < 0.2, 'mode 3 de traction-compression : u ' + u + ', v ' + v);
+  pres(R.modesP[2].f, Math.sqrt(210000 / (7850e-12)) / 4000, 'mode 3, c / 4L', 1e-2);
+  const l = Et.lignesPlaque(e, R), d = Et.decrirePlaque(e).join(' ');
+  assert.ok(l.some(q => q[0] === 'Fréquence du mode 4') && !l.some(q => q[0] === 'Précision estimée'));
+  assert.match(d, /Calcul : modes propres \(vibrations libres\), 4 modes/); assert.match(Et.phrasePlaque(e, R), /^Mode 3 : 1.295 Hz\. Premier mode qui déforme la pièce : 83,01 Hz\.$/);
+  assert.deepEqual(Object.keys(Et.grandeursEf(e)), ['dep', 'u', 'v']);
+  // fichier : les modes sont relus
+  const f = Et.depuisFichierEf(Et.versFichierEf(e)); assert.deepEqual(f.modes, { nb: 4 });
+});
+
+test('étude : pièce libre (3 mouvements d’ensemble), révolution, refus', () => {
+  const e = Et.plaqueVide(); Et.choisirFormeEf(e, 'rectangle', { L: 200, H: 100 }); Et.definirModesEf(e, { nb: 4 });
+  const R = Et.resoudrePlaque(e); assert.ok(R.ok, R.message); assert.deepEqual(R.modesP.map(q => q.rigide), [true, true, true, false]);
+  assert.match(Et.phrasePlaque(e, R), /3 modes de corps rigide \(pièce pas tenue\)/);
+  e.type = 'AXI'; const A = Et.resoudrePlaque(e); assert.ok(A.ok); assert.deepEqual(A.modesP.map(q => q.rigide), [true, false, false, false], 'révolution : seul le glissement vertical est libre');
+  e.materiau = { ...e.materiau, rho: 0 }; assert.match(Et.manqueEf(e), /masse volumique/);
+  e.type = 'TH'; assert.throws(() => Et.definirModesEf(e, { nb: 2 }), /thermique/);
+});
