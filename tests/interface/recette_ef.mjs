@@ -83,7 +83,7 @@ console.log('\nThermique et plaques');
   await page.click('#onglet-modele'); await etape('charges'); await page.click('[data-regime=transitoire]'); await ecrire('duree', '600'); await ecrire('Ti', '0'); await pret(); await page.click('#onglet-carte'); ok(await page.isVisible('#instant'), 'curseur du temps');
   await page.evaluate(() => { const i = document.querySelector('#instant'); i.value = '6'; i.dispatchEvent(new Event('input', { bubbles: true })); }); ok((await texte('#texteInstant')) === 't = 60 s' && (await resultat('Instant')).startsWith('60 s'), 'instant choisi : ' + await texte('#texteInstant')); await photo('F62_transitoire');
 }
-const attendusTP = { 9: 'Chaleur qui traverse', 10: 'Température de 0 à 10', 11: 'Température de 53,1', 12: 'À 60 s', 13: 'Flèche maximale −0,85', 14: 'Flèche maximale −0,61', 15: 'Température de 52,76 à 59,05', 16: 'Température de −9,386 à 18,27', 17: 'Température de 66,29 à 482,9', 18: 'À 1 000 s', 19: 'Mode 1 : 8,35', 20: 'Mode 4 : 32,8', 21: 'Mode 1 : 83,01', 22: 'Température de 0 à 214' };
+const attendusTP = { 9: 'Chaleur qui traverse', 10: 'Température de 0 à 10', 11: 'Température de 53,1', 12: 'À 60 s', 13: 'Flèche maximale −0,85', 14: 'Flèche maximale −0,61', 15: 'Température de 52,76 à 59,05', 16: 'Température de −9,386 à 18,27', 17: 'Température de 66,29 à 482,9', 18: 'À 1 000 s', 19: 'Mode 1 : 8,35', 20: 'Mode 4 : 32,8', 21: 'Mode 1 : 83,01', 22: 'Température de 0 à 214', 23: 'Von Mises maximale' };
 for (const i of Object.keys(attendusTP)) {
   await exemple(i); ok((await texte('#message')).includes(attendusTP[i]), 'exemple ' + i + ' : ' + await texte('#message')); const x = await recouvre(); ok(!x.length, 'exemple ' + i + ' : rien ne se recouvre ' + x.join(' ; ')); await photo('F64_' + i);
   await page.click('#onglet-carte'); const y = await recouvre(); ok(!y.length, 'exemple ' + i + ' carte ' + y.join(' ; ')); await photo('F65_' + i + '_carte');
@@ -190,6 +190,27 @@ await exemple(9); await page.click('#onglet-carte'); await page.click('#voirDire
   const p = await ouvrirPage(1366, 768, {}, '?mode=facile&taille=200'); await p.click('#b-exemples2'); await p.click('[data-exemple="22"]'); await pret(p);
   for (const v of ['modele', 'carte']) { await p.click('#onglet-' + v); await p.waitForTimeout(100); const y = (await recouvre(p)).concat(await depasse(p)); ok(!y.length, 'facile 200 %, ' + v + ' ' + y.join(' ; ')); await photo('F85_zones_formes_facile_' + v, p); }
   ok((await texte('#resultats', p)).includes('polygone de 4 points'), 'facile : description textuelle de la zone');
+}
+
+{ // pièce élastique en plusieurs matériaux : bilame, masses effectives des modes
+  console.log('\nÉlasticité en plusieurs matériaux');
+  await exemple(23); await page.click('#onglet-modele');
+  ok(await page.locator('#dessin path.zoneMatiere').count() === 1 && /zone 1 : Aluminium EN AW-6060 T6, E = 70\s000 MPa/.test(await page.textContent('#dessin')), 'zone dessinée, légende avec E');
+  ok((await texte('#resultats')).includes('Von Mises, zone 1 (Aluminium') && (await texte('#resultats')).includes('parfaitement collés'), 'chaque matériau comparé à sa limite ; hypothèses');
+  ok((await texte('#message')).includes('bout du collage'), 'pic au bout du collage signalé : ' + await texte('#message'));
+  let x = await recouvre(); ok(!x.length, 'bilame, modèle : rien ne se recouvre ' + x.join(' ; ')); await photo('F86_bilame_modele');
+  await page.click('#onglet-deformee'); await photo('F87_bilame_deformee');
+  await page.click('#onglet-carte'); ok(await page.locator('#dessin .bordZoneFond').count() === 1, 'carte : bord de la zone en trait double'); await photo('F88_bilame_carte');
+  await page.click('#onglet-modele'); await etape('materiau'); ok(await page.locator('fieldset.zoneEf [data-cle$="-E"]').count() === 1, 'fiche de la zone : module de Young');
+  const id = await page.getAttribute('fieldset.zoneEf', 'data-zone'); await ecrire('z' + id + '-E', '200000'); await ecrire('z' + id + '-alpha', '12'); await pret();
+  ok((await texte('#message')).includes('Contraintes nulles') || (await texte('#resultats')).includes('nulles'), 'même acier dessus et dessous : la lame s’allonge sans contrainte');
+  await page.click('#b-annuler'); await pret(); await page.click('#b-annuler'); await pret();
+  await page.click('#b-zone-disque'); ok((await page.textContent('#boite')).includes('Acier S275') || (await page.textContent('#boite')).includes('S275'), 'boîte : bibliothèque des matériaux élastiques'); await page.keyboard.press('Escape');
+  await exemple(21); await page.click('#onglet-modele'); ok((await texte('#resultats')).includes('Masse mise en mouvement par ces modes') && (await texte('#resultats')).includes('61,3 % en y'), 'modes : masses effectives');
+  await page.click('#onglet-deformee'); ok((await page.textContent('#dessin')).includes('déplacement surtout vertical'), 'déformée du mode : direction écrite');
+  const p = await ouvrirPage(1366, 768, {}, '?mode=facile&taille=200'); await p.click('#b-exemples2'); await p.click('[data-exemple="23"]'); await pret(p);
+  for (const v of ['modele', 'carte']) { await p.click('#onglet-' + v); await p.waitForTimeout(100); const y = (await recouvre(p)).concat(await depasse(p)); ok(!y.length, 'facile 200 %, ' + v + ' ' + y.join(' ; ')); await photo('F89_bilame_facile_' + v, p); }
+  ok((await texte('#resultats', p)).includes('Autres matériaux : Zone 1 : Aluminium'), 'facile : description textuelle');
 }
 
 console.log('\nÉcrans, lecture facilitée, clavier');

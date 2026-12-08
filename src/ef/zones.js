@@ -111,3 +111,22 @@ export function separerMateriaux(m, r) {
   });
   return { m: { noeuds: noeuds, tri: tri, bord: bord, zone: m.zone }, r: Object.assign({}, r, { u: u, sig: sig }), orig: orig, zoneNoeud: zoneNoeud };
 }
+
+/** Points où le bord d'une zone quitte le bord de la pièce (pièce élastique) : entre deux matériaux collés, au ras
+ *  d'un bord libre, la contrainte théorique est infinie (singularité de bord libre, D. B. Bogy, 1968). */
+export function sortiesZones(e) {
+  var lignes = e.contours.map(function (c) { return ligneBrisee(c, 6); }), l = [], tol = 1e-6;
+  lignes.forEach(function (q) { q.forEach(function (p) { tol = Math.max(tol, 1e-7 * (Math.abs(p.x) + Math.abs(p.y))); }); });
+  function surBord(x, y) {
+    return lignes.some(function (q) { for (var i = 0; i < q.length; i++) { var a = q[i], b = q[(i + 1) % q.length], dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(a.x + t * dx - x, a.y + t * dy - y) < tol * 10) return true; } return false; });
+  }
+  (e.zones || []).forEach(function (z) {
+    var q = ligneZone(z), n = q.length;
+    q.forEach(function (p, i) {
+      if (!surBord(p.x, p.y)) return;
+      var av = q[(i + n - 1) % n], ap = q[(i + 1) % n];
+      if (!surBord((p.x + av.x) / 2, (p.y + av.y) / 2) || !surBord((p.x + ap.x) / 2, (p.y + ap.y) / 2)) l.push({ x: p.x, y: p.y });
+    });
+  });
+  return l;
+}

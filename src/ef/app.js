@@ -121,8 +121,9 @@ function listeMateriau(z) {
   z.append(html('p', { class: 'aide' }, TYPES_EF[et.type].aide));
   if (et.type === 'CP' || et.type === 'TH' || et.type === 'PLA') z.append(ligne('Épaisseur', saisie('epaisseur', et.epaisseur, 'Épaisseur en millimètres', (q, v) => definirEf(q, 'epaisseur', v), 1), 'mm'));
   if (fam() === 'th') { listeThermo(z); return; }
-  z.append(html('h2', {}, 'Matériau'), html('label', { class: 'ligneChamp' }, html('span', {}, 'Bibliothèque'), html('select', { id: 'materiau', 'aria-label': 'Matériau', onchange: ev => { const v = ev.currentTarget.value; if (v) essayer(q => { q.materiau = materiauEf(v); }); } }, [html('option', { value: '', selected: !m.code }, m.code ? 'Choisir…' : m.nom)].concat(MATERIAUX_EF.map(k => html('option', { value: k, selected: m.code === k }, materiauEf(k).nom))))),
+  z.append(html('h2', {}, et.zones.length && fam() === 'ela' ? 'Matériau de la pièce' : 'Matériau'), html('label', { class: 'ligneChamp' }, html('span', {}, 'Bibliothèque'), html('select', { id: 'materiau', 'aria-label': 'Matériau', onchange: ev => { const v = ev.currentTarget.value; if (v) essayer(q => { q.materiau = materiauEf(v); }); } }, [html('option', { value: '', selected: !m.code }, m.code ? 'Choisir…' : m.nom)].concat(MATERIAUX_EF.map(k => html('option', { value: k, selected: m.code === k }, materiauEf(k).nom))))),
     c('E', 'Module de Young E', 'MPa', 1000), c('nu', 'Coefficient de Poisson ν', '', 0.01), c('rho', 'Masse volumique ρ', 'kg/m³', 50), fam() === 'pla' ? '' : c('alpha', 'Dilatation α', '10⁻⁶/°C', 1), c('sigmaE', 'Limite élastique', 'MPa', 5), html('p', { class: 'aide' }, (m.source ? 'Source : ' + m.source + '. ' : 'Valeurs données par toi. ') + 'Matériau isotrope : le bois n\'est pas proposé.'));
+  if (fam() === 'ela') listeZones(z);
 }
 /** Matériau de la thermique : bibliothèque des Règles Th-Bat ou valeurs tapées. */
 function listeThermo(z) {
@@ -137,24 +138,25 @@ const NOMS_FORME_ZONE = { rect: 'Rectangle', disque: 'Disque', poly: 'Polygone' 
 function listeZones(z) {
   z.append(html('h2', {}, 'Autres matériaux'));
   et.zones.forEach((q, k) => {
-    const nom = 'Zone ' + (k + 1), m = q.thermo, f = formeZone(q), c = (cle, lib, unite, pas, v, o) => ligne(lib, saisie('z' + q.id + '-' + cle, v, nom + ', ' + lib, (e, x) => modifierZoneEf(e, q.id, { [o]: x }), pas), unite);
+    const th = fam() === 'th', nom = 'Zone ' + (k + 1), m = th ? q.thermo : q.materiau, f = formeZone(q), c = (cle, lib, unite, pas, v, o) => ligne(lib, saisie('z' + q.id + '-' + cle, v, nom + ', ' + lib, (e, x) => modifierZoneEf(e, q.id, { [o]: x }), pas), unite);
     const geo = f === 'disque' ? [c('cx', 'Centre, x', 'mm', 1, q.cx, 'cx'), c('cy', 'Centre, y', 'mm', 1, q.cy, 'cy'), c('r', 'Rayon', 'mm', 1, q.r, 'r')]
       : f === 'poly' ? [html('p', { class: 'aide' }, formeTexteZone(q) + '.'), html('button', { type: 'button', 'data-cle': 'z' + q.id + '-pts', onclick: () => boiteZone('poly', q) }, 'Modifier les points de la zone ' + (k + 1))]
         : [c('x', 'Coin en bas à gauche, x', 'mm', 1, q.x, 'x'), c('y', 'Coin en bas à gauche, y', 'mm', 1, q.y, 'y'), c('b', 'Largeur', 'mm', 1, q.b, 'b'), c('h', 'Hauteur', 'mm', 1, q.h, 'h')];
     z.append(html('fieldset', { class: 'zoneEf', 'data-zone': q.id }, html('legend', {}, html('span', { class: 'puceZone zm' + (k % 4), 'aria-hidden': 'true' }), nom + ' (' + NOMS_FORME_ZONE[f].toLowerCase() + ') '),
-      html('label', { class: 'ligneChamp' }, html('span', {}, 'Bibliothèque'), html('select', { 'aria-label': nom + ', matériau', 'data-cle': 'z' + q.id + '-mat', onchange: ev => { const v = ev.currentTarget.value; if (v) essayer(e => modifierZoneEf(e, q.id, { materiau: v })); } }, [html('option', { value: '', selected: !m.code }, m.code ? 'Choisir…' : m.nom)].concat(THERMO_EF.map(n => html('option', { value: n, selected: m.code === n }, n))))),
-      c('lambda', 'Conductivité λ', 'W/(m·K)', 0.01, m.lambda, 'lambda'), c('rho', 'Masse volumique ρ', 'kg/m³', 50, m.rho, 'rho'), c('cp', 'Capacité thermique Cp', 'J/(kg·K)', 50, m.cp, 'cp'),
+      html('label', { class: 'ligneChamp' }, html('span', {}, 'Bibliothèque'), html('select', { 'aria-label': nom + ', matériau', 'data-cle': 'z' + q.id + '-mat', onchange: ev => { const v = ev.currentTarget.value; if (v) essayer(e => modifierZoneEf(e, q.id, { materiau: v })); } }, [html('option', { value: '', selected: !m.code }, m.code ? 'Choisir…' : m.nom)].concat((th ? THERMO_EF : MATERIAUX_EF).map(n => html('option', { value: n, selected: m.code === n }, th ? n : materiauEf(n).nom))))),
+      ...(th ? [c('lambda', 'Conductivité λ', 'W/(m·K)', 0.01, m.lambda, 'lambda'), c('rho', 'Masse volumique ρ', 'kg/m³', 50, m.rho, 'rho'), c('cp', 'Capacité thermique Cp', 'J/(kg·K)', 50, m.cp, 'cp')]
+        : [c('E', 'Module de Young E', 'MPa', 1000, m.E, 'E'), c('nu', 'Coefficient de Poisson ν', '', 0.01, m.nu, 'nu'), c('rho', 'Masse volumique ρ', 'kg/m³', 50, m.rho, 'rho'), c('alpha', 'Dilatation α', '10⁻⁶/°C', 1, m.alpha, 'alpha'), c('sigmaE', 'Limite élastique', 'MPa', 5, m.sigmaE, 'sigmaE')]),
       ...geo,
       html('button', { type: 'button', class: 'retirerZone', onclick: () => essayer(e => supprimerZoneEf(e, q.id)) }, 'Supprimer la zone ' + (k + 1))));
   });
   z.append(html('p', { class: 'ligneChamp' }, html('span', {}, 'Ajouter une zone :')),
     html('div', { class: 'choixCarte', role: 'group', 'aria-label': 'Ajouter une zone d\'un autre matériau' }, ['rect', 'disque', 'poly'].map(f => html('button', { type: 'button', id: 'b-zone' + (f === 'rect' ? '' : '-' + f), onclick: () => boiteZone(f) }, NOMS_FORME_ZONE[f]))),
-    html('p', { class: 'aide' }, 'Une zone est une partie de la pièce faite d\'un autre matériau : couche d\'isolant, gaine autour d\'un tuyau, insert. Rectangle, disque, ou polygone donné point par point. Son bord devient une ligne du maillage. Une zone posée dans une autre la remplace.'));
+    html('p', { class: 'aide' }, (fam() === 'th' ? 'Une zone est une partie de la pièce faite d\'un autre matériau : couche d\'isolant, gaine autour d\'un tuyau, insert.' : 'Une zone est une partie de la pièce faite d\'un autre matériau : insert d\'acier dans de l\'aluminium, couche collée. Les deux matériaux sont parfaitement collés ; chacun est comparé à sa propre limite.') + ' Rectangle, disque, ou polygone donné point par point. Son bord devient une ligne du maillage. Une zone posée dans une autre la remplace.'));
 }
 /** Boîte : nouvelle zone (ou points d'une zone polygonale). Valeurs proposées au milieu de la pièce. */
 function boiteZone(f, existante) {
-  const c = cadreEf(), w = c.x1 - c.x0, hh = c.y1 - c.y0, r = v => +(+v).toPrecision(4), defaut = THERMO_EF.find(n => /^Laine de verre/.test(n)) || THERMO_EF[0];
-  const xm = (c.x0 + c.x1) / 2, ym = (c.y0 + c.y1) / 2, choixMat = existante ? [] : [html('label', { class: 'champ' }, html('span', {}, 'Matériau'), html('select', { name: 'materiau', autofocus: true }, THERMO_EF.map(n => html('option', { value: n, selected: n === defaut }, n))))];
+  const c = cadreEf(), w = c.x1 - c.x0, hh = c.y1 - c.y0, r = v => +(+v).toPrecision(4), th = fam() === 'th', liste = th ? THERMO_EF : MATERIAUX_EF, defaut = th ? (THERMO_EF.find(n => /^Laine de verre/.test(n)) || THERMO_EF[0]) : (MATERIAUX_EF.find(n => n !== et.materiau.code) || MATERIAUX_EF[0]);
+  const xm = (c.x0 + c.x1) / 2, ym = (c.y0 + c.y1) / 2, choixMat = existante ? [] : [html('label', { class: 'champ' }, html('span', {}, 'Matériau'), html('select', { name: 'materiau', autofocus: true }, liste.map(n => html('option', { value: n, selected: n === defaut }, th ? n : materiauEf(n).nom))))];
   const pts0 = existante ? existante.pts : [[xm - w / 6, ym - hh / 6], [xm + w / 6, ym - hh / 6], [xm, ym + hh / 6]].map(([x, y]) => ({ x: r(x), y: r(y) }));
   const corps = {
     rect: [html('p', { class: 'aide' }, 'Rectangle de la pièce fait d\'un autre matériau. Donne son coin en bas à gauche, sa largeur et sa hauteur.'), ...choixMat,
@@ -226,7 +228,7 @@ function listeEchanges(z) {
 function listeMaillage(z) {
   z.append(html('h2', {}, 'Maillage'), html('div', { class: 'choixCarte' }, Object.keys(FINESSES).map(k => html('button', { type: 'button', 'data-finesse': k, class: k === et.finesse ? 'actif' : '', 'aria-pressed': k === et.finesse, onclick: () => essayer(q => { q.finesse = k; }) }, FINESSES[k][0]))), html('label', { class: 'ligneChamp' }, html('span', {}, 'Voir le maillage'), html('input', { type: 'checkbox', id: 'voirMaillage', checked: voirMaillage, onchange: ev => { voirMaillage = ev.currentTarget.checked; afficherCentre(); } })),
     html('p', { class: 'aide' }, { ela: 'Triangles à 6 nœuds. Le logiciel resserre le maillage tout seul là où la contrainte varie vite, puis recalcule. La précision estimée est dans les résultats.', th: 'Triangles à 6 nœuds, plus fins près des sources ponctuelles et des angles rentrants. Fine : pour vérifier qu\'un résultat ne bouge plus.', pla: 'Chaque triangle à 6 nœuds est coupé en 4 triangles de plaque (DKT, Kirchhoff), plus fins sous les forces ponctuelles.' }[fam()]));
-  if (bon()) z.append(html('p', {}, fr(res.R.m.tri.length) + ' triangles, ' + fr(res.R.m.noeuds.length) + ' nœuds.' + (fam() === 'ela' && !res.R.modal ? ' Précision estimée : ' + (res.R.nulle ? 'sans objet' : frCourt(100 * res.R.precision, 2) + ' %') + '.' : '')));
+  if (bon()) z.append(html('p', {}, fr(res.R.m.tri.length) + ' triangles, ' + fr(res.R.m.noeuds.length) + ' nœuds.' + (fam() === 'ela' && !res.R.modal ? ' Précision estimée : ' + (res.R.nulle ? 'sans objet' : res.R.precision === null ? 'non calculée (plusieurs matériaux)' : frCourt(100 * res.R.precision, 2) + ' %') + '.' : '')));
 }
 /** Concentration de contraintes : contrainte nominale (proposée ou tapée) et Kt. */
 function champSnom(v) { const i = saisie('snom', v || 0, 'Contrainte nominale en mégapascals', (q, w) => definirEf(q, 'snom', w), 1); if (!v) i.value = ''; return i; }
@@ -378,7 +380,7 @@ function afficherResultats() {
   else z.append(sonde && vueE === 'carte' ? blocPoint() : '', html('table', {}, html('tbody', {}, lignesKt().concat(lignesPlaque(et, res.R)).map(l => html('tr', {}, html('th', { scope: 'row' }, l[0], l[2] ? html('em', {}, ' ' + l[2]) : ''), html('td', {}, l[1]))))), html('p', { class: 'aide' }, hypotheses()));
   if (affichage.reg.facile) z.append(html('h2', {}, 'Description'), html('ul', {}, decrirePlaque(et).map(t => html('li', {}, t))));
 }
-function hypotheses() { return 'Hypothèses : ' + TYPES_EF[et.type].court + ({ ela: et.modes ? ', matériau élastique et isotrope, vibrations libres de faible amplitude dans le plan, masse répartie dans la matière (masse cohérente), sans amortissement.' + (et.type === 'AXI' ? ' Modes de révolution seulement.' : '') : ', matériau élastique et isotrope, petits déplacements.', th: (et.zones.length ? ', ' + (et.zones.length + 1) + ' matériaux, conductivité constante dans chacun, ' : ', matériau homogène, conductivité constante, ') + (et.charges.some(c => c.type === 'rayonnement') ? 'rayonnement vers un milieu qui entoure la pièce (corps gris, facteur de forme 1), recalculé jusqu\'à ce que les températures ne bougent plus, ' : '') + (et.transitoire ? 'méthode de Crank-Nicolson en temps.' : 'régime permanent.'), pla: et.modes ? ', épaisseur petite devant la portée, matériau élastique isotrope, vibrations libres de faible amplitude, masse concentrée aux nœuds, sans amortissement.' : ' : épaisseur petite devant la portée, matériau élastique isotrope, petites flèches.' })[fam()]; }
+function hypotheses() { return 'Hypothèses : ' + TYPES_EF[et.type].court + ({ ela: et.modes ? ', matériau élastique et isotrope, vibrations libres de faible amplitude dans le plan, masse répartie dans la matière (masse cohérente), sans amortissement.' + (et.type === 'AXI' ? ' Modes de révolution seulement.' : '') : (et.zones.length ? ', ' + (et.zones.length + 1) + ' matériaux élastiques et isotropes parfaitement collés, petits déplacements ; la contrainte change à chaque matériau.' : ', matériau élastique et isotrope, petits déplacements.'), th: (et.zones.length ? ', ' + (et.zones.length + 1) + ' matériaux, conductivité constante dans chacun, ' : ', matériau homogène, conductivité constante, ') + (et.charges.some(c => c.type === 'rayonnement') ? 'rayonnement vers un milieu qui entoure la pièce (corps gris, facteur de forme 1), recalculé jusqu\'à ce que les températures ne bougent plus, ' : '') + (et.transitoire ? 'méthode de Crank-Nicolson en temps.' : 'régime permanent.'), pla: et.modes ? ', épaisseur petite devant la portée, matériau élastique isotrope, vibrations libres de faible amplitude, masse concentrée aux nœuds, sans amortissement.' : ' : épaisseur petite devant la portée, matériau élastique isotrope, petites flèches.' })[fam()]; }
 function galerie() {
   const z = $('#galerie');
   if (z.childElementCount) return;
@@ -424,7 +426,7 @@ function dessiner() {
   geo.W = cw * kz; geo.H = ch * kz;
   s.setAttribute('viewBox', `0 0 ${geo.W} ${geo.H}`);
   s.classList.toggle('outil', !!outil);
-  const carteVue = bon() && vueE === 'carte', legende = carteVue ? Math.min(96, geo.W * 0.2) : 0, mx = Math.min(70, geo.W * 0.14), my = Math.min(58, geo.H * 0.18), basZ = fam() === 'th' && et.zones.length && !carteVue && vueE !== 'deformee' ? Math.min(18 * (et.zones.length + 1), geo.H * 0.25) : 0;
+  const carteVue = bon() && vueE === 'carte', legende = carteVue ? Math.min(96, geo.W * 0.2) : 0, mx = Math.min(70, geo.W * 0.14), my = Math.min(58, geo.H * 0.18), basZ = fam() !== 'pla' && et.zones.length && !carteVue && vueE !== 'deformee' ? Math.min(18 * (et.zones.length + 1), geo.H * 0.25) : 0;
   geo.k = Math.min((geo.W - 2 * mx - legende) / Math.max(b.x1 - b.x0, 1e-6), (geo.H - 2 * my - basZ) / Math.max(b.y1 - b.y0, 1e-6));
   geo.ox = legende + (geo.W - legende) / 2 - geo.k * (b.x0 + b.x1) / 2; geo.oy = (geo.H - basZ) / 2 + geo.k * (b.y0 + b.y1) / 2; geo.cadre = b;
   if (zoom.z > 1) { geo.k *= zoom.z; geo.ox = legende + (geo.W - legende) / 2 - geo.k * zoom.x; geo.oy = geo.H / 2 + geo.k * zoom.y; }
@@ -446,7 +448,7 @@ function dessiner() {
 /** Zones d'un autre matériau (thermique) : couleur ET motif, numéro dans la zone, légende écrite ; sur la carte, bords en tirets seulement. */
 const MOTIFS_ZONE = ['M0,8L8,0', 'M2,2h0.1M6,6h0.1', 'M0,4H8', 'M0,0L8,8M0,8L8,0'];
 function dessinerZones(g, plein) {
-  if (fam() !== 'th' || !et.zones.length) return;
+  if (fam() === 'pla' || !et.zones.length) return;
   if (plein) { const defs = svg('defs', {}, g); MOTIFS_ZONE.forEach((d, i) => { const p = svg('pattern', { id: 'motifZone' + i, width: 8, height: 8, patternUnits: 'userSpaceOnUse' }, defs); svg('path', { d, class: 'traitMotif' }, p); }); }
   et.zones.forEach((z, k) => {
     const d = cheminAretes(aretes(contourZone(z)), X, Y) + 'Z';
@@ -458,8 +460,8 @@ function dessinerZones(g, plein) {
   if (!plein) return;
   // numéros après toutes les zones : jamais cachés par une autre zone
   et.zones.forEach((z, k) => { const a = aireZone(z); etiquette(g, 'zone ' + (k + 1), X(a.Sx / a.A), Y(a.Sy / a.A), { classe: 'numeroZone', ecart: 0 }); });
-  const l = [['', 'pièce : ' + et.thermo.nom + ', λ = ' + fr(et.thermo.lambda)]].concat(et.zones.map((z, k) => [k % 4, 'zone ' + (k + 1) + ' : ' + z.thermo.nom + ', λ = ' + fr(z.thermo.lambda)]));
-  l.forEach(([m, txt], i) => { const y = geo.H - 14 - 18 * (l.length - 1 - i); svg('rect', { x: 12, y: y - 11, width: 16, height: 13, class: m === '' ? 'matiereSection' : 'zoneMatiere zm' + m }, g); if (m !== '') svg('rect', { x: 12, y: y - 11, width: 16, height: 13, fill: 'url(#motifZone' + m + ')', class: 'motifMatiere' }, g); texteSvg(g, 34, y, txt + ' W/(m·K)', { style: 'font-size:12px' }); plan.rect([8, y - 14, 34 + largeurT(txt + ' W/(m·K)', 12), y + 4]); });
+  const th = fam() === 'th', txt = M => M.nom + (th ? ', λ = ' + fr(M.lambda) + ' W/(m·K)' : ', E = ' + fr(M.E) + ' MPa'), l = [['', 'pièce : ' + txt(th ? et.thermo : et.materiau)]].concat(et.zones.map((z, k) => [k % 4, 'zone ' + (k + 1) + ' : ' + txt(th ? z.thermo : z.materiau || et.materiau)]));
+  l.forEach(([m, txt], i) => { const y = geo.H - 14 - 18 * (l.length - 1 - i); svg('rect', { x: 12, y: y - 11, width: 16, height: 13, class: m === '' ? 'matiereSection' : 'zoneMatiere zm' + m }, g); if (m !== '') svg('rect', { x: 12, y: y - 11, width: 16, height: 13, fill: 'url(#motifZone' + m + ')', class: 'motifMatiere' }, g); texteSvg(g, 34, y, txt, { style: 'font-size:12px' }); plan.rect([8, y - 14, 34 + largeurT(txt, 12), y + 4]); });
 }
 function grille(g) {
   const p = geo.pas;
@@ -512,11 +514,10 @@ function dessinerSupports(g) {
   });
   if (et.poids && fam() === 'ela') { const x = geo.W - 60, y = 26; fleche(g, x, y, x, y + 36, 'flecheCharge'); texteSvg(g, x - 8, y + 20, 'poids propre', { class: 'texteCharge', 'text-anchor': 'end' }); plan.rect([x - 110, y - 6, x + 10, y + 42]); }
   if (et.rotation) { texteSvg(g, 12, geo.H - 12, 'rotation ' + fr(et.rotation) + ' tr/min', { class: 'texteCharge' }); plan.rect([4, geo.H - 28, 200, geo.H]); }
-  const glob = [fam() === 'th' && et.Q ? 'source ' + fr(et.Q) + ' W/m³' : '', fam() !== 'th' && et.modes ? 'modes propres : ' + et.modes.nb + ' mode' + (et.modes.nb > 1 ? 's' : '') + ' (les charges ne comptent pas)' : '', fam() === 'pla' && et.q && !et.modes ? 'charge ' + fr(et.q) + ' kN/m² sur toute la plaque' : '', fam() === 'pla' && et.poids && !et.modes ? 'poids propre' : '', fam() === 'th' && et.transitoire ? 'transitoire : ' + fr(et.transitoire.duree) + ' s, départ à ' + fr(et.transitoire.Ti) + ' °C' : ''].filter(Boolean);
+  const glob = [fam() === 'th' && et.Q ? 'source ' + fr(et.Q) + ' W/m³' : '', fam() !== 'th' && et.modes ? 'modes propres : ' + et.modes.nb + ' mode' + (et.modes.nb > 1 ? 's' : '') + ' (les charges ne comptent pas)' : '', fam() === 'pla' && et.q && !et.modes ? 'charge ' + fr(et.q) + ' kN/m² sur toute la plaque' : '', fam() === 'pla' && et.poids && !et.modes ? 'poids propre' : '', fam() === 'th' && et.transitoire ? 'transitoire : ' + fr(et.transitoire.duree) + ' s, départ à ' + fr(et.transitoire.Ti) + ' °C' : '', fam() === 'ela' && et.dT ? 'échauffement ' + fr(et.dT) + ' °C' : ''].filter(Boolean);
   // au-dessus de la légende des matériaux quand il y a des zones
-  const dz = fam() === 'th' && et.zones.length && (g.ownerSVGElement || g).querySelector('.zoneMatiere') ? 18 * (et.zones.length + 1) + 6 : 0;
+  const dz = fam() !== 'pla' && et.zones.length && (g.ownerSVGElement || g).querySelector('.zoneMatiere') ? 18 * (et.zones.length + 1) + 6 : 0;
   glob.forEach((t, i) => { const y0 = geo.H - dz - 20 * i; texteSvg(g, 12, y0 - 12, t, { class: 'texteCharge' }); plan.rect([4, y0 - 28, 20 + largeurT(t, 13), y0 - 8]); });
-  if (et.dT) { texteSvg(g, 12, geo.H - 32, 'échauffement ' + fr(et.dT) + ' °C', { class: 'texteCharge' }); plan.rect([4, geo.H - 48, 200, geo.H - 26]); }
   // zones cliquables
   l.filter(s => s.genre === 'cote').forEach(s => svg('path', { d: cheminAretes(s.aretes, X, Y), class: 'priseCote' + (outil && pret(s) ? ' pret' : '') + (choisi === s.cle ? ' choisi' : ''), 'data-sur': s.cle, 'data-bulle': s.nom.charAt(0).toUpperCase() + s.nom.slice(1) + ', ' + fr(+s.L.toPrecision(5)) + ' mm' }, g));
 }

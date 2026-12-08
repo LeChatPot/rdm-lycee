@@ -60,3 +60,12 @@ test('zones en élasticité : même matériau sans effet, modes, fichier, refus'
   E.ajouterPointLibre(c, 100, 30); E.poserBlocage(c, '0-3s', 'xy'); E.poserCharge(c, 'repartie', '0-1s', { Fx: 0, Fy: -1000 });
   assert.match(E.manqueEf(c), /points intérieurs/);
 });
+
+test('bout du collage de deux matériaux sur un bord libre : point singulier ; exemple du bilame', () => {
+  const e = E.EXEMPLES_EF.find(q => q.nom === 'Bilame acier-aluminium chauffé').creer();
+  const s = E.singularites(e).filter(p => p.nom === 'bout du collage de deux matériaux').map(p => [p.x, p.y]);
+  assert.deepEqual(s, [[0, 10], [1000, 10]], 'seulement là où le collage atteint le bord');
+  const R = E.resoudrePlaque(e); assert.ok(R.ok, R.message);
+  assert.ok(R.hors.vm.max < R.ext.vm.max, 'le pic au bout du collage n’est pas compté');
+  assert.match(E.phrasePlaque(e, R), /bout du collage/);
+});

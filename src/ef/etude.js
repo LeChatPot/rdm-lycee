@@ -18,7 +18,7 @@ import { ajouterPoint, modifierPoint, supprimerPoint, supprimerTrou } from '../s
 import { mailler } from '../section/maillage.js';
 import { calculerElasticite, conduction, forcesBord, grandeurs, affiner, valeurEn, localiser, modesElasticite } from './elasticite.js';
 import { calculerThermique, flux } from './thermique.js';
-import { verifierZone, maillerZones, proprietesZones, formeZone, aireZone, separerMateriaux } from './zones.js';
+import { verifierZone, maillerZones, proprietesZones, formeZone, aireZone, separerMateriaux, sortiesZones } from './zones.js';
 import { calculerFlexion, momentsPrincipaux, modesPlaque } from './plaque.js';
 import { CONDUCTIVITES, SOURCE_LAMBDA } from '../thermique/materiaux.js';
 
@@ -365,6 +365,7 @@ export function singularites(e) {
     else if (familleEf(e.type) === 'th') return;
     else if ((b.d === 'xy' || b.d === 'enc') && s.cle[s.cle.length - 1] !== 'c') { var a = s.aretes[0], z = s.aretes[s.aretes.length - 1]; [pointArete(a, 0), pointArete(z, 1)].forEach(function (p) { l.push({ x: p.x, y: p.y, nom: 'bout d\'encastrement' }); }); }
   });
+  if (familleEf(e.type) === 'ela') sortiesZones(e).forEach(function (p) { l.push({ x: p.x, y: p.y, nom: 'bout du collage de deux matériaux' }); });
   return l;
 }
 function surCote(m, cle) { var s = new Set(); m.bord.forEach(function (b) { if (b.cle === cle) { s.add(b.a); s.add(b.m); s.add(b.b); } }); return Array.from(s); }
@@ -445,7 +446,7 @@ export function resoudrePlaque(e) {
   for (var i = 0; 2 * i < r.F.length; i++) { F[0] += r.F[2 * i]; F[1] += r.F[2 * i + 1]; }
   r.reactions.forEach(function (z) { if (e.type !== 'AXI' || z.d === 1) S[z.d] += z.R; });
   var vol = e.type === 'AXI' ? 2 * Math.PI * c.A * c.x : c.A * (e.type === 'DP' ? 1 : e.epaisseur);
-  return { ok: true, m: m, r: r, p: p, T: T, champs: champs, ext: ext, hors: hors, sing: sing, rayon: rayon, reactions: e.blocages.map(function (b) { return { id: b.id, sur: b.sur, Rx: (par[b.id] || [0, 0])[0], Ry: (par[b.id] || [0, 0])[1] }; }), somme: { Fx: F[0], Fy: F[1], Rx: S[0], Ry: S[1] }, masse: masseZonesEla(e, vol * e.materiau.rho * 1e-9), matNoeud: matNoeud, c: c, precision: r.erreur, nulle: contrainteNulle(e, m, r, c) };
+  return { ok: true, m: m, r: r, p: p, T: T, champs: champs, ext: ext, hors: hors, sing: sing, rayon: rayon, reactions: e.blocages.map(function (b) { return { id: b.id, sur: b.sur, Rx: (par[b.id] || [0, 0])[0], Ry: (par[b.id] || [0, 0])[1] }; }), somme: { Fx: F[0], Fy: F[1], Rx: S[0], Ry: S[1] }, masse: masseZonesEla(e, vol * e.materiau.rho * 1e-9), matNoeud: matNoeud, c: c, precision: zones ? null : r.erreur, nulle: contrainteNulle(e, m, r, c) };
 }
 /** Plus grande et plus petite valeur de chaque champ, partout (ext) et loin des points singuliers (hors). */
 function extremes(champs, loin, partout) {
@@ -665,10 +666,15 @@ export function lignesPlaque(e, R0) {
   R0.reactions.forEach(function (q) { l.push(['Action de liaison, ' + nomSupport(e, q.sur), (e.type === 'AXI' ? '' : 'Rx = ' + n4(zero(q.Rx, R0)) + ' N ; ') + 'Ry = ' + n4(zero(q.Ry, R0)) + ' N', 'sur la pièce']); });
   l.push(['Masse', n4(R0.masse) + ' kg', e.type === 'DP' ? 'pour une tranche de 1 mm' : '']);
   l.push(['Maillage', fr(R0.m.tri.length) + ' triangles, ' + fr(R0.m.noeuds.length) + ' nœuds', 'triangles à 6 nœuds']);
-  l.push(['Précision estimée', frCourt(100 * R0.precision, 2) + ' %', 'en énergie (Zienkiewicz et Zhu)']);
+  if (R0.precision !== null) l.push(['Précision estimée', frCourt(100 * R0.precision, 2) + ' %', 'en énergie (Zienkiewicz et Zhu)']);
   return l;
 }
-function zero(v, R0) { var s = Math.abs(R0.somme.Fx) + Math.abs(R0.somme.Fy) + Math.max.apply(null, R0.reactions.map(function (q) { return Math.abs(q.Rx) + Math.abs(q.Ry); }).concat([0])); return Math.abs(v) < 1e-7 * s ? 0 : v; }
+function zero(v, R0) {
+  // échelle des forces : charges, réactions, et force que porteraient les contraintes de la pièce (dilatation gênée sans charge)
+  var s = Math.abs(R0.somme.Fx) + Math.abs(R0.somme.Fy) + Math.max.apply(null, R0.reactions.map(function (q) { return Math.abs(q.Rx) + Math.abs(q.Ry); }).concat([0]));
+  if (R0.ext && R0.ext.vm && R0.c) s = Math.max(s, R0.ext.vm.max * Math.sqrt(R0.c.A) * ((R0.p && R0.p.t) || 1));
+  return Math.abs(v) < 1e-7 * s ? 0 : v;
+}
 function wm2(W, S) { return S > 0 ? frCourt(W / S, 4) + ' W/m²' : ''; }
 function lignesTh(e, R0) {
   var x = R0.ext, n4 = function (v) { return frCourt(Math.abs(v) < 1e-9 * (Math.abs(x.T.max) + Math.abs(x.T.min) + 1) ? 0 : v, 4); }, l = [];
@@ -831,4 +837,5 @@ export const EXEMPLES_EF = [
   { nom: 'Plaque libre qui vibre', aide: 'Manuel RDM 7, PLA 3 : la même plaque sans appui, 3 modes de corps rigide puis 6 modes.', famille: 'pla', creer: exemple('Plaque libre qui vibre (PLA 3)', 'rectangle', { L: 1000, H: 1000 }, function (e) { e.type = 'PLA'; mat(e, 200000, 0.3, 7800); e.epaisseur = 10; definirModesEf(e, { nb: 9 }); }) },
   { nom: 'Console qui vibre dans son plan', aide: 'Poutre d’acier S235 de 1 m × 100 mm, encastrée à gauche : deux modes de flexion, puis un mode de traction-compression.', creer: exemple('Console qui vibre dans son plan', 'rectangle', { L: 1000, H: 100 }, function (e) { poserBlocage(e, '0-3s', 'xy'); definirModesEf(e, { nb: 4 }); }) },
   { nom: 'Cylindre chauffé en deux matériaux', aide: 'Quart de cylindre plein de 1 m de rayon : cœur arrondi de 400 mm (λ = 10), gaine (λ = 1), chaleur produite dans toute la matière, bord à 0 °C. Solution exacte : 214 °C au centre.', famille: 'th', creer: exemple('Cylindre chauffé en deux matériaux', 'disque', { R: 1000 }, function (e) { e.type = 'TH'; e.epaisseur = 1000; thermo(e, 'Gaine', 1); e.Q = 1000; ajouterZoneEf(e, { forme: 'poly', pts: [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 400, r: 400 }, { x: 0, y: 400 }] }, { nom: 'Cœur', lambda: 10 }); poserBlocage(e, '0-2a', 'T', 0); }) },
+  { nom: 'Bilame acier-aluminium chauffé', aide: 'Lame de 1 m : 10 mm d’acier dessous, 10 mm d’aluminium dessus, chauffée de 50 °C. L’aluminium se dilate plus : la lame se courbe (formule de Timoshenko).', creer: exemple('Bilame acier-aluminium chauffé', 'rectangle', { L: 1000, H: 20 }, function (e) { e.materiau = materiauEf('S235'); ajouterZoneEf(e, { x: 0, y: 10, b: 1000, h: 10 }, 'ALU'); poserBlocage(e, '0-p0', 'xy'); poserBlocage(e, '0-p1', 'y'); e.dT = 50; }) },
 ];
