@@ -1,35 +1,62 @@
 /* =====================================================================
    Éléments finis, thermique – zones d'un autre matériau dans la pièce
-   (mur en couches : brique, plâtre, isolant ; tube en deux couches).
-   Une zone est un rectangle { x, y, b, h } posé dans la pièce, avec son
-   propre matériau ; ailleurs, c'est le matériau de la pièce. Comme les
-   « lignes intérieures » de RDM 7, le bord de chaque zone devient une
-   ligne du maillage : chaque triangle est d'un seul matériau.
+   (mur en couches : brique, plâtre, isolant ; tube en deux couches ;
+   gaine autour d'un conducteur ; insert de forme quelconque).
+   Une zone a sa forme et son propre matériau ; ailleurs, c'est le
+   matériau de la pièce. Trois formes :
+     - rectangle { x, y, b, h } (coin en bas à gauche, largeur, hauteur) ;
+     - disque { forme: 'disque', cx, cy, r } ;
+     - polygone { forme: 'poly', pts: [{ x, y, r }] }, sommets arrondis
+       permis (r > 0), comme le contour de la pièce.
+   Comme les « lignes intérieures » de RDM 7, le bord de chaque zone
+   devient une ligne du maillage : chaque triangle est d'un seul matériau.
    Une zone posée dans une autre la remplace. Sans DOM, longueurs en mm.
    ===================================================================== */
-import { ligneBrisee, dansLigne } from '../section/geometrie.js';
+import { ligneBrisee, dansLigne, verifierSection, integralesContour } from '../section/geometrie.js';
 import { maillerMixte } from '../section/maillage_mixte.js';
 
-/** Contour (rectangle) d'une zone, au format des contours de la pièce. */
+/** Forme d'une zone : 'rect' (zones des anciens fichiers), 'disque' ou 'poly'. */
+export function formeZone(z) { return z.forme === 'disque' || z.forme === 'poly' ? z.forme : 'rect'; }
+/** Contour d'une zone, au format des contours de la pièce. */
 export function contourZone(z) {
+  var f = formeZone(z);
+  if (f === 'disque') return { type: 'cercle', x: z.cx, y: z.cy, r: z.r };
+  if (f === 'poly') return { type: 'poly', pts: z.pts.map(function (p) { return { x: p.x, y: p.y, r: p.r || 0 }; }) };
   return { type: 'poly', pts: [[z.x, z.y], [z.x + z.b, z.y], [z.x + z.b, z.y + z.h], [z.x, z.y + z.h]].map(function (p) { return { x: p[0], y: p[1], r: 0 }; }) };
 }
+/** Ligne brisée du bord d'une zone : la même que celle du maillage (6 morceaux par quart de tour). */
+function ligneZone(z) { return ligneBrisee(contourZone(z), 6); }
+/** Aire (mm²) et moment statique par rapport à l'axe vertical Sx = ∫x dA (mm³) d'une zone, valeurs exactes. */
+export function aireZone(z) { var r = integralesContour(contourZone(z)); return { A: r.A, Sx: r.Sx }; }
 /** Le point (x, y) est-il dans la matière de la pièce ? */
 function dansMatiere(e, x, y) { var d = false; e.contours.forEach(function (c) { if (dansLigne(ligneBrisee(c, 16), x, y)) d = !c.trou; }); return d; }
-/** Message si la zone n'est pas entièrement dans la matière de la pièce, sinon ''. */
+/** Message si la zone est mal dessinée ou n'est pas entièrement dans la matière de la pièce, sinon ''. */
 export function verifierZone(e, z) {
-  if (!(z.b > 0 && z.h > 0)) return 'La largeur et la hauteur de la zone doivent être plus grandes que 0.';
-  var n = 8, ok = true;
-  // points pris très légèrement à l'intérieur du rectangle : un bord commun avec la pièce est permis
-  for (var i = 0; i <= n && ok; i++) for (var j = 0; j <= n && ok; j++) {
-    var x = z.x + z.b * (1e-6 + (1 - 2e-6) * i / n), y = z.y + z.h * (1e-6 + (1 - 2e-6) * j / n);
-    if (!dansMatiere(e, x, y)) ok = false;
+  var f = formeZone(z);
+  if (f === 'rect' && !(z.b > 0 && z.h > 0)) return 'La largeur et la hauteur de la zone doivent être plus grandes que 0.';
+  if (f === 'disque' && !(z.r > 0)) return 'Le rayon de la zone doit être plus grand que 0.';
+  if (f === 'poly') {
+    if (!Array.isArray(z.pts) || z.pts.length < 3) return 'La zone : il faut au moins trois points.';
+    var m = verifierSection({ contours: [contourZone(z)] });
+    if (m) return m.replace(/^Contour/, 'La zone');
   }
+  // points d'essai : une grille dans la zone, et chaque point du bord rapproché du centre d'un millionième
+  // (un bord commun avec la pièce est permis)
+  var l = ligneZone(z), x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, ok = true, gx = 0, gy = 0;
+  l.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); gx += p.x / l.length; gy += p.y / l.length; });
+  var essais = [], n = 12;
+  for (var i = 0; i <= n; i++) for (var j = 0; j <= n; j++) essais.push({ x: x0 + (x1 - x0) * (1e-6 + (1 - 2e-6) * i / n), y: y0 + (y1 - y0) * (1e-6 + (1 - 2e-6) * j / n) });
+  l.forEach(function (p, k) { var q = l[(k + 1) % l.length]; [p, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }].forEach(function (s) { essais.push({ x: s.x + (gx - s.x) * 1e-6, y: s.y + (gy - s.y) * 1e-6 }); }); });
+  essais.forEach(function (s) { if (ok && dansLigne(l, s.x, s.y) && !dansMatiere(e, s.x, s.y)) ok = false; });
   return ok ? '' : 'La zone doit être entièrement dans la pièce (et pas dans un trou).';
 }
 /** Numéro de la zone (la dernière posée l'emporte) qui contient le point, ou −1. */
 export function zoneEn(e, x, y) {
-  for (var k = (e.zones || []).length - 1; k >= 0; k--) { var z = e.zones[k]; if (x >= z.x - 1e-9 && x <= z.x + z.b + 1e-9 && y >= z.y - 1e-9 && y <= z.y + z.h + 1e-9) return k; }
+  for (var k = (e.zones || []).length - 1; k >= 0; k--) {
+    var z = e.zones[k];
+    if (formeZone(z) === 'rect') { if (x >= z.x - 1e-9 && x <= z.x + z.b + 1e-9 && y >= z.y - 1e-9 && y <= z.y + z.h + 1e-9) return k; }
+    else if (dansLigne(ligneZone(z), x, y)) return k;
+  }
   return -1;
 }
 /** Maillage commun à la pièce et à ses zones : { noeuds, tri, bord [{ a, m, b, cle }], zone [numéro de zone ou −1 par triangle] } ou null.
@@ -37,9 +64,14 @@ export function zoneEn(e, x, y) {
 export function maillerZones(e, nb, A) {
   var nc = e.contours.length, s = { contours: e.contours.concat(e.zones.map(contourZone)) }, m = maillerMixte(s, nb, A);
   if (!m) return null;
+  var lignes = e.zones.map(function (z) { return formeZone(z) === 'rect' ? null : ligneZone(z); });
   var zone = m.tri.map(function (t) {
     var N = m.noeuds, x = (N[t[0]].x + N[t[1]].x + N[t[2]].x) / 3, y = (N[t[0]].y + N[t[1]].y + N[t[2]].y) / 3;
-    return zoneEn(e, x, y);
+    for (var k = e.zones.length - 1; k >= 0; k--) {
+      var z = e.zones[k];
+      if (lignes[k] ? dansLigne(lignes[k], x, y) : (x >= z.x - 1e-9 && x <= z.x + z.b + 1e-9 && y >= z.y - 1e-9 && y <= z.y + z.h + 1e-9)) return k;
+    }
+    return -1;
   });
   // côtés du bord de la pièce seulement (ceux des zones qui sont sur le bord de la pièce ont gardé le repère de la pièce)
   var bord = m.bord.filter(function (b) { return +b.cle.split('-')[0] < nc; });

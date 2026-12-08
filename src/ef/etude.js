@@ -18,7 +18,7 @@ import { ajouterPoint, modifierPoint, supprimerPoint, supprimerTrou } from '../s
 import { mailler } from '../section/maillage.js';
 import { calculerElasticite, conduction, forcesBord, grandeurs, affiner, valeurEn, localiser, modesElasticite } from './elasticite.js';
 import { calculerThermique, flux } from './thermique.js';
-import { verifierZone, maillerZones, proprietesZones } from './zones.js';
+import { verifierZone, maillerZones, proprietesZones, formeZone, aireZone } from './zones.js';
 import { calculerFlexion, momentsPrincipaux, modesPlaque } from './plaque.js';
 import { CONDUCTIVITES, SOURCE_LAMBDA } from '../thermique/materiaux.js';
 
@@ -167,19 +167,32 @@ function thermoZone(m) {
   if (m.rho < 0 || m.cp < 0) throw new Error('La valeur doit être positive.');
   return { code: '', nom: String(m.nom || 'Matériau'), lambda: m.lambda, rho: m.rho || 0, cp: m.cp || 0 };
 }
-/** Ajoute une zone rectangulaire { x, y, b, h } (mm) d'un autre matériau ; retourne son numéro (à partir de 1). */
+const fini = function (v) { return typeof v === 'number' && isFinite(v); };
+/** Géométrie d'une zone, vérifiée : rectangle { x, y, b, h }, disque { forme: 'disque', cx, cy, r } ou polygone { forme: 'poly', pts: [{ x, y, r }] }. */
+function geometrieZone(z) {
+  var f = formeZone(z);
+  if (f === 'disque') { if (![z.cx, z.cy, z.r].every(fini)) throw new Error('Il manque une valeur.'); return { forme: 'disque', cx: z.cx, cy: z.cy, r: z.r }; }
+  if (f === 'poly') {
+    if (!Array.isArray(z.pts) || !z.pts.every(function (p) { return p && fini(p.x) && fini(p.y) && (p.r === undefined || fini(p.r)); })) throw new Error('Il manque une valeur.');
+    if (z.pts.some(function (p) { return p.r < 0; })) throw new Error('Le rayon d\'un arrondi doit être positif.');
+    return { forme: 'poly', pts: z.pts.map(function (p) { return { x: p.x, y: p.y, r: p.r || 0 }; }) };
+  }
+  if (![z.x, z.y, z.b, z.h].every(fini)) throw new Error('Il manque une valeur.');
+  return { x: z.x, y: z.y, b: z.b, h: z.h };
+}
+/** Ajoute une zone d'un autre matériau (rectangle, disque ou polygone, en mm) ; retourne son numéro (à partir de 1). */
 export function ajouterZoneEf(e, z, materiau) {
-  if (![z.x, z.y, z.b, z.h].every(function (v) { return typeof v === 'number' && isFinite(v); })) throw new Error('Il manque une valeur.');
-  var q = { id: e.compteur + 1, x: z.x, y: z.y, b: z.b, h: z.h, thermo: thermoZone(materiau) }, m = verifierZone(e, q);
+  var q = Object.assign({ id: e.compteur + 1 }, geometrieZone(z), { thermo: thermoZone(materiau) }), m = verifierZone(e, q);
   if (m) throw new Error(m);
   e.compteur = q.id; e.zones.push(q); return e.zones.length;
 }
-/** Modifie une zone : position ou dimensions (x, y, b, h), matériau de la bibliothèque (materiau) ou valeur tapée (lambda, rho, cp). */
+/** Modifie une zone : géométrie (x, y, b, h ; cx, cy, r ; pts), matériau de la bibliothèque (materiau) ou valeur tapée (lambda, rho, cp). */
 export function modifierZoneEf(e, id, o) {
   var z = e.zones.find(function (q) { return q.id === id; });
   if (!z) throw new Error('Zone introuvable.');
-  var n = Object.assign({}, z, { thermo: Object.assign({}, z.thermo) });
-  ['x', 'y', 'b', 'h'].forEach(function (k) { if (o[k] !== undefined) { if (typeof o[k] !== 'number' || !isFinite(o[k])) throw new Error('Il manque une valeur.'); n[k] = o[k]; } });
+  var g = Object.assign({}, z);
+  ['x', 'y', 'b', 'h', 'cx', 'cy', 'r', 'pts'].forEach(function (k) { if (o[k] !== undefined) g[k] = o[k]; });
+  var n = Object.assign({ id: z.id }, geometrieZone(g), { thermo: Object.assign({}, z.thermo) });
   if (o.materiau) n.thermo = thermoEf(o.materiau);
   ['lambda', 'rho', 'cp'].forEach(function (k) {
     if (o[k] === undefined) return;
@@ -194,7 +207,14 @@ export function modifierZoneEf(e, id, o) {
 }
 export function supprimerZoneEf(e, id) { var k = e.zones.findIndex(function (q) { return q.id === id; }); if (k < 0) throw new Error('Zone introuvable.'); e.zones.splice(k, 1); }
 /** Texte d'une zone. */
-export function texteZone(e, z) { return 'Zone ' + (e.zones.indexOf(z) + 1) + ' : ' + z.thermo.nom + ', λ = ' + fr(z.thermo.lambda) + ' W/(m·K), rectangle de ' + mmE(z.b) + ' × ' + mmE(z.h) + ' mm à partir de (' + mmE(z.x) + ' ; ' + mmE(z.y) + ')'; }
+export function texteZone(e, z) { return 'Zone ' + (e.zones.indexOf(z) + 1) + ' : ' + z.thermo.nom + ', λ = ' + fr(z.thermo.lambda) + ' W/(m·K), ' + formeTexteZone(z); }
+/** Forme et position d'une zone, en mots. */
+export function formeTexteZone(z) {
+  var f = formeZone(z), pt = function (x, y) { return '(' + mmE(x) + ' ; ' + mmE(y) + ')'; };
+  if (f === 'disque') return 'disque de rayon ' + mmE(z.r) + ' mm centré en ' + pt(z.cx, z.cy);
+  if (f === 'poly') return 'polygone de ' + z.pts.length + ' points : ' + z.pts.map(function (p) { return pt(p.x, p.y) + (p.r > 0 ? ' arrondi ' + mmE(p.r) : ''); }).join(', ');
+  return 'rectangle de ' + mmE(z.b) + ' × ' + mmE(z.h) + ' mm à partir de ' + pt(z.x, z.y);
+}
 export function poserBlocage(e, sur, d, v) {
   if (!supportEf(e, sur)) throw new Error('Ce côté ou ce point n\'existe pas.');
   if (!BLOCAGES_EF[d]) throw new Error('Liaison inconnue.');
@@ -405,7 +425,7 @@ function resoudreTh(e) {
   var vol = e.type === 'THA' ? 2 * Math.PI * c.A * c.x : c.A * e.epaisseur;
   R0.masse = vol * (T.rho || 0) * 1e-9;
   // zones : leur matériau remplace celui de la pièce (zones qui ne se chevauchent pas)
-  e.zones.forEach(function (z) { var v = e.type === 'THA' ? 2 * Math.PI * z.b * z.h * (z.x + z.b / 2) : z.b * z.h * e.epaisseur; R0.masse += v * ((z.thermo.rho || 0) - (T.rho || 0)) * 1e-9; });
+  e.zones.forEach(function (z) { var a = aireZone(z), v = e.type === 'THA' ? 2 * Math.PI * a.Sx : a.A * e.epaisseur; R0.masse += v * ((z.thermo.rho || 0) - (T.rho || 0)) * 1e-9; });
   return R0;
 }
 /** Thermique transitoire : résultats à l'instant numéro k. */
@@ -671,7 +691,7 @@ export function depuisFichierEf(t) {
     var Th = o.thermo;
     if (Th && Th.code && THERMO_EF.indexOf(Th.code) >= 0) e.thermo = thermoEf(Th.code);
     else if (Th) { e.thermo = { code: '', nom: String(Th.nom || 'Matériau'), lambda: 1, rho: 0, cp: 0 }; definirEf(e, 'lambda', num(Th.lambda)); definirEf(e, 'rhoTh', num(Th.rho || 0)); definirEf(e, 'cp', num(Th.cp || 0)); }
-    (o.zones || []).forEach(function (z) { var Tz = z.thermo || {}, mz = Tz.code && THERMO_EF.indexOf(Tz.code) >= 0 ? Tz.code : { nom: Tz.nom, lambda: num(Tz.lambda), rho: num(Tz.rho || 0), cp: num(Tz.cp || 0) }; ajouterZoneEf(e, { x: num(z.x), y: num(z.y), b: num(z.b), h: num(z.h) }, mz); });
+    (o.zones || []).forEach(function (z) { var Tz = z.thermo || {}, mz = Tz.code && THERMO_EF.indexOf(Tz.code) >= 0 ? Tz.code : { nom: Tz.nom, lambda: num(Tz.lambda), rho: num(Tz.rho || 0), cp: num(Tz.cp || 0) }; var f = formeZone(z); ajouterZoneEf(e, f === 'disque' ? { forme: f, cx: num(z.cx), cy: num(z.cy), r: num(z.r) } : f === 'poly' ? { forme: f, pts: (z.pts || []).map(function (p) { return { x: num(p.x), y: num(p.y), r: num(p.r || 0) }; }) } : { x: num(z.x), y: num(z.y), b: num(z.b), h: num(z.h) }, mz); });
     e.Q = num(o.Q || 0); e.q = num(o.q || 0);
     if (o.modes) definirModesEf(e, { nb: num(o.modes.nb) });
     if (o.transitoire) definirTransitoire(e, { duree: num(o.transitoire.duree), pas: num(o.transitoire.pas), Ti: num(o.transitoire.Ti) });
