@@ -186,6 +186,7 @@ for (const v of ['3', '4', '5']) { await page.evaluate(k => { const i = document
 await clic('#b-exemples'); await clic('[data-exemple="21"]'); await attendreEf(); await clic('#onglet-deformee'); await dire('Nouveau : les modes propres d’une pièce dans son plan. Une console d’acier : premier mode de flexion à 83 Hz.', 5);
 for (const v of ['1', '2']) { await page.evaluate(k => { const i = document.querySelector('#mode'); i.value = k; i.dispatchEvent(new Event('input', { bubbles: true })); }, v); await att(1.8); }
 await dire('Le mode 3 est un mode de traction-compression : 1 295 hertz, presque c sur 4 L, comme pour une barre.', 5);
+await clic('#b-exemples'); await clic('[data-exemple="22"]'); await attendreEf(); await clic('#onglet-modele'); await dire('Nouveau : des zones de toute forme. Ici un cœur arrondi, plus conducteur, dans une gaine ; la chaleur est produite dans toute la matière.', 5); await clic('#onglet-carte'); await dire('214 °C au centre, exactement la solution du cylindre en deux couches.', 4.5);
 await clic('#b-exemples'); await clic('[data-exemple="14"]'); await attendreEf(); await dire('Nouveau : la plaque en flexion. Une dalle de 4 m sur 4, appuyée sur ses quatre côtés, vue de dessus.', 5); await clic('#onglet-carte'); await dire('Flèche au centre 0,61 mm, comme la formule des tables (série de Navier).', 4.5); await clic('[data-grandeur=Mxx]'); await dire('Les moments : négatifs au milieu (fibre du bas tendue), avec la torsion près des coins.', 4.5);
 
 // ================= 6 bis. Ossatures 3D

@@ -121,4 +121,6 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
 - [x] Modes propres des plaques (PLA 2, PLA 3).
 - [x] Modes propres en élasticité plane et de révolution.
   Critère : barre en vibration longitudinale (solution exacte) et poutre élancée (Euler) à 0,1 % ; recette verte.
-- [ ] Zones de forme quelconque ; rayonnement entre deux faces de la pièce (facteurs de forme).
+- [x] Zones de forme quelconque (disque, polygone à sommets arrondis).
+  Critère : cylindre plein en deux matériaux avec source (solution exacte) à 0,1 % ; recette verte.
+- [ ] Rayonnement entre deux faces de la pièce (facteurs de forme).

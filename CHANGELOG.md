@@ -5,6 +5,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 ## [Non publié]
 
 ### Ajouté
+- Éléments finis, thermique : **zones de forme quelconque**. Une zone d’un autre matériau peut être un rectangle, un disque (centre et rayon) ou un polygone donné point par point dans une petite liste « x ; y », avec des sommets arrondis (« x ; y ; arrondi ») ; Entrée passe à la ligne, Ctrl + Entrée valide. Le point mal écrit est désigné. La zone est dessinée par son vrai contour, son numéro au centre de gravité ; masse exacte (aire, et 2π × Sx en révolution). Contrôles à 0,1 % : cylindre plein en deux matériaux chauffé dans la masse (solution exacte, interface courbe, en quart de disque et en disque entier), mur en couches tracé en polygone, masses. Exemple : cylindre chauffé en deux matériaux (214 °C au centre).
 - Éléments finis, élasticité : **modes propres en élasticité plane** (contraintes planes, déformations planes) et de révolution (seulement les modes qui gardent la symétrie de révolution). Choix « Calcul : modes propres » dans l’étape Charges, comme pour les plaques ; fréquences en Hz et en rad/s. La vue Déformée montre la forme du mode choisi au curseur, et la carte son déplacement relatif. Une pièce sans liaison donne ses mouvements d’ensemble (fréquence nulle), signalés. Masse cohérente des triangles à 6 nœuds. Contrôles, à 0,1 % :
   - barre en vibration longitudinale (solution exacte, c = √(E′/ρ)), en contraintes planes, en déformations planes et en révolution ;
   - poutre console élancée (Euler-Bernoulli) ;
