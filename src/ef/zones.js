@@ -26,8 +26,8 @@ export function contourZone(z) {
 }
 /** Ligne brisée du bord d'une zone : la même que celle du maillage (6 morceaux par quart de tour). */
 function ligneZone(z) { return ligneBrisee(contourZone(z), 6); }
-/** Aire (mm²) et moment statique par rapport à l'axe vertical Sx = ∫x dA (mm³) d'une zone, valeurs exactes. */
-export function aireZone(z) { var r = integralesContour(contourZone(z)); return { A: r.A, Sx: r.Sx }; }
+/** Aire (mm²) et moments statiques Sx = ∫x dA et Sy = ∫y dA (mm³) d'une zone, valeurs exactes. */
+export function aireZone(z) { var r = integralesContour(contourZone(z)); return { A: r.A, Sx: r.Sx, Sy: r.Sy }; }
 /** Le point (x, y) est-il dans la matière de la pièce ? */
 function dansMatiere(e, x, y) { var d = false; e.contours.forEach(function (c) { if (dansLigne(ligneBrisee(c, 16), x, y)) d = !c.trou; }); return d; }
 /** Message si la zone est mal dessinée ou n'est pas entièrement dans la matière de la pièce, sinon ''. */

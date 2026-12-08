@@ -89,6 +89,8 @@ dialog h2 { margin: 0; padding: 0.571rem 1rem; font-size: 1.071rem; background: 
 .champ input[name=titre], .champ input[name=nom] { width: 13.571rem; }
 .champ select { padding: 0.286rem; max-width: 15.714rem; }
 .champ input[type=checkbox] { width: auto; }
+.champTexte { align-items: flex-start; }
+.champ textarea { width: 13.571rem; padding: 0.286rem 0.429rem; border: 1px solid var(--bord); font: inherit; resize: vertical; }
 .champ .unite { width: 4.571rem; color: var(--gris); }
 .fautif { border: 3px solid var(--erreur) !important; background: var(--erreurFond); }
 .choix { display: flex; gap: 1rem; margin-bottom: 0.571rem; align-items: center; }

@@ -83,7 +83,7 @@ console.log('\nThermique et plaques');
   await page.click('#onglet-modele'); await etape('charges'); await page.click('[data-regime=transitoire]'); await ecrire('duree', '600'); await ecrire('Ti', '0'); await pret(); await page.click('#onglet-carte'); ok(await page.isVisible('#instant'), 'curseur du temps');
   await page.evaluate(() => { const i = document.querySelector('#instant'); i.value = '6'; i.dispatchEvent(new Event('input', { bubbles: true })); }); ok((await texte('#texteInstant')) === 't = 60 s' && (await resultat('Instant')).startsWith('60 s'), 'instant choisi : ' + await texte('#texteInstant')); await photo('F62_transitoire');
 }
-const attendusTP = { 9: 'Chaleur qui traverse', 10: 'Température de 0 à 10', 11: 'Température de 53,1', 12: 'À 60 s', 13: 'Flèche maximale −0,85', 14: 'Flèche maximale −0,61', 15: 'Température de 52,76 à 59,05', 16: 'Température de −9,386 à 18,27', 17: 'Température de 66,29 à 482,9', 18: 'À 1 000 s', 19: 'Mode 1 : 8,35', 20: 'Mode 4 : 32,8', 21: 'Mode 1 : 83,01' };
+const attendusTP = { 9: 'Chaleur qui traverse', 10: 'Température de 0 à 10', 11: 'Température de 53,1', 12: 'À 60 s', 13: 'Flèche maximale −0,85', 14: 'Flèche maximale −0,61', 15: 'Température de 52,76 à 59,05', 16: 'Température de −9,386 à 18,27', 17: 'Température de 66,29 à 482,9', 18: 'À 1 000 s', 19: 'Mode 1 : 8,35', 20: 'Mode 4 : 32,8', 21: 'Mode 1 : 83,01', 22: 'Température de 0 à 214' };
 for (const i of Object.keys(attendusTP)) {
   await exemple(i); ok((await texte('#message')).includes(attendusTP[i]), 'exemple ' + i + ' : ' + await texte('#message')); const x = await recouvre(); ok(!x.length, 'exemple ' + i + ' : rien ne se recouvre ' + x.join(' ; ')); await photo('F64_' + i);
   await page.click('#onglet-carte'); const y = await recouvre(); ok(!y.length, 'exemple ' + i + ' carte ' + y.join(' ; ')); await photo('F65_' + i + '_carte');
@@ -163,6 +163,33 @@ await exemple(9); await page.click('#onglet-carte'); await page.click('#voirDire
   const p = await ouvrirPage(1366, 768, {}, '?mode=facile&taille=200'); await p.click('#b-exemples2'); await p.click('[data-exemple="21"]'); await pret(p);
   for (const v of ['deformee', 'carte']) { await p.click('#onglet-' + v); await p.waitForTimeout(100); const y = (await recouvre(p)).concat(await depasse(p)); ok(!y.length, 'facile 200 %, ' + v + ' ' + y.join(' ; ')); await photo('F81_mode_plan_facile_' + v, p); }
   ok((await texte('#resultats', p)).includes('Calcul : modes propres'), 'facile : description textuelle');
+}
+
+{ // zones de forme quelconque : disque, polygone à sommet arrondi
+  console.log('\nZones de forme quelconque');
+  await exemple(22); await page.click('#onglet-modele');
+  ok(await page.locator('#dessin path.zoneMatiere').count() === 1, 'zone polygonale arrondie dessinée par son vrai contour');
+  await etape('materiau'); ok((await page.textContent('fieldset.zoneEf')).includes('polygone de 4 points'), 'description de la zone dans sa fiche'); await page.click('#onglet-modele');
+  let x = await recouvre(); ok(!x.length, 'modèle : rien ne se recouvre ' + x.join(' ; ')); await photo('F82_zone_poly_modele');
+  await etape('materiau'); await page.click('#b-zone-disque'); await page.fill('#boite [name=cx]', '700'); await page.fill('#boite [name=cy]', '200'); await page.fill('#boite [name=r]', '400'); await page.click('#boite [data-action=ok]');
+  ok((await texte('#boite .erreur')).includes('entièrement dans la pièce'), 'disque qui dépasse refusé : ' + await texte('#boite .erreur'));
+  await page.fill('#boite [name=r]', '100'); await page.click('#boite [data-action=ok]'); await pret();
+  ok(await page.locator('fieldset.zoneEf').count() === 2 && (await page.textContent('fieldset.zoneEf >> nth=1')).includes('(disque)'), 'zone en disque ajoutée');
+  await page.click('#b-zone-poly'); await page.fill('#boite [name=pts]', '100 ; 600\n300 ; 600\n100'); await page.click('#boite [data-action=ok]');
+  ok((await texte('#boite .erreur')).includes('Point 3'), 'point mal écrit désigné : ' + await texte('#boite .erreur'));
+  await page.fill('#boite [name=pts]', '100 ; 600\n300 ; 600\n100 ; 800'); await page.focus('#boite [name=pts]'); await page.keyboard.press('Control+End'); await page.keyboard.press('Enter');
+  ok(await page.isVisible('#boite'), 'Entrée dans la liste des points : passe à la ligne, ne ferme pas la boîte');
+  await page.fill('#boite [name=pts]', '100 ; 600\n300 ; 600\n100 ; 800'); await page.click('#boite [data-action=ok]'); await pret();
+  ok(await page.locator('#dessin path.zoneMatiere').count() === 3, 'trois zones dessinées');
+  await page.click('[data-cle$=-pts] >> nth=1'); ok((await page.inputValue('#boite [name=pts]')).startsWith('100 ; 600'), 'points relus dans la boîte');
+  await page.fill('#boite [name=pts]', '100 ; 600\n350 ; 600\n100 ; 800'); await page.click('#boite [data-action=ok]'); await pret();
+  ok((await page.textContent('fieldset.zoneEf >> nth=2')).includes('(350 ; 600)'), 'points de la zone modifiés');
+  await page.click('#b-annuler'); await pret(); ok((await page.textContent('fieldset.zoneEf >> nth=2')).includes('(300 ; 600)'), 'Annuler');
+  x = await recouvre(); ok(!x.length, 'trois zones : rien ne se recouvre ' + x.join(' ; ')); await photo('F83_zones_formes');
+  await page.click('#onglet-carte'); ok(await page.locator('#dessin .bordZone').count() === 3, 'carte : bord des trois zones'); await photo('F84_zones_formes_carte');
+  const p = await ouvrirPage(1366, 768, {}, '?mode=facile&taille=200'); await p.click('#b-exemples2'); await p.click('[data-exemple="22"]'); await pret(p);
+  for (const v of ['modele', 'carte']) { await p.click('#onglet-' + v); await p.waitForTimeout(100); const y = (await recouvre(p)).concat(await depasse(p)); ok(!y.length, 'facile 200 %, ' + v + ' ' + y.join(' ; ')); await photo('F85_zones_formes_facile_' + v, p); }
+  ok((await texte('#resultats', p)).includes('polygone de 4 points'), 'facile : description textuelle de la zone');
 }
 
 console.log('\nÉcrans, lecture facilitée, clavier');

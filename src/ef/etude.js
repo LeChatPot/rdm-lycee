@@ -205,6 +205,18 @@ export function modifierZoneEf(e, id, o) {
   if (m) throw new Error(m);
   e.zones[e.zones.indexOf(z)] = n;
 }
+/** Points d'une zone polygonale lus dans un texte : une ligne par point, « x ; y » ou « x ; y ; arrondi » (mm, virgule décimale permise). */
+export function lirePointsZone(t) {
+  var l = String(t).split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+  return l.map(function (x, i) {
+    var v = (x.indexOf(';') >= 0 ? x.split(';') : x.split(/\s+/)).map(function (c) { return c.replace(/[\s  ]/g, '').replace(',', '.'); });
+    var n = v.map(Number);
+    if ((v.length !== 2 && v.length !== 3) || v.some(function (c) { return c === ''; }) || !n.every(isFinite)) throw new Error('Point ' + (i + 1) + ' : écris « x ; y » ou « x ; y ; arrondi » (en mm).');
+    return n.length === 3 && n[2] > 0 ? { x: n[0], y: n[1], r: n[2] } : { x: n[0], y: n[1] };
+  });
+}
+/** Texte des points d'une zone polygonale, une ligne par point (relu par lirePointsZone). */
+export function textePointsZone(pts) { return pts.map(function (p) { return [p.x, p.y].concat(p.r > 0 ? [p.r] : []).map(function (v) { return String(+v.toPrecision(9)).replace('.', ','); }).join(' ; '); }).join('\n'); }
 export function supprimerZoneEf(e, id) { var k = e.zones.findIndex(function (q) { return q.id === id; }); if (k < 0) throw new Error('Zone introuvable.'); e.zones.splice(k, 1); }
 /** Texte d'une zone. */
 export function texteZone(e, z) { return 'Zone ' + (e.zones.indexOf(z) + 1) + ' : ' + z.thermo.nom + ', λ = ' + fr(z.thermo.lambda) + ' W/(m·K), ' + formeTexteZone(z); }
@@ -734,4 +746,5 @@ export const EXEMPLES_EF = [
   { nom: 'Plaque en console qui vibre', aide: 'Manuel RDM 7, PLA 2 : plaque carrée d\'acier de 1 m, 10 mm, encastrée sur un côté, 6 modes.', famille: 'pla', creer: exemple('Plaque en console qui vibre (PLA 2)', 'rectangle', { L: 1000, H: 1000 }, function (e) { e.type = 'PLA'; mat(e, 200000, 0.3, 8000); e.epaisseur = 10; poserBlocage(e, '0-3s', 'enc'); definirModesEf(e, { nb: 6 }); }) },
   { nom: 'Plaque libre qui vibre', aide: 'Manuel RDM 7, PLA 3 : la même plaque sans appui, 3 modes de corps rigide puis 6 modes.', famille: 'pla', creer: exemple('Plaque libre qui vibre (PLA 3)', 'rectangle', { L: 1000, H: 1000 }, function (e) { e.type = 'PLA'; mat(e, 200000, 0.3, 7800); e.epaisseur = 10; definirModesEf(e, { nb: 9 }); }) },
   { nom: 'Console qui vibre dans son plan', aide: 'Poutre d’acier S235 de 1 m × 100 mm, encastrée à gauche : deux modes de flexion, puis un mode de traction-compression.', creer: exemple('Console qui vibre dans son plan', 'rectangle', { L: 1000, H: 100 }, function (e) { poserBlocage(e, '0-3s', 'xy'); definirModesEf(e, { nb: 4 }); }) },
+  { nom: 'Cylindre chauffé en deux matériaux', aide: 'Quart de cylindre plein de 1 m de rayon : cœur arrondi de 400 mm (λ = 10), gaine (λ = 1), chaleur produite dans toute la matière, bord à 0 °C. Solution exacte : 214 °C au centre.', famille: 'th', creer: exemple('Cylindre chauffé en deux matériaux', 'disque', { R: 1000 }, function (e) { e.type = 'TH'; e.epaisseur = 1000; thermo(e, 'Gaine', 1); e.Q = 1000; ajouterZoneEf(e, { forme: 'poly', pts: [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 400, r: 400 }, { x: 0, y: 400 }] }, { nom: 'Cœur', lambda: 10 }); poserBlocage(e, '0-2a', 'T', 0); }) },
 ];

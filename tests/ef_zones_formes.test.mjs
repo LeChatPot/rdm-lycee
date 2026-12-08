@@ -80,3 +80,10 @@ test('zones de forme quelconque : refus clairs, modification, fichier', () => {
   assert.equal(f.zones[1].pts[1].r, 10);
   assert.match(E.texteZone(e, e.zones[1]), /polygone de 4 points : \(200 ; 10\), \(290 ; 10\) arrondi 10/);
 });
+
+test('exemple « Cylindre chauffé en deux matériaux » : 214 °C au centre, 210 °C à l’interface', () => {
+  const e = E.EXEMPLES_EF.find(q => q.nom === 'Cylindre chauffé en deux matériaux').creer(), R = E.resoudrePlaque(e);
+  assert.ok(R.ok, R.message);
+  pres(E.valeursPiece(R, 0, 0).T, 214, 'T au centre'); pres(E.valeursPiece(R, 400, 0).T, 210, 'T à l’interface');
+  assert.equal(E.depuisFichierEf(E.versFichierEf(e)).zones[0].forme, 'poly');
+});

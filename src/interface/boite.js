@@ -31,6 +31,8 @@ export function ouvrirBoite({ titre, corps, valider, large, boutons, sansOK, id 
   b.onkeydown = ev => {
     if (ev.key !== 'Enter' || sansOK) return;
     if (ev.target.dataset && ev.target.dataset.action) return;
+    // dans une zone de texte, Entrée passe à la ligne ; Ctrl + Entrée valide
+    if (ev.target.tagName === 'TEXTAREA' && !ev.ctrlKey && !ev.metaKey) return;
     ev.preventDefault();
     if (b.dataset.entree === 'non') { delete b.dataset.entree; return; }
     ok();
