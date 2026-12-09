@@ -49,7 +49,7 @@ export function versMoteur(e, plan, theta) {
       var F = plan ? comp(c.Fy, 'verticale') + comp(c.Fz, 'horizontale') : c.Fy, Mc = comp(c.Mz, 'verticale');
       if (F) charges.push({ type: 'force', x: pos(c.noeud), F: F });
       if (Mc) charges.push({ type: 'couple', x: pos(c.noeud), M: Mc });
-    } else if (c.type === 'poids_propre') charges.push({ type: 'poids_propre' });
+    } else if (c.type === 'poids_propre') charges.push(c.coef === undefined ? { type: 'poids_propre' } : { type: 'poids_propre', coef: c.coef });
     else {
       var p1 = comp(c.p1, c.dir), p2 = comp(c.p2, c.dir);
       if (p1 || p2) charges.push({ type: 'repartie', x1: pos(c.origine), x2: pos(c.extremite), p1: p1, p2: p2 });

@@ -18,7 +18,7 @@ import { TOL_X, arrondirX, charge } from './outils.js';
      charges : [{ type, cat, ... }]
        'force' {x, F} (N) ; 'couple' {x, M} (N·m)
        'repartie' {x1, x2, p1, p2} (N/m, linéaire de p1 à p2)
-       'poids_propre' {}
+       'poids_propre' {coef} (coef : multiplicateur du poids propre, défaut 1 ; sert aux combinaisons)
        cat : 'G' | 'Q' | '' (non classée)
    }
    facteurs = { G, Q, N } (pondérations ; défaut 1)
@@ -111,7 +111,7 @@ export function calculer(modele, facteurs) {
   var F = new Float64Array(nd);
   var qElem = []; // charge répartie sur chaque élément : q(s) = a + b·s
   var poidsLin = 0;
-  charges.forEach(function (c) { if (c.type === 'poids_propre') poidsLin += -(+modele.rho) * g * (+modele.A) * charge(c, facteurs); });
+  charges.forEach(function (c) { if (c.type === 'poids_propre') poidsLin += -(+modele.rho) * g * (+modele.A) * charge(c, facteurs) * (c.coef === undefined ? 1 : +c.coef); });
 
   var elems = [];
   for (var e = 0; e < nn - 1; e++) {

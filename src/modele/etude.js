@@ -66,7 +66,7 @@ export function creerNoeuds(e, xs) {
   verifierAbscisses(xs);
   for (var i = 1; i < xs.length; i++) if (xs[i] < xs[i - 1]) throw new Error('Les abscisses doivent être croissantes : le nœud ' + (i + 1) + ' est avant le nœud ' + i + '.');
   e.noeuds = xs.map(function (x) { return { id: nouvelId(e, 'n'), x: x }; });
-  e.liaisons = []; e.charges = []; e.troncons = {};
+  e.liaisons = []; e.charges = []; e.troncons = {}; delete e.chargement;
 }
 export function ajouterNoeud(e, x) {
   if (!e.noeuds.length) throw new Error('Commence par Nouvelle étude.');
@@ -170,10 +170,12 @@ export function poserLiaison(e, idNoeud, type, valeur) {
 export function supprimerLiaison(e, id) { e.liaisons = e.liaisons.filter(function (l) { return l.id !== id; }); }
 
 /* ---------------- charges ---------------- */
-/** Charge déjà présente au même endroit (elle sera modifiée, jamais doublée en cachette). */
-export function chargeExistante(e, type, a, b, dir) {
+/** Charge déjà présente au même endroit (elle sera modifiée, jamais doublée en cachette).
+ *  Avec des cas de charges : dans le cas k (le cas actif par défaut). */
+export function chargeExistante(e, type, a, b, dir, k) {
+  if (k === undefined && e.chargement) k = e.chargement.actif;
   return e.charges.find(function (c) {
-    if (c.type !== type) return false;
+    if (c.type !== type || c.cas !== k) return false;
     if (type === 'force') return c.noeud === a;
     if (type === 'poids_propre') return true;
     return c.origine === a && c.extremite === b && (c.dir || 'verticale') === (dir || 'verticale');
@@ -182,7 +184,10 @@ export function chargeExistante(e, type, a, b, dir) {
 function poser(e, c, idRemplace) {
   var remplacees = e.charges.filter(function (q) { return q.id === idRemplace; });
   e.charges = e.charges.filter(function (q) { return q.id !== idRemplace; });
-  var meme = chargeExistante(e, c.type, c.noeud || c.origine, c.extremite, c.dir);
+  // cas de charges : la charge va dans le cas actif (ou reste dans le sien si on la modifie),
+  // et ce cas devient le chargement affiché : l'élève voit ce qu'il vient de poser
+  if (e.chargement) { c.cas = remplacees.length && remplacees[0].cas ? remplacees[0].cas : e.chargement.actif; e.chargement.actif = c.cas; e.chargement.affiche = c.cas; }
+  var meme = chargeExistante(e, c.type, c.noeud || c.origine, c.extremite, c.dir, c.cas);
   if (meme) e.charges = e.charges.filter(function (q) { return q.id !== meme.id; });
   c.id = (remplacees[0] || meme || {}).id || nouvelId(e, 'c');
   e.charges.push(c);
@@ -225,6 +230,7 @@ export const DIRECTIONS = {
 };
 /** Charge variable uniforme q (N/m, verticale, négative vers le bas) placée travée par travée : l'enveloppe des dispositions est calculée. */
 export function poserAlternance(e, q) {
+  if (e.chargement) throw new Error('La charge variable travée par travée ne se combine pas avec les cas de charges : retire les cas (menu Outils) pour l’utiliser.');
   if (!isFinite(q) || q === null) throw new Error('Il manque la valeur de la charge variable q.');
   if (q === 0) throw new Error('La charge variable est nulle : écris une valeur.');
   e.alternance = { q: +q };
@@ -232,6 +238,117 @@ export function poserAlternance(e, q) {
 export function retirerAlternance(e) { delete e.alternance; }
 export function poserPoidsPropre(e) { return poser(e, { type: 'poids_propre' }); }
 export function supprimerCharge(e, id) { if (id === 'alternance') { retirerAlternance(e); return; } e.charges = e.charges.filter(function (c) { return c.id !== id; }); }
+
+/* ---------------- cas de charges et combinaisons (menu Outils) ----------------
+   e.chargement (absent : un seul chargement, comme dans RDM 7) :
+   { cas: [{ id, nom, nature: 'G' | 'Q', categorie }], actif, affiche, combinaisons: [{ id, type, nom, coefs }] }
+   Chaque charge porte le cas qui la contient (c.cas). Les combinaisons de la norme
+   (NF EN 1990) sont recalculées dès que les cas changent. */
+export const NATURES = { G: 'Charges permanentes', Q: 'Charges d’exploitation' };
+function casDeCharges(e, id) {
+  var k = e.chargement && e.chargement.cas.find(function (c) { return c.id === id; });
+  if (!k) throw new Error('Cas de charges introuvable.');
+  return k;
+}
+/** Sigle du cas dans les combinaisons : G, Q, ou G1, G2… s'il y en a plusieurs de même nature. */
+export function sigleCas(e, k) {
+  var memes = e.chargement.cas.filter(function (c) { return c.nature === k.nature; });
+  return k.nature + (memes.length > 1 ? memes.indexOf(k) + 1 : '');
+}
+function majCombinaisons(e) {
+  var ch = e.chargement;
+  ch.combinaisons = M.combinaisonsNorme(ch.cas.map(function (k) { return { id: k.id, nature: k.nature, categorie: k.categorie, sigle: sigleCas(e, k) }; }));
+  if (!ch.cas.concat(ch.combinaisons).some(function (c) { return c.id === ch.affiche; })) ch.affiche = ch.actif;
+}
+/** Sépare les charges en cas : toutes les charges posées vont dans G ; un cas Q vide est ajouté. */
+export function creerCasDeCharges(e, categorie) {
+  if (e.chargement) throw new Error('Les cas de charges sont déjà en place.');
+  if (e.alternance) throw new Error('Retire d’abord la charge variable travée par travée (palette Charges) : elle ne se combine pas avec les cas de charges.');
+  if (!M.CATEGORIES_Q[categorie || 'A']) throw new Error('Catégorie de charge variable inconnue.');
+  var g = { id: nouvelId(e, 'k'), nom: NATURES.G, nature: 'G' }, q = { id: nouvelId(e, 'k'), nom: NATURES.Q, nature: 'Q', categorie: categorie || 'A' };
+  e.chargement = { cas: [g, q], actif: g.id, affiche: g.id, combinaisons: [] };
+  e.charges.forEach(function (c) { c.cas = g.id; });
+  majCombinaisons(e);
+  return e.chargement;
+}
+/** Revient à un seul chargement : toutes les charges, additionnées sans coefficient. */
+export function retirerCasDeCharges(e) {
+  if (!e.chargement) return;
+  var groupes = e.chargement.cas.map(function (k) { return { coef: 1, charges: e.charges.filter(function (c) { return c.cas === k.id; }) }; });
+  e.charges = M.combinerCharges(groupes).map(function (c) { if (c.type === 'poids_propre') delete c.coef; return c; });
+  delete e.chargement;
+}
+export function ajouterCasDeCharges(e, nature, categorie) {
+  if (!e.chargement) creerCasDeCharges(e);
+  if (!NATURES[nature]) throw new Error('Nature de cas inconnue : ' + nature + '.');
+  if (nature === 'Q' && !M.CATEGORIES_Q[categorie || 'A']) throw new Error('Catégorie de charge variable inconnue.');
+  var n = e.chargement.cas.filter(function (c) { return c.nature === nature; }).length;
+  var k = { id: nouvelId(e, 'k'), nom: NATURES[nature] + ' ' + (n + 1), nature: nature };
+  if (nature === 'Q') k.categorie = categorie || 'A';
+  e.chargement.cas.push(k);
+  e.chargement.actif = k.id; e.chargement.affiche = k.id;
+  majCombinaisons(e);
+  return k;
+}
+/** Supprime un cas et ses charges. Retourne le nombre de charges retirées. */
+export function supprimerCasDeCharges(e, id) {
+  var k = casDeCharges(e, id), ch = e.chargement;
+  if (ch.cas.length < 2) throw new Error('Il faut garder au moins un cas de charges.');
+  var n = e.charges.filter(function (c) { return c.cas === id; }).length;
+  e.charges = e.charges.filter(function (c) { return c.cas !== id; });
+  ch.cas = ch.cas.filter(function (c) { return c !== k; });
+  if (ch.actif === id) ch.actif = ch.cas[0].id;
+  majCombinaisons(e);
+  return n;
+}
+/** Change le nom, la nature ou la catégorie d'un cas. */
+export function modifierCasDeCharges(e, id, v) {
+  var k = casDeCharges(e, id);
+  if (v.nom !== undefined) { var nom = String(v.nom).trim(); if (!nom) throw new Error('Donne un nom au cas de charges.'); k.nom = nom; }
+  if (v.nature !== undefined) { if (!NATURES[v.nature]) throw new Error('Nature de cas inconnue.'); k.nature = v.nature; }
+  if (k.nature === 'Q') { var cat = v.categorie || k.categorie || 'A'; if (!M.CATEGORIES_Q[cat]) throw new Error('Catégorie de charge variable inconnue.'); k.categorie = cat; } else delete k.categorie;
+  majCombinaisons(e);
+}
+/** Le cas où vont les prochaines charges ; il devient aussi le chargement affiché. */
+export function choisirCasActif(e, id) { casDeCharges(e, id); e.chargement.actif = id; e.chargement.affiche = id; }
+/** Cas ou combinaison à afficher et à calculer. */
+export function afficherChargement(e, id) {
+  var ch = e.chargement;
+  if (!ch) throw new Error('Il n’y a pas de cas de charges.');
+  if (!ch.cas.concat(ch.combinaisons).some(function (c) { return c.id === id; })) throw new Error('Cas de charges introuvable.');
+  ch.affiche = id;
+  if (ch.cas.some(function (c) { return c.id === id; })) ch.actif = id;
+}
+/** Combinaison affichée, ou null (un cas, ou pas de cas). */
+export function combinaisonAffichee(e) {
+  return e.chargement ? e.chargement.combinaisons.find(function (c) { return c.id === e.chargement.affiche; }) || null : null;
+}
+/** Nom de ce qui est affiché : « Charges permanentes (G) » ou « ELU : 1,35 G + 1,5 Q ». */
+export function nomChargement(e, id) {
+  if (!e.chargement) return '';
+  id = id || e.chargement.affiche;
+  var k = e.chargement.cas.find(function (c) { return c.id === id; });
+  if (k) return 'cas ' + k.nom + ' (' + sigleCas(e, k) + ')';
+  var m = e.chargement.combinaisons.find(function (c) { return c.id === id; });
+  return m ? m.nom : '';
+}
+/** Charges d'un cas (du cas actif par défaut). */
+export function chargesDuCas(e, id) {
+  if (!e.chargement) return e.charges;
+  id = id || e.chargement.actif;
+  return e.charges.filter(function (c) { return c.cas === id; });
+}
+/** Étude telle qu'elle est affichée et calculée : les charges du cas affiché,
+ *  ou celles de la combinaison affichée (cas multipliés par leur coefficient et additionnés).
+ *  Sans cas de charges, l'étude elle-même. L'étude reçue n'est pas modifiée. */
+export function etudeAffichee(e) {
+  if (!e.chargement) return e;
+  var m = combinaisonAffichee(e), v = Object.assign({}, e);
+  if (!m) v.charges = chargesDuCas(e, e.chargement.affiche);
+  else v.charges = M.combinerCharges(Object.keys(m.coefs).map(function (k) { return { coef: m.coefs[k], charges: chargesDuCas(e, k) }; }))
+    .map(function (c) { c.id = 'combinaison-' + c.id; return c; });
+  return v;
+}
 
 /* ---------------- libellés ---------------- */
 export function decrireLiaison(e, l) {
@@ -243,7 +360,7 @@ export function decrireCharge(e, c, aff) {
   if (c.type === 'force') {
     return t + ' au nœud ' + numero(e, c.noeud) + ' : ' + [c.Fy ? 'Fy = ' + aff.force.donnee(c.Fy) : '', c.Fz ? 'Fz = ' + aff.force.donnee(c.Fz) : '', c.Mz ? 'Mz = ' + aff.moment.donnee(c.Mz) : ''].filter(Boolean).join(' ; ');
   }
-  if (c.type === 'poids_propre') return t + ' (g = ' + fr(e.g) + ' m/s²)';
+  if (c.type === 'poids_propre') return t + (c.coef !== undefined && c.coef !== 1 ? ' × ' + fr(c.coef) : '') + ' (g = ' + fr(e.g) + ' m/s²)';
   var ou = ' du nœud ' + numero(e, c.origine) + ' au nœud ' + numero(e, c.extremite) + ' : ';
   var d = DIRECTIONS[c.dir || 'verticale'], p = d.p;
   return t + (c.dir ? ' ' + d.nom : '') + ou + (c.type === 'uniforme' ? p + ' = ' + aff.repartie.donnee(c.p1) : p + ' de ' + aff.repartie.donnee(c.p1) + ' à ' + aff.repartie.donnee(c.p2));
@@ -272,11 +389,32 @@ export function depuisFichier(texte) {
     if (o.section) { M.section(o.section); e.section = o.section; }
     Object.keys(o.troncons || {}).forEach(function (k) { if (!ids[k]) throw new Error('tronçon inconnu'); M.section(o.troncons[k]); e.troncons[ids[k]] = o.troncons[k]; });
     (o.liaisons || []).forEach(function (l) { poserLiaison(e, ids[l.noeud], l.type, +l.valeur); });
+    // cas de charges (fichiers récents) ; un ancien fichier n'en a pas : un seul chargement
+    var idk = {}, ch = o.chargement;
+    if (ch) {
+      if (!Array.isArray(ch.cas) || !ch.cas.length) throw new Error('cas de charges incorrects');
+      e.chargement = { cas: [], actif: '', affiche: '', combinaisons: [] };
+      ch.cas.forEach(function (k) {
+        if (!NATURES[k.nature]) throw new Error('nature de cas inconnue');
+        if (k.nature === 'Q' && !M.CATEGORIES_Q[k.categorie]) throw new Error('catégorie de charge variable inconnue');
+        var q = { id: nouvelId(e, 'k'), nom: String(k.nom || NATURES[k.nature]), nature: k.nature };
+        if (k.nature === 'Q') q.categorie = k.categorie;
+        idk[k.id] = q.id; e.chargement.cas.push(q);
+      });
+      e.chargement.actif = e.chargement.cas[0].id;
+      majCombinaisons(e);
+    }
     (o.charges || []).forEach(function (c) {
+      if (ch) { if (!idk[c.cas]) throw new Error('charge hors des cas de charges'); e.chargement.actif = idk[c.cas]; }
       if (c.type === 'force') poserForce(e, ids[c.noeud], +c.Fy, +c.Mz, undefined, c.Fz ? +c.Fz : 0);
       else if (c.type === 'poids_propre') poserPoidsPropre(e);
       else poserRepartie(e, c.type, ids[c.origine], ids[c.extremite], +c.p1, +c.p2, undefined, c.dir);
     });
+    if (ch) {
+      var r = e.chargement;
+      r.actif = idk[ch.actif] || r.cas[0].id;
+      r.affiche = idk[ch.affiche] || (r.combinaisons.some(function (m) { return m.id === ch.affiche; }) ? ch.affiche : r.actif);
+    }
     if (o.alternance) poserAlternance(e, +o.alternance.q);
   } catch (err) { throw new Error('Le fichier est abîmé : ' + err.message); }
   return e;

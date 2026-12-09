@@ -6,7 +6,9 @@ import { lireNombre, nombreObligatoire, fr, frCourt, pourChamp, afficheurs, UNIT
 import {
   LIAISONS, CHARGES, etudeVide, materiauBibliotheque, longueur, numero, noeud, creerNoeuds, ajouterNoeud, deplacerNoeud, modifierAbscisses,
   sectionElement, sectionAuPoint, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
-  supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier, poserOrientation, DIRECTIONS, poserAlternance, retirerAlternance
+  supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier, poserOrientation, DIRECTIONS, poserAlternance, retirerAlternance,
+  NATURES, sigleCas, creerCasDeCharges, retirerCasDeCharges, ajouterCasDeCharges, supprimerCasDeCharges, modifierCasDeCharges, choisirCasActif, afficherChargement,
+  combinaisonAffichee, nomChargement, chargesDuCas, etudeAffichee
 } from './etude.js';
 import { creerHistorique } from './historique.js';
 import { EXEMPLES } from './exemples.js';
@@ -34,6 +36,8 @@ const ModeleRDM = {
   LIAISONS, CHARGES, etudeVide, materiauBibliotheque, longueur, numero, noeud, creerNoeuds, ajouterNoeud, deplacerNoeud, modifierAbscisses,
   sectionElement, sectionAuPoint, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier,
+  NATURES, sigleCas, creerCasDeCharges, retirerCasDeCharges, ajouterCasDeCharges, supprimerCasDeCharges, modifierCasDeCharges, choisirCasActif, afficherChargement,
+  combinaisonAffichee, nomChargement, chargesDuCas, etudeAffichee,
   creerHistorique, manques, versMoteur, estMecanisme, estDeviee, resoudre, massePoutre, valeursEnUnPoint, construireNotice,
   poserOrientation, DIRECTIONS, poserAlternance, retirerAlternance, travees, phrasesAlternance, resumeAlternance, phraseModeleAlternance,
   estFle, lireFle, ecrireFle, octetsFle, sauvegarder, relireSauvegarde, effacerSauvegarde, longueurReference, EXEMPLES,

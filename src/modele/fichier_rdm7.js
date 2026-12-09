@@ -116,7 +116,9 @@ export function ecrireFle(e, nomFichier, date) {
       ressort_v: 'ela 2 ' + exp(l.valeur || 0, 11) + ' ' + k, ressort_r: 'ela 6 ' + exp(l.valeur || 0, 11) + ' ' + k
     }[l.type]);
   });
-  L.push('$gpesanteur', e.g.toFixed(3), '$charges');
+  // poids propre d'une combinaison (× 1,35 à l'ELU) : RDM 7 n'a qu'une pesanteur, multipliée d'autant
+  var pp = e.charges.find(function (c) { return c.type === 'poids_propre'; });
+  L.push('$gpesanteur', (e.g * (pp && pp.coef !== undefined ? pp.coef : 1)).toFixed(3), '$charges');
   e.charges.forEach(function (c) {
     if (c.type === 'force') L.push('nodale ' + n(c.noeud) + ' ' + exp(c.Fy, 11) + ' ' + exp(c.Mz, 11));
     else if (c.type === 'poids_propre') L.push('pesanteur');
