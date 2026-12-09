@@ -194,6 +194,12 @@ export function poserContrainteAdmissible(e, s) {
   if (!(isFinite(s) && s > 0)) throw new Error('La contrainte admissible doit être un nombre positif.');
   e.sigmaAdm = +s;
 }
+/** Flèche admissible du cahier des charges, en L/n (ex. 300 pour L/300) ; null ou vide : pas de critère. */
+export function poserFlecheAdmissible(e, n) {
+  if (n === null || n === undefined || n === '') { delete e.flecheAdm; return; }
+  if (!(isFinite(n) && n > 0)) throw new Error('La flèche admissible doit être un nombre positif (300 pour L/300).');
+  e.flecheAdm = +n;
+}
 /** Contrainte à laquelle on compare : admissible si elle est fixée, sinon limite du matériau. */
 export function contrainteLimite(e) {
   return e.sigmaAdm > 0 ? { valeur: e.sigmaAdm, nom: 'contrainte admissible' } : { valeur: e.materiau.sigmaE, nom: 'limite élastique' };
@@ -447,6 +453,7 @@ export function depuisFichier(texte) {
     }
     if (o.alternance) poserAlternance(e, +o.alternance.q);
     if (o.sigmaAdm) poserContrainteAdmissible(e, +o.sigmaAdm);
+    if (o.flecheAdm) poserFlecheAdmissible(e, +o.flecheAdm);
   } catch (err) { throw new Error('Le fichier est abîmé : ' + err.message); }
   return e;
 }

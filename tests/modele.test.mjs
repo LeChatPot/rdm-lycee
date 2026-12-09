@@ -222,6 +222,30 @@ test('degré d\'hyperstaticité : cas classiques', () => {
   assert.equal(poutre([0, 4], [[0, 'appui']]).degre, -1); // mécanisme
   assert.equal(D.texteHyperstatique({ inconnues: 3, equations: 2, degre: 1 }), 'hyperstatique de degré 1 (3 inconnues, 2 équations)');
 });
+test('flèche admissible L/n : solive sur deux appuis, 5pL⁴/384EI', () => {
+  // f = 5pL⁴/384EI (formule classique, flèche au milieu d'une poutre sur deux appuis sous charge uniforme)
+  // IPE 240 : Iz = 3 892 cm⁴ (NF EN 10365) ; E = 210 000 MPa ; p = 8 112 N/m ; L = 5,905 m
+  const e = solive(), L = 5.905, f = 5 * 8112 * L ** 4 / (384 * 210000e6 * 3892e-8);
+  assert.equal(D.verifierFleche(e, D.resoudre(e)), null);
+  D.poserFlecheAdmissible(e, 300);
+  let v = D.verifierFleche(e, D.resoudre(e));
+  proche(v.fleche, f); proche(v.admissible, L / 300); proche(v.x, L / 2, 1e-2);
+  assert.equal(v.rapport, Math.floor(L / f)); assert.equal(v.ok, true); assert.equal(v.type, 'travée');
+  D.poserFlecheAdmissible(e, 400);
+  assert.equal(D.verifierFleche(e, D.resoudre(e)).ok, false); // L/f ≈ 375,8 < 400
+  assert.equal(D.depuisFichier(D.versFichier(e)).flecheAdm, 400);
+  assert.throws(() => D.poserFlecheAdmissible(e, 0), /positif/);
+  D.poserFlecheAdmissible(e, '');
+  assert.equal(e.flecheAdm, undefined);
+});
+test('flèche admissible : travées et console comptées chacune avec sa longueur', () => {
+  const e = D.etudeVide();
+  D.creerNoeuds(e, [0, 4, 6, 7]);
+  [0, 1, 2].forEach(k => D.poserLiaison(e, e.noeuds[k].id, 'appui'));
+  const s = D.segmentsFlecheAdmissible(e, 200);
+  assert.deepEqual(s.map(q => [q.x0, q.x1, q.type]), [[0, 4, 'travée'], [4, 6, 'travée'], [6, 7, 'console']]);
+  proche(s[0].admissible, 0.02); proche(s[2].admissible, 0.005);
+});
 test('contrainte admissible : saisie, comparaison et fichier', () => {
   const e = solive();
   assert.deepEqual(D.contrainteLimite(e), { valeur: 235e6, nom: 'limite élastique' });

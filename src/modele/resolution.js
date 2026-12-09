@@ -325,6 +325,35 @@ export function longueurReference(e, x) {
   return null;
 }
 
+/** Travées et consoles de la poutre (entre appuis verticaux), avec la flèche admissible L/n de chacune. */
+export function segmentsFlecheAdmissible(e, n) {
+  var ap = e.noeuds.filter(function (q) { return e.liaisons.some(function (l) { return l.noeud === q.id && /v/.test(LIAISONS[l.type].groupe); }); }).map(function (q) { return q.x; });
+  if (!ap.length || !(n > 0)) return [];
+  var x0 = e.noeuds[0].x, x1 = e.noeuds[e.noeuds.length - 1].x, s = [];
+  var ajouter = function (a, b, type) { if (b - a > 1e-9) s.push({ x0: a, x1: b, L: b - a, type: type, admissible: (b - a) / n }); };
+  ajouter(x0, ap[0], 'console');
+  for (var i = 1; i < ap.length; i++) ajouter(ap[i - 1], ap[i], 'travée');
+  ajouter(ap[ap.length - 1], x1, 'console');
+  return s;
+}
+/**
+ * Vérification de la flèche : |f| ≤ L/n sur chaque travée et console (L = portée de la travée, ou longueur de la console).
+ * Rend la travée la plus défavorable (plus petit rapport L/f), ou null sans critère ni résultat.
+ */
+export function verifierFleche(e, res) {
+  if (!e.flecheAdm || !res || res.etat !== 'ok') return null;
+  var ech = res.echantillons, cle = res.deviee ? 'f' : 'v', pire = null;
+  segmentsFlecheAdmissible(e, e.flecheAdm).forEach(function (s) {
+    var fm = 0, xm = s.x0;
+    ech.x.forEach(function (x, i) { if (x >= s.x0 - 1e-9 && x <= s.x1 + 1e-9 && Math.abs(ech[cle][i]) > fm) { fm = Math.abs(ech[cle][i]); xm = x; } });
+    var rapport = fm > 1e-12 ? s.L / fm : Infinity;
+    if (!pire || rapport < pire.rapport) pire = Object.assign({}, s, { fleche: fm, x: xm, rapport: rapport });
+  });
+  if (!pire) return null;
+  // L/f ≥ n, sans arrondi
+  return { n: e.flecheAdm, fleche: pire.fleche, x: pire.x, L: pire.L, type: pire.type, admissible: pire.admissible, rapport: Math.floor(pire.rapport), ok: pire.rapport >= e.flecheAdm * (1 - 1e-12) };
+}
+
 /** Valeurs en un point : une seule ligne, ou deux si une grandeur saute (force, couple, rotule). */
 export function valeursEnUnPoint(res, x) {
   var g = res.valeur(x, 'g'), d = res.valeur(x, 'd');

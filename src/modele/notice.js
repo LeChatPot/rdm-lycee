@@ -22,7 +22,8 @@ export function construireNotice(e, res) {
     'Nom : ' + m.nom, 'Module de Young E = ' + fr(m.E / 1e6) + ' MPa', 'Masse volumique ρ = ' + fr(m.rho) + ' kg/m³',
     'Limite élastique = ' + fr(m.sigmaE / 1e6) + ' MPa' + (m.resistance ? ' (' + m.resistance + ')' : '')
   ].concat(m.source ? ['Source : ' + m.source] : []).concat(m.indicatif ? ['Valeur indicative, non normative.'] : [])
-    .concat(e.sigmaAdm ? ['Contrainte admissible du cahier des charges = ' + fr(e.sigmaAdm / 1e6) + ' MPa'] : []));
+    .concat(e.sigmaAdm ? ['Contrainte admissible du cahier des charges = ' + fr(e.sigmaAdm / 1e6) + ' MPa'] : [])
+    .concat(e.flecheAdm ? ['Flèche admissible du cahier des charges = L/' + fr(e.flecheAdm)] : []));
   partiesSection(e).forEach(function (q, i, l) {
     var s = M.section(q.section);
     partie('Données – Section droite' + (l.length > 1 ? ', du nœud ' + q.a + ' au nœud ' + q.b : ''), [

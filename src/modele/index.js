@@ -8,11 +8,11 @@ import {
   sectionElement, sectionAuPoint, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier, poserOrientation, DIRECTIONS, poserAlternance, retirerAlternance,
   NATURES, sigleCas, creerCasDeCharges, retirerCasDeCharges, ajouterCasDeCharges, supprimerCasDeCharges, modifierCasDeCharges, choisirCasActif, afficherChargement,
-  combinaisonAffichee, nomChargement, chargesDuCas, etudeAffichee, degreHyperstatique, texteHyperstatique, poserContrainteAdmissible, contrainteLimite
+  combinaisonAffichee, nomChargement, chargesDuCas, etudeAffichee, degreHyperstatique, texteHyperstatique, poserContrainteAdmissible, contrainteLimite, poserFlecheAdmissible
 } from './etude.js';
 import { creerHistorique } from './historique.js';
 import { EXEMPLES } from './exemples.js';
-import { manques, versMoteur, estMecanisme, estDeviee, resoudre, massePoutre, longueurReference, valeursEnUnPoint } from './resolution.js';
+import { manques, versMoteur, estMecanisme, estDeviee, resoudre, massePoutre, longueurReference, valeursEnUnPoint, segmentsFlecheAdmissible, verifierFleche } from './resolution.js';
 import { optimiser, TYPES_OPTIMISER, CRITERES_OPTIMISER } from './optimiser.js';
 import { flecheFinale, essaiSection, kdefMateriau } from './verifications.js';
 import { construireNotice } from './notice.js';
@@ -38,7 +38,7 @@ const ModeleRDM = {
   sectionElement, sectionAuPoint, poserSection, partiesSection, supprimerNoeud, poserLiaison, supprimerLiaison, chargeExistante, poserForce, poserRepartie, poserPoidsPropre,
   supprimerCharge, decrireLiaison, decrireCharge, versFichier, depuisFichier,
   NATURES, sigleCas, creerCasDeCharges, retirerCasDeCharges, ajouterCasDeCharges, supprimerCasDeCharges, modifierCasDeCharges, choisirCasActif, afficherChargement,
-  combinaisonAffichee, nomChargement, chargesDuCas, etudeAffichee, degreHyperstatique, texteHyperstatique, poserContrainteAdmissible, contrainteLimite,
+  combinaisonAffichee, nomChargement, chargesDuCas, etudeAffichee, degreHyperstatique, texteHyperstatique, poserContrainteAdmissible, contrainteLimite, poserFlecheAdmissible, segmentsFlecheAdmissible, verifierFleche,
   creerHistorique, manques, versMoteur, estMecanisme, estDeviee, resoudre, massePoutre, valeursEnUnPoint, construireNotice,
   poserOrientation, DIRECTIONS, poserAlternance, retirerAlternance, travees, phrasesAlternance, resumeAlternance, phraseModeleAlternance,
   estFle, lireFle, ecrireFle, octetsFle, sauvegarder, relireSauvegarde, effacerSauvegarde, longueurReference, EXEMPLES,
