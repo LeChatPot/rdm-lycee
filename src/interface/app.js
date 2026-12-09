@@ -398,6 +398,13 @@ function afficherMessage() {
     const trop = r.deviee && r.deviee.materiaux ? r.deviee.materiaux.find(q => q.max > q.f) : null;
     if (trop) { texte += (affichage.reg.facile ? ' ' : '. ') + trop.nom + ' : la contrainte dépasse ' + trop.nomF + '.'; genre = 'attention'; }
     else if (!(r.deviee && r.deviee.materiaux) && Math.max(r.sigmaMax, r.alternance ? r.alternance.sigmaMax : 0) > D.contrainteLimite(e).valeur) { const nl = D.contrainteLimite(e).nom; texte += (affichage.reg.facile ? ' ' : '. ') + nl.charAt(0).toUpperCase() + nl.slice(1) + ' dépassée.'; genre = 'attention'; }
+    // flèche admissible L/n du cahier des charges : travée la plus défavorable
+    const vf = D.verifierFleche(e, r);
+    if (vf && vf.fleche > 1e-12) {
+      const ou = D.segmentsFlecheAdmissible(e, vf.n).length > 1 ? ' (' + vf.type + ' de ' + app.aff.x.txt(vf.L) + ')' : '';
+      texte += (affichage.reg.facile ? ' ' : '   |   ') + 'Flèche : L/' + vf.rapport + (vf.ok ? ' ≥ L/' + vf.n + ', convient' : ' < L/' + vf.n + ou + '. Flèche admissible dépassée') + '.';
+      if (!vf.ok) genre = 'attention';
+    }
   } else if (r.etat === 'incomplet') { texte = r.message; genre = 'info'; }
   else { texte = r.message; genre = 'erreur'; }
   m.textContent = texte;

@@ -289,6 +289,15 @@ for (const [nom, adresse, w, h, facile] of [['normal', '', 1366, 768, false], ['
   await p.click('#g-materiau'); await p.fill('#boite [name=sigmaAdm]', '5'); await verifier('11_admissible_boite'); await p.click('[data-action=ok]');
   ok((await message()).includes('Contrainte admissible dépassée'), nom + ' : contrainte admissible dépassée, ' + (await message()).slice(-80));
   await verifier('12_admissible');
+  // flèche admissible L/n : verdict dans la barre, tirets longs avec leur texte sur σ inf et sur la déformée
+  await p.click('#g-materiau'); await p.fill('#boite [name=flecheAdm]', '1000'); await p.click('[data-action=ok]');
+  ok((await message()).includes('< L/1000') && (await message()).includes('Flèche admissible dépassée'), nom + ' : flèche admissible dépassée, ' + (await message()).slice(-90));
+  await voir(p, 'Contrainte, fibre inférieure');
+  ok((await p.locator('#gDiagramme .limite').count()) > 0 && (await p.textContent('#gDiagramme')).includes('σ adm'), nom + ' : limite σ adm tracée et écrite sur σ inf');
+  await verifier('13_limite_sigma');
+  await voir(p, 'Déformée');
+  ok((await p.locator('#gDiagramme .limite').count()) > 0 && (await p.textContent('#gDiagramme')).includes('L/1000'), nom + ' : flèche admissible tracée et écrite sur la déformée');
+  await verifier('14_limite_fleche');
   Object.entries(defauts).forEach(([n, l]) => ok(false, nom + ' cas ' + n + ' : ' + l.join(' ; ')));
   if (!Object.keys(defauts).length) ok(true, nom + ' : cas de charges, rien de coupé, recouvert ou trop petit');
   await p.context().close();

@@ -89,10 +89,13 @@ export function boiteNoeud(app, { id, x }) {
 export function boiteMateriau(app) {
   // contrainte admissible du cahier des charges (ex. 200 MPa) : facultative, gardée si on change de matériau
   const adm = html('div', { class: 'admissible' }, champ('sigmaAdm', 'Contrainte admissible (facultatif)', app.etude.sigmaAdm ? D.pourChamp(app.etude.sigmaAdm / 1e6) : '', 'MPa'),
-    html('p', { class: 'aide' }, 'Valeur du cahier des charges. Si elle est remplie, la barre de résultats compare la contrainte à cette valeur au lieu de la limite du matériau.'));
+    html('p', { class: 'aide' }, 'Valeur du cahier des charges. Si elle est remplie, la barre de résultats compare la contrainte à cette valeur au lieu de la limite du matériau.'),
+    champ('flecheAdm', 'Flèche admissible (facultatif) : L /', app.etude.flecheAdm ? D.pourChamp(app.etude.flecheAdm) : '', ''),
+    html('p', { class: 'aide' }, 'Par exemple 300 pour L/300. La barre de résultats compare la flèche de chaque travée à sa portée divisée par ce nombre.'));
   boiteChoixMateriau({ materiau: app.etude.materiau, apres: adm, valider: (m, bo) => {
     const s = bo.querySelector('[name=sigmaAdm]').value.trim() === '' ? null : lire(bo, 'sigmaAdm', 'Contrainte admissible', { positif: true }) * 1e6;
-    app.modifier(e => { e.materiau = m; D.poserContrainteAdmissible(e, s); });
+    const n = bo.querySelector('[name=flecheAdm]').value.trim() === '' ? null : lire(bo, 'flecheAdm', 'Flèche admissible', { positif: true });
+    app.modifier(e => { e.materiau = m; D.poserContrainteAdmissible(e, s); D.poserFlecheAdmissible(e, n); });
   } });
 }
 export function boiteSection(app) {

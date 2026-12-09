@@ -453,6 +453,8 @@ function diagramme(s, ctx, haut, H, seul) {
   const alt = ctx.res.alternance && !ctx.res.deviee && ['Mf', 'T', 'v'].includes(v.cle) && ctx.vue !== 'iso' ? ctx.res.alternance.env : null;
   const envH = alt ? alt.max[v.cle].map(q => sgn * q) : null, envB = alt ? alt.min[v.cle].map(q => sgn * q) : null;
   if (alt) { mn = Math.min(mn, ...envH, ...envB); mx = Math.max(mx, ...envH, ...envB); }
+  const limites = lignesLimites(ctx, v, ext);
+  limites.forEach(l => { mn = Math.min(mn, l.q); mx = Math.max(mx, l.q); });
   if (mx - mn < 1e-30) { mx = 1; mn = -1; }
   const Y = q => y1 - (y1 - y0) * (q - mn) / (mx - mn);
   const p = D.creerPlan([4, haut + st.txt * 1.6 + 6, geo.W - 4, bas], 2);
@@ -502,6 +504,24 @@ function diagramme(s, ctx, haut, H, seul) {
     svg('circle', { cx: px, cy: py, r: st.facile ? 6 : 4.5, class: 'extreme' }, g);
     p.segment(px, Y(0), px, py, 2); p.rect([px - 7, py - 7, px + 7, py + 7]);
   });
+  // tirets longs + texte : la limite ne repose jamais sur la seule couleur
+  const legendesLimite = [];
+  limites.forEach(l => {
+    const xa = xPix(l.x0), xb = xPix(l.x1), py = Y(l.q);
+    svg('line', { x1: xa, y1: py, x2: xb, y2: py, class: 'limite', 'data-bulle': l.bulle }, g);
+    svg('line', { x1: xa, y1: py, x2: xb, y2: py, class: 'priseCourbe', 'data-bulle': l.bulle }, g);
+    p.segment(xa, py, xb, py, 3);
+    if (!l.texte) return;
+    // place libre près du trait (au-dessus pour une limite haute, en dessous pour une basse) ; sinon légende en haut du diagramme
+    const t = l.texte, ht = st.facile ? 19 : 16, lt = largeur(t, ht - 4, true) + 6, haut1 = l.q >= 0 ? py - ht - 3 : py + 3, haut2 = l.q >= 0 ? py + 3 : py - ht - 3;
+    const xs = [xb - lt - 4, xa + 4, (xa + xb - lt) / 2], q = p.placer(lt, ht, xs.map(x => [x, haut1]).concat(xs.map(x => [x, haut2])));
+    if (q) texteSvg(g, q.x + 3, q.y + ht - 4, t, { class: 'limiteTexte' });
+    else legendesLimite.push('Tirets longs : ' + t);
+  });
+  legendesLimite.forEach((t, i) => {
+    const yl = haut + 6 + st.txt * (2.3 + 1.2 * i + (alt ? 1.2 : 0));
+    texteSvg(g, 16, yl, t, { class: 'limiteTexte' }); p.rect([12, yl - st.txt, 20 + largeur(t, st.petit || st.txt, true), yl + 4]);
+  });
   const couche = svg('g', { id: 'gTextesDiagramme' }, g);
   marques.forEach(([nom, val, x, sens]) => {
     const px = xPix(x), py = Y(val), t = (sgn > 0 ? nom : (nom === 'min' ? 'max' : 'min')) + ' = ' + a.txt(sgn * val) + ' à x = ' + ctx.aff.x.txt(x);
@@ -522,6 +542,28 @@ function diagramme(s, ctx, haut, H, seul) {
   svg('circle', { id: 'guidePoint', r: st.facile ? 6 : 4, class: 'guidePoint' }, guide);
   svg('rect', { id: 'guideFond', class: 'fond', y: haut + (st.facile ? 27 : 4), height: st.txt * 1.5, x: 0, width: 0 }, guide);
   svg('text', { id: 'guideTexte', y: haut + (st.facile ? 43 : 19), class: 'guideTexte', 'text-anchor': 'end', x: geo.W - 16 }, guide);
+}
+/**
+ * Lignes de limite d'un diagramme, en valeurs affichées : ±contrainte limite sur σ sup, σ inf et |σ| max ;
+ * −L/n sur chaque travée et console pour la déformée et la flèche totale. Une limite trop loin des valeurs (plus de 3 fois) n'est pas tracée.
+ */
+function lignesLimites(ctx, v, ext) {
+  const e = ctx.etude, r = ctx.res, a = ctx.aff[v.aff], pic = Math.max(Math.abs(ext.max), Math.abs(ext.min)), l = [];
+  if (pic <= 1e-12) return l;
+  const x0 = e.noeuds[0].x, x1 = e.noeuds[e.noeuds.length - 1].x;
+  if (['sSup', 'sInf', 'sDev'].includes(ctx.vue) && !(r.deviee && r.deviee.materiaux)) {
+    const c = D.contrainteLimite(e), sym = c.nom === 'contrainte admissible' ? 'σ adm' : 'fy';
+    if (!(c.valeur > 0) || c.valeur > 3 * pic) return l;
+    if (ext.max > 0) l.push({ q: c.valeur, x0, x1, texte: sym + ' = ' + a.txt(c.valeur), bulle: 'tirets longs : ' + c.nom + ' ' + a.txt(c.valeur) });
+    if (ext.min < 0) l.push({ q: -c.valeur, x0, x1, texte: sym + ' = ' + a.txt(-c.valeur), bulle: 'tirets longs : ' + c.nom + ' ' + a.txt(-c.valeur) + ' (compression)' });
+  }
+  if ((ctx.vue === 'deformee' && !r.deviee) || ctx.vue === 'f') {
+    const s = D.segmentsFlecheAdmissible(e, e.flecheAdm);
+    if (!s.length || Math.max(...s.map(q => q.admissible)) > 3 * pic) return l;
+    s.forEach((q, i) => l.push({ q: -q.admissible, x0: q.x0, x1: q.x1, texte: i === s.length - 1 || q.L >= (x1 - x0) / 3 ? 'L/' + e.flecheAdm + ' = ' + a.txt(q.admissible) : '',
+      bulle: 'tirets longs : flèche admissible L/' + e.flecheAdm + ' de la ' + q.type + ' (' + ctx.aff.x.txt(q.L) + ') = ' + a.txt(q.admissible) }));
+  }
+  return l;
 }
 /** Nom court d'une section (« IPE 240 », « Rectangle 75 × 225 »). */
 function nomCourt(s) { return M.section(s).description.split(' (')[0].split(',')[0].replace(/(\d)\.(\d)/g, '$1,$2'); }

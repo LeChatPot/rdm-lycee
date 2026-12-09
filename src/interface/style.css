@@ -2,7 +2,7 @@
 :root {
   --fond: #e9edf2; --surface: #ffffff; --surface2: #f6f8fa; --bord: #b4bfcc; --texte: #1c2733; --gris: #51606e; --inactif: #95a1ae; --accent: #3e5c76; --accentTexte: #ffffff; --accentClair: #d5dfe9;
   --consigne: #ffe9a8; --neutre: #dfe6ee; --ok: #dff2e5; --info: #e3ecf7; --attention: #ffe9a8; --erreurFond: #fbdcd7; --erreur: #a1231b; --focus: #1d6fc4;
-  --nuit: #0b1e3a; --clair: #e8eef7; --discret: #b8c8de; --noeud: #ffd75e; --liaison: #d3bfff; --charge: #ffb066; --courbe: #7cc4ff; --reaction: #d3bfff;
+  --nuit: #0b1e3a; --clair: #e8eef7; --discret: #b8c8de; --noeud: #ffd75e; --liaison: #d3bfff; --charge: #ffb066; --courbe: #7cc4ff; --reaction: #d3bfff; --limite: #ff9e94;
 }
 html { font-size: 87.5%; }
 * { box-sizing: border-box; }
@@ -150,6 +150,7 @@ svg .valeurCombinaison { fill: var(--reaction); font-weight: 600; } svg .cadreCo
 svg .discret.petit { font-size: 11px; } .flecheCoupe { stroke: var(--courbe); stroke-width: 2.6; } .remplCourbe { fill: var(--courbe); } svg .valeurFleche { fill: var(--courbe); font-weight: 600; }
 .facile .encartCoupe .matiere { stroke-width: 2.2; } .facile svg .discret.petit { font-size: 13px; } .facile .flecheCoupe { stroke-width: 3.4; }
 .aire { fill: var(--courbe); fill-opacity: .16; } .courbe { fill: none; stroke: var(--courbe); stroke-width: 2.2; } .zero { stroke: var(--discret); }
+.limite { stroke: var(--limite); stroke-width: 1.8; stroke-dasharray: 10 5; } svg .limiteTexte { fill: var(--limite); font-size: 12px; font-weight: 600; } .facile svg .limiteTexte { font-size: 15px; } .facile .limite { stroke-width: 2.6; }
 .pointille { stroke: var(--noeud); stroke-dasharray: 4 3; } .extreme { fill: var(--noeud); } svg .valeurExtreme { fill: var(--noeud); font-weight: 600; }
 .guide { stroke: var(--clair); stroke-width: .8; } .guidePoint { fill: var(--clair); } svg .guideTexte { fill: var(--clair); }
 #guide { pointer-events: none; }
@@ -179,7 +180,7 @@ svg .discret.petit { font-size: 11px; } .flecheCoupe { stroke: var(--courbe); st
   #gauche { width: 5.143rem; } #palette { position: absolute; left: 5.143rem; top: 0; bottom: 0; z-index: 5; } .deux, .trois { grid-template-columns: 1fr; } dialog.large { width: 94vw; }
 }
 @media print {
-  :root { --nuit: #fff; --clair: #111; --discret: #444; --noeud: #111; --liaison: #4a148c; --charge: #7a3300; --courbe: #003c82; --reaction: #4a148c; }
+  :root { --nuit: #fff; --clair: #111; --discret: #444; --noeud: #111; --liaison: #4a148c; --charge: #7a3300; --courbe: #003c82; --reaction: #4a148c; --limite: #a1231b; }
   body { display: block; overflow: visible; height: auto; background: #fff; }
   html { height: auto; }
   body > *:not(#impression) { display: none !important; }
