@@ -19,7 +19,7 @@ import { ouInserer, pointsDe } from '../section/etude.js';
 import {
   plaqueVide, FORMES_EF, TYPES_EF, MATERIAUX_EF, materiauEf, BLOCAGES_EF, CHARGES_EF, FINESSES, EXEMPLES_EF, choisirFormeEf, tracerLibreEf, ajouterPointEf, modifierPointEf, supprimerPointEf, ajouterTrouEf, supprimerTrouEf,
   ajouterPointLibre, deplacerPointLibre, supprimerPointLibre, supports, supportEf, nomSupport, poserBlocage, poserCharge, supprimerCharge, definirEf, garderReferenceEf, resoudrePlaque, grandeursEf, valeursPiece, coupeEf, verifierPiece,
-  decrirePlaque, lignesPlaque, phrasePlaque, mohrEf, texteMohr, ktEf, snomAuto, directionsEf, annoncerPlaque, texteCharge, texteBlocage, versFichierEf, depuisFichierEf,
+  decrirePlaque, lignesPlaque, phrasePlaque, mohrEf, texteMohr, ktEf, snomAuto, directionsEf, annoncerPlaque, texteCharge, chargesVues, texteBlocage, versFichierEf, depuisFichierEf,
   FAMILLES_EF, familleEf, revolutionEf, THERMO_EF, thermoEf, definirTransitoire, instantEf, definirModesEf, modeEf, ajouterZoneEf, modifierZoneEf, supprimerZoneEf, lirePointsZone, textePointsZone, formeTexteZone, directionMode
 } from './etude.js';
 import { formeZone, contourZone, aireZone } from './zones.js';
@@ -32,7 +32,7 @@ const etapes = () => ETAPES.map(([k, n]) => [k, ({ th: { liaisons: '3. Températ
 const fam = () => familleEf(et.type);
 const geo = { k: 1, ox: 0, oy: 0, W: 1, H: 1, pas: 10 };
 let et = historique.courant(), res = null, vueE = 'modele', etape = 'forme', grandeur = 'vm', outil = null, message = null, choisi = null, glisse = null, auClavier = false, garde = true, attente = 0, calculEnCours = false, menuOuvert = null, origineMenu = null, traceEnCours = false, voirMaillage = false, coupe = null, sonde = null, zoom = { z: 1, x: 0, y: 0 }, voirDirections = false;
-const valeurs = { v: 0, p: 10, Fx: 0, Fy: -1000, T: 100, Tb: 20, h: 25, Tf: 0, q: 100, P: 10, Fz: -1000, eps: 0.9, Tinf: 20 };
+const valeurs = { v: 0, p: 10, Fx: 0, Fy: -1000, T: 100, Tb: 20, h: 25, Tf: 0, q: 100, P: 10, Fz: -1000, eps: 0.9, Tinf: 20, d: 0 };
 
 function stockage() { try { return window.localStorage; } catch (err) { return null; } }
 function modifier(op) { const avant = et; historique.modifier(op); message = null; actualiser(); garder(); annoncerTexte(annoncerPlaque(avant, et)); }
@@ -214,7 +214,7 @@ function blocCalcul(z) {
   return true;
 }
 function posees(z) {
-  if (et.charges.length) z.append(html('h2', {}, fam() === 'th' ? 'Échanges posés' : 'Charges posées'), html('ul', { class: 'poses' }, et.charges.map(c => html('li', {}, html('div', {}, html('span', {}, CHARGES_EF[c.type].nom + ', ' + nomSupport(et, c.sur)), CHARGES_EF[c.type].champs.filter(q => et.type !== 'AXI' || q[0] !== 'Fx').map(q => ligne(q[0], saisie('c' + c.id + '-' + q[0], c[q[0]], q[1] + ', ' + nomSupport(et, c.sur), (e, v) => poserCharge(e, c.type, c.sur, Object.assign({}, c, { [q[0]]: v })), 10), q[2]))), retirer(texteCharge(et, c), () => essayer(q => supprimerCharge(q, c.id)))))));
+  if (et.charges.length) z.append(html('h2', {}, fam() === 'th' ? 'Échanges posés' : 'Charges posées'), html('ul', { class: 'poses' }, chargesVues(et).map(c => html('li', {}, html('div', {}, html('span', {}, c.type === 'cavite' ? texteCharge(et, c).split(',')[0] : CHARGES_EF[c.type].nom + ', ' + nomSupport(et, c.sur)), CHARGES_EF[c.type].champs.filter(q => et.type !== 'AXI' || q[0] !== 'Fx').map(q => ligne(q[0], saisie('c' + c.id + '-' + q[0], c[q[0]], q[1] + ', ' + nomSupport(et, c.sur), (e, v) => poserCharge(e, c.type, c.sur, Object.assign({}, c, { [q[0]]: v })), 10), q[2]))), retirer(texteCharge(et, c), () => essayer(q => supprimerCharge(q, c.id)))))));
 }
 /** Thermique : source dans la matière, régime permanent ou transitoire. */
 function listeEchanges(z) {
@@ -380,7 +380,7 @@ function afficherResultats() {
   else z.append(sonde && vueE === 'carte' ? blocPoint() : '', html('table', {}, html('tbody', {}, lignesKt().concat(lignesPlaque(et, res.R)).map(l => html('tr', {}, html('th', { scope: 'row' }, l[0], l[2] ? html('em', {}, ' ' + l[2]) : ''), html('td', {}, l[1]))))), html('p', { class: 'aide' }, hypotheses()));
   if (affichage.reg.facile) z.append(html('h2', {}, 'Description'), html('ul', {}, decrirePlaque(et).map(t => html('li', {}, t))));
 }
-function hypotheses() { return 'Hypothèses : ' + TYPES_EF[et.type].court + ({ ela: et.modes ? ', matériau élastique et isotrope, vibrations libres de faible amplitude dans le plan, masse répartie dans la matière (masse cohérente), sans amortissement.' + (et.type === 'AXI' ? ' Modes de révolution seulement.' : '') : (et.zones.length ? ', ' + (et.zones.length + 1) + ' matériaux élastiques et isotropes parfaitement collés, petits déplacements ; la contrainte change à chaque matériau.' : ', matériau élastique et isotrope, petits déplacements.'), th: (et.zones.length ? ', ' + (et.zones.length + 1) + ' matériaux, conductivité constante dans chacun, ' : ', matériau homogène, conductivité constante, ') + (et.charges.some(c => c.type === 'rayonnement') ? 'rayonnement vers un milieu qui entoure la pièce (corps gris, facteur de forme 1), recalculé jusqu\'à ce que les températures ne bougent plus, ' : '') + (et.charges.some(c => c.type === 'cavite') ? 'rayonnement entre les parois du trou (surfaces grises et diffuses, facteurs de forme par les cordes croisées, chaque côté à sa température moyenne ; l\'air du trou ne conduit pas), ' : '') + (et.transitoire ? 'méthode de Crank-Nicolson en temps.' : 'régime permanent.'), pla: et.modes ? ', épaisseur petite devant la portée, matériau élastique isotrope, vibrations libres de faible amplitude, masse concentrée aux nœuds, sans amortissement.' : ' : épaisseur petite devant la portée, matériau élastique isotrope, petites flèches.' })[fam()]; }
+function hypotheses() { return 'Hypothèses : ' + TYPES_EF[et.type].court + ({ ela: et.modes ? ', matériau élastique et isotrope, vibrations libres de faible amplitude dans le plan, masse répartie dans la matière (masse cohérente), sans amortissement.' + (et.type === 'AXI' ? ' Modes de révolution seulement.' : '') : (et.zones.length ? ', ' + (et.zones.length + 1) + ' matériaux élastiques et isotropes parfaitement collés, petits déplacements ; la contrainte change à chaque matériau.' : ', matériau élastique et isotrope, petits déplacements.'), th: (et.zones.length ? ', ' + (et.zones.length + 1) + ' matériaux, conductivité constante dans chacun, ' : ', matériau homogène, conductivité constante, ') + (et.charges.some(c => c.type === 'rayonnement') ? 'rayonnement vers un milieu qui entoure la pièce (corps gris, facteur de forme 1), recalculé jusqu\'à ce que les températures ne bougent plus, ' : '') + (et.charges.some(c => c.type === 'cavite') ? 'rayonnement entre les parois du trou (surfaces grises et diffuses, facteurs de forme par les cordes croisées, chaque côté à sa température moyenne' + (et.charges.some(c => c.type === 'cavite' && c.d > 0) ? ' ; air du trou immobile, coefficient h_a de NF EN ISO 6946 pour un flux horizontal, échangé avec chaque paroi à la température moyenne de l\'air' : ' ; l\'air du trou ne conduit pas') + '), ' : '') + (et.transitoire ? 'méthode de Crank-Nicolson en temps.' : 'régime permanent.'), pla: et.modes ? ', épaisseur petite devant la portée, matériau élastique isotrope, vibrations libres de faible amplitude, masse concentrée aux nœuds, sans amortissement.' : ' : épaisseur petite devant la portée, matériau élastique isotrope, petites flèches.' })[fam()]; }
 function galerie() {
   const z = $('#galerie');
   if (z.childElementCount) return;
@@ -500,7 +500,7 @@ function dessinerSupports(g) {
   et.charges.forEach(c => {
     const s = l.find(q => q.cle === c.sur);
     if (!s) return;
-    const t = { pression: 'p = ' + fr(c.p) + ' MPa', temperature: 'T = ' + fr(c.T) + ' °C', convection: 'h = ' + fr(c.h) + ', air ' + fr(c.Tf) + ' °C', rayonnement: 'ε = ' + fr(c.eps) + ', milieu ' + fr(c.Tinf) + ' °C', cavite: 'rayonnement dans le trou, ε = ' + fr(c.eps), flux: 'q = ' + fr(c.q) + ' W/m²', source: 'P = ' + fr(c.P) + ' W', forceZ: 'Fz = ' + fr(c.Fz) + ' N', ligneZ: 'Fz = ' + fr(c.Fz) + ' N' }[c.type] || [c.Fx ? 'Fx = ' + fr(c.Fx) + ' N' : '', c.Fy ? 'Fy = ' + fr(c.Fy) + ' N' : ''].filter(Boolean).join(', '), gc = svg('g', { class: 'charge', 'data-bulle': texteCharge(et, c) }, g);
+    const t = { pression: 'p = ' + fr(c.p) + ' MPa', temperature: 'T = ' + fr(c.T) + ' °C', convection: 'h = ' + fr(c.h) + ', air ' + fr(c.Tf) + ' °C', rayonnement: 'ε = ' + fr(c.eps) + ', milieu ' + fr(c.Tinf) + ' °C', cavite: 'rayonnement dans le trou, ε = ' + fr(c.eps) + (c.d > 0 ? ', air ' + fr(c.d) + ' mm' : ''), flux: 'q = ' + fr(c.q) + ' W/m²', source: 'P = ' + fr(c.P) + ' W', forceZ: 'Fz = ' + fr(c.Fz) + ' N', ligneZ: 'Fz = ' + fr(c.Fz) + ' N' }[c.type] || [c.Fx ? 'Fx = ' + fr(c.Fx) + ' N' : '', c.Fy ? 'Fy = ' + fr(c.Fy) + ' N' : ''].filter(Boolean).join(', '), gc = svg('g', { class: 'charge', 'data-bulle': texteCharge(et, c) }, g);
     if (c.type === 'source') { const x = X(s.x), y = Y(s.y); svg('circle', { cx: x, cy: y, r: 6, class: 'flecheCharge' }, gc); svg('path', { d: [0, 1, 2, 3, 4, 5, 6, 7].map(i => { const a = i * Math.PI / 4; return 'M' + (x + 9 * Math.cos(a)) + ',' + (y + 9 * Math.sin(a)) + 'L' + (x + 16 * Math.cos(a)) + ',' + (y + 16 * Math.sin(a)); }).join(''), class: 'flecheCharge' }, gc); etiquette(g, t, x, y, { classe: 'texteCharge', ecart: 18 }); return; }
     if (c.type === 'forceZ') { const x = X(s.x), y = Y(s.y); forceZ(gc, x, y, c.Fz); etiquette(g, t, x, y, { classe: 'texteCharge', ecart: 12 }); return; }
     if (c.type === 'force') { const a = Math.atan2(-c.Fy, c.Fx), x = X(s.x), y = Y(s.y); fleche(gc, x - 44 * Math.cos(a), y - 44 * Math.sin(a), x - 3 * Math.cos(a), y - 3 * Math.sin(a), 'flecheCharge'); etiquette(g, t, x - 44 * Math.cos(a), y - 44 * Math.sin(a), { classe: 'texteCharge' }); return; }
@@ -585,12 +585,29 @@ function dessinerCarte(g) {
   plan.rect([0, 0, 100, 32 + 17 * L.length]); plan.rect([0, 0, largeurT(titre, 13) + 16, 28]);
   if (R.nulle && /MPa/.test(gr[1])) { etiquette(g, 'contraintes nulles', geo.W / 2, geo.H / 2, { classe: 'valeurExtreme' }); return; }
   if (/MPa/.test(gr[1]) && R.ext[grandeur] && (Math.abs(R.ext[grandeur].max) > 1.02 * m || Math.abs(R.ext[grandeur].min) > 1.02 * m)) R.sing.forEach(p => svg('circle', { cx: X(p.x), cy: Y(p.y), r: geo.k * R.rayon, class: 'angleVif' }, g));
+  if (chaud && !et.transitoire) flechesTrous(g, R);
   const marque = (k, val, nom) => { const x = X(R.m.noeuds[k].x), y = Y(R.m.noeuds[k].y); svg('circle', { cx: x, cy: y, r: 4.5, class: 'extreme' }, g); plan.rect([x - 5, y - 5, x + 5, y + 5]); etiquette(g, nom + ' ' + frCourt(val, 4) + ' ' + gr[1], x, y, { classe: 'valeurExtreme', ecart: 10, cotes: x < geo.W / 2 ? 'dhbg' : 'ghbd' }); };
   if (!R.famille) { marque(e.imax, e.max, 'maximum'); if (signe || bas) marque(e.imin, e.min, 'minimum'); }
   else if (chaud || signe) { marque(e.imax, e.max, 'maximum'); marque(e.imin, e.min, 'minimum'); }
   else { const bas2 = Math.abs(e.min) > Math.abs(e.max); marque(bas2 ? e.imin : e.imax, bas2 ? e.min : e.max, grandeur === 'w' ? 'flèche' : 'maximum'); }
   if (voirDirections && R.famille === 'th') dessinerSensChaleur(g); else if (voirDirections && !R.nulle && !R.famille) dessinerDirections(g);
   if (sonde && !R.famille) facettes(g); else if (sonde) { const x = X(sonde.x), y = Y(sonde.y); svg('path', { d: `M${x - 9},${y}h18M${x},${y - 9}v18`, class: 'sonde' }, g); }
+}
+/** Dans chaque trou qui rayonne : flèche du côté qui cède le plus de chaleur vers celui qui en reçoit le plus, avec les watts qui traversent. */
+function flechesTrous(g, R) {
+  const par = {};
+  R.entrees.forEach(z => { if (z.cavite) (par[z.sur.split('-')[0]] = par[z.sur.split('-')[0]] || []).push(z); });
+  Object.keys(par).forEach(k => {
+    const l = par[k], de = l.reduce((a, z) => (z.W < a.W ? z : a)), vers = l.reduce((a, z) => (z.W > a.W ? z : a)), W = l.reduce((s, z) => s + Math.max(z.W, 0), 0);
+    if (!(W > 0) || de === vers) return;
+    const milieu = sur => { const s = supportEf(et, sur), a = s.aretes[Math.floor(s.aretes.length / 2)], p = pointArete(a, s.aretes.length > 1 ? 0 : 0.5); return [X(p.x), Y(p.y)]; };
+    const [x1, y1] = milieu(de.sur), [x2, y2] = milieu(vers.sur), L = Math.hypot(x2 - x1, y2 - y1), r = Math.min(14, L / 4);
+    if (L < 30) return;
+    const ux = (x2 - x1) / L, uy = (y2 - y1) / L, a = [x1 + r * ux, y1 + r * uy], b = [x2 - r * ux, y2 - r * uy];
+    const q = svg('g', { class: 'fluxTrou', 'data-bulle': frCourt(W, 4) + ' W traversent le trou, du côté chaud vers le côté froid' }, g);
+    fleche(q, a[0], a[1], b[0], b[1], 'flecheFlux'); plan.rect([Math.min(a[0], b[0]) - 6, Math.min(a[1], b[1]) - 6, Math.max(a[0], b[0]) + 6, Math.max(a[1], b[1]) + 6]);
+    etiquette(g, frCourt(W, 3) + ' W à travers le trou', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { classe: 'valeurExtreme', ecart: 8, cotes: 'hbdg' });
+  });
 }
 function dessinerCoupe(g) {
   svg('line', { x1: X(coupe.a.x), y1: Y(coupe.a.y), x2: X(coupe.b.x), y2: Y(coupe.b.y), class: 'ligneCoupe' }, g);
