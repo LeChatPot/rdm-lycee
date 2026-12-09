@@ -5,6 +5,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 ## [Non publié]
 
 ### Ajouté
+- Documentation : **fiche élève « Passer de RDM Lycée à RDM 7 – Flexion »** (docs/fiches/, .docx et .pdf) : les étapes côte à côte et les quatre pièges de RDM 7 pour l'épreuve pratique.
 - Flexion : la barre d'état dit si la poutre est **isostatique, hyperstatique (et de quel degré) ou un mécanisme**, avec le nombre d'inconnues de liaison et d'équations de la statique (2, plus 1 par rotule ; efforts horizontaux ignorés). Testé sur les cas classiques : deux appuis, console, poutre continue, bi-encastrée, poutre Gerber.
 - Flexion, boîte Matériau : **contrainte admissible du cahier des charges** (facultative, ex. 200 MPa). Si elle est remplie, la barre de résultats compare la contrainte à cette valeur au lieu de la limite du matériau, et dit quand elle est dépassée ; elle est gardée si on change de matériau, enregistrée dans le fichier et écrite dans la notice.
 - Flexion : avec des cas de charges, poser le **poids propre** prévient qu'il ne doit pas être compté deux fois si G comprend déjà le poids de la poutre.
