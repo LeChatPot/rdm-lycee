@@ -123,4 +123,4 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
   Critère : barre en vibration longitudinale (solution exacte) et poutre élancée (Euler) à 0,1 % ; recette verte.
 - [x] Zones de forme quelconque (disque, polygone à sommets arrondis).
   Critère : cylindre plein en deux matériaux avec source (solution exacte) à 0,1 % ; recette verte.
-- [ ] Rayonnement entre deux faces de la pièce (facteurs de forme).
+- [x] Rayonnement entre deux faces de la pièce (facteurs de forme) : parois d'un trou, méthode des radiosités.
