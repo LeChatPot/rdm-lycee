@@ -70,3 +70,28 @@ test('cavité : refusée en révolution, et ne fixe pas la température à elle 
   const net = avec.entrees.reduce((a, e) => a + e.W, 0), brut = avec.entrees.reduce((a, e) => a + Math.abs(e.W), 0);
   assert.ok(brut > 0 && Math.abs(net) < 1e-4 * brut, 'bilan de la cavité : ' + net + ' sur ' + brut);
 });
+
+test('page Éléments finis : rayonnement dans un trou, posé sur tout le trou, exemple du bloc creux', async () => {
+  const E = await import('../src/ef/etude.js');
+  const k = E.EXEMPLES_EF.findIndex(x => x.nom.startsWith('Bloc creux')), e = E.EXEMPLES_EF[k].creer();
+  assert.ok(!E.manqueEf(e));
+  assert.equal(e.charges.filter(c => c.type === 'cavite').length, 4);
+  const R = E.resoudrePlaque(e); assert.ok(R.ok, R.message);
+  const sans = E.EXEMPLES_EF[k].creer(); E.supprimerCharge(sans, sans.charges.find(c => c.type === 'cavite').id);
+  assert.equal(sans.charges.filter(c => c.type === 'cavite').length, 0, 'une suppression enlève tout le trou');
+  const R2 = E.resoudrePlaque(sans), W = r => r.entrees.find(z => z.sur === '0-3s').W;
+  // avec le rayonnement de l'alvéole, il passe nettement plus de chaleur que par la seule terre cuite
+  assert.ok(W(R) > 1.5 * W(R2), W(R) + ' contre ' + W(R2));
+  const l = E.lignesPlaque(e, R);
+  assert.ok(l.some(x => x[0] === 'Rayonnement à travers le trou 1'));
+  assert.ok(!l.some(x => x[0].startsWith('Chaleur reçue, côté 1–2 du trou')));
+  assert.match(E.phrasePlaque(e, R), /dont .* W rayonnés à travers le trou/);
+  // refus : bord extérieur, révolution, trou laissé ouvert
+  assert.throws(() => E.poserCharge(sans, 'cavite', '0-0s', { eps: 0.9 }), /bord d'un trou/);
+  assert.throws(() => E.poserCharge(sans, 'cavite', '1-0s', { eps: 1.2 }), /émissivité/);
+  const f = E.depuisFichierEf(E.versFichierEf(e)); assert.equal(f.charges.filter(c => c.type === 'cavite').length, 4);
+  e.charges = e.charges.filter(c => c.sur !== '1-2s'); assert.match(E.manqueEf(e), /tous ses côtés/);
+  E.poserCharge(e, 'cavite', '1-1s', { eps: 0.5 }); assert.ok(!E.manqueEf(e));
+  assert.ok(e.charges.filter(c => c.type === 'cavite').every(c => c.eps === 0.5));
+  E.definirEf(e, 'type', 'THA'); assert.match(E.manqueEf(e) || '', /pièce plane/);
+});

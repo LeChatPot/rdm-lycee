@@ -83,7 +83,7 @@ console.log('\nThermique et plaques');
   await page.click('#onglet-modele'); await etape('charges'); await page.click('[data-regime=transitoire]'); await ecrire('duree', '600'); await ecrire('Ti', '0'); await pret(); await page.click('#onglet-carte'); ok(await page.isVisible('#instant'), 'curseur du temps');
   await page.evaluate(() => { const i = document.querySelector('#instant'); i.value = '6'; i.dispatchEvent(new Event('input', { bubbles: true })); }); ok((await texte('#texteInstant')) === 't = 60 s' && (await resultat('Instant')).startsWith('60 s'), 'instant choisi : ' + await texte('#texteInstant')); await photo('F62_transitoire');
 }
-const attendusTP = { 9: 'Chaleur qui traverse', 10: 'Température de 0 à 10', 11: 'Température de 53,1', 12: 'À 60 s', 13: 'Flèche maximale −0,85', 14: 'Flèche maximale −0,61', 15: 'Température de 52,76 à 59,05', 16: 'Température de −9,386 à 18,27', 17: 'Température de 66,29 à 482,9', 18: 'À 1 000 s', 19: 'Mode 1 : 8,35', 20: 'Mode 4 : 32,8', 21: 'Mode 1 : 83,01', 22: 'Température de 0 à 214', 23: 'Von Mises maximale' };
+const attendusTP = { 9: 'Chaleur qui traverse', 10: 'Température de 0 à 10', 11: 'Température de 53,1', 12: 'À 60 s', 13: 'Flèche maximale −0,85', 14: 'Flèche maximale −0,61', 15: 'Température de 52,76 à 59,05', 16: 'Température de −9,386 à 18,27', 17: 'Température de 66,29 à 482,9', 18: 'À 1 000 s', 19: 'Mode 1 : 8,35', 20: 'Mode 4 : 32,8', 21: 'Mode 1 : 83,01', 22: 'Température de 0 à 214', 23: 'Von Mises maximale', 24: 'rayonnés à travers le trou' };
 for (const i of Object.keys(attendusTP)) {
   await exemple(i); ok((await texte('#message')).includes(attendusTP[i]), 'exemple ' + i + ' : ' + await texte('#message')); const x = await recouvre(); ok(!x.length, 'exemple ' + i + ' : rien ne se recouvre ' + x.join(' ; ')); await photo('F64_' + i);
   await page.click('#onglet-carte'); const y = await recouvre(); ok(!y.length, 'exemple ' + i + ' carte ' + y.join(' ; ')); await photo('F65_' + i + '_carte');
@@ -211,6 +211,23 @@ await exemple(9); await page.click('#onglet-carte'); await page.click('#voirDire
   const p = await ouvrirPage(1366, 768, {}, '?mode=facile&taille=200'); await p.click('#b-exemples2'); await p.click('[data-exemple="23"]'); await pret(p);
   for (const v of ['modele', 'carte']) { await p.click('#onglet-' + v); await p.waitForTimeout(100); const y = (await recouvre(p)).concat(await depasse(p)); ok(!y.length, 'facile 200 %, ' + v + ' ' + y.join(' ; ')); await photo('F89_bilame_facile_' + v, p); }
   ok((await texte('#resultats', p)).includes('Autres matériaux : Zone 1 : Aluminium'), 'facile : description textuelle');
+}
+
+{ // rayonnement entre les parois d'un trou (cavité)
+  console.log('\nRayonnement dans un trou');
+  await exemple(24); await page.click('#onglet-modele');
+  ok(await page.locator('#dessin .traitRayon').count() >= 4 && (await page.textContent('#dessin')).split('rayonnement dans le trou').length === 2, 'ondes dans le trou, une seule étiquette');
+  ok((await texte('#resultats')).includes('Rayonnement à travers le trou 1') && (await texte('#resultats')).includes('parois du trou'), 'chaleur rayonnée à travers le trou ; hypothèses');
+  let x = await recouvre(); ok(!x.length, 'bloc creux, modèle : rien ne se recouvre ' + x.join(' ; ')); await photo('F90_cavite_modele');
+  await page.click('#onglet-carte'); x = await recouvre(); ok(!x.length, 'bloc creux, carte : rien ne se recouvre ' + x.join(' ; ')); await photo('F91_cavite_carte');
+  // supprimer l'onde d'un côté enlève tout le trou ; la reposer d'un clic la remet sur les 4 côtés
+  await page.click('#onglet-modele'); await etape('charges'); await page.click('[data-outil=charge-cavite]'); ok((await texte('#outil')).includes('trou'), 'outil affiché : ' + await texte('#outil'));
+  await page.fill('[data-outilchamp=eps]', '0.5'); await cote('1-1s'); ok(((await texte('#message')) + (await texte('#resultats'))).includes('ε = 0,5'), 'émissivité remplacée sur tout le trou');
+  await cote('0-1s'); ok((await texte('#message')).includes('bord d\'un trou'), 'refus sur le bord extérieur : ' + await texte('#message'));
+  await page.keyboard.press('Escape'); await page.click('#b-annuler'); await pret();
+  const p = await ouvrirPage(1366, 768, {}, '?mode=facile&taille=200'); await p.click('#b-exemples2'); await p.click('[data-exemple="24"]'); await pret(p);
+  for (const v of ['modele', 'carte']) { await p.click('#onglet-' + v); await p.waitForTimeout(100); const y = (await recouvre(p)).concat(await depasse(p)); ok(!y.length, 'facile 200 %, ' + v + ' ' + y.join(' ; ')); await photo('F92_cavite_facile_' + v, p); }
+  ok((await texte('#resultats', p)).includes('Rayonnement dans le trou'), 'facile : description textuelle');
 }
 
 console.log('\nÉcrans, lecture facilitée, clavier');

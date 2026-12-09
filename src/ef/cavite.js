@@ -16,24 +16,24 @@
    ===================================================================== */
 export const SIGMA_CAV = 5.67e-8;
 
-function croise(a, b, c, d) {
+function coupeFacette(a, b, c, d) {
   function o(p, q, r) { return (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); }
   var x = o(a, b, c), y = o(a, b, d), z = o(c, d, a), w = o(c, d, b), e = 1e-12 * (Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + Math.abs(d.x - c.x) + Math.abs(d.y - c.y) + 1) ** 2;
   return ((x > e && y < -e) || (x < -e && y > e)) && ((z > e && w < -e) || (z < -e && w > e));
 }
 /** Le segment p–q est-il libre (ne traverse aucune facette, sauf i et j) ? */
-function libre(f, p, q, i, j) {
-  for (var k = 0; k < f.length; k++) { if (k === i || k === j) continue; if (croise(p, q, f[k].a, f[k].b)) return false; }
+function vueLibre(f, p, q, i, j) {
+  for (var k = 0; k < f.length; k++) { if (k === i || k === j) continue; if (coupeFacette(p, q, f[k].a, f[k].b)) return false; }
   return true;
 }
 /** Normale unitaire d'une facette, tournée vers la cavité (à gauche de a → b si sens = 1). */
-function normale(s, sens) { var dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, L = Math.hypot(dx, dy); return { x: -dy / L * sens, y: dx / L * sens }; }
-var G4 = [[-0.8611363116, 0.3478548451], [-0.3399810436, 0.6521451549], [0.3399810436, 0.6521451549], [0.8611363116, 0.3478548451]];
+function normaleFacette(s, sens) { var dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, L = Math.hypot(dx, dy); return { x: -dy / L * sens, y: dx / L * sens }; }
+var GAUSS_CAV = [[-0.8611363116, 0.3478548451], [-0.3399810436, 0.6521451549], [0.3399810436, 0.6521451549], [0.8611363116, 0.3478548451]];
 
 /** Facteurs de forme F[i][j] entre facettes { a: {x, y}, b: {x, y} }. sens : 1 si la cavité est à gauche de a → b, −1 sinon.
  *  n : découpage de chaque facette pour l'intégration numérique des couples à moitié cachés. */
 export function facteursForme(f, sens, n) {
-  var N = f.length, F = [], i, j, L = f.map(function (s) { return Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y); }), nn = f.map(function (s) { return normale(s, sens); }), m = n || 4;
+  var N = f.length, F = [], i, j, L = f.map(function (s) { return Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y); }), nn = f.map(function (s) { return normaleFacette(s, sens); }), m = n || 4;
   for (i = 0; i < N; i++) F.push(new Float64Array(N));
   var pt = function (s, t) { return { x: s.a.x + (s.b.x - s.a.x) * t, y: s.a.y + (s.b.y - s.a.y) * t }; };
   for (i = 0; i < N; i++) for (j = i + 1; j < N; j++) {
@@ -46,17 +46,17 @@ export function facteursForme(f, sens, n) {
     var toutVu = devant(A, ni, B.a) >= -tol && devant(A, ni, B.b) >= -tol && devant(B, nj, A.a) >= -tol && devant(B, nj, A.b) >= -tol;
     // cordes : extrémités rapprochées d'un millionième vers le centre de la facette, pour ne pas toucher les voisines
     var r = function (s, t) { return pt(s, t); }, a1 = r(A, 1e-6), a2 = r(A, 1 - 1e-6), b1 = r(B, 1e-6), b2 = r(B, 1 - 1e-6);
-    if (toutVu && libre(f, a1, b1, i, j) && libre(f, a1, b2, i, j) && libre(f, a2, b1, i, j) && libre(f, a2, b2, i, j)) {
+    if (toutVu && vueLibre(f, a1, b1, i, j) && vueLibre(f, a1, b2, i, j) && vueLibre(f, a2, b1, i, j) && vueLibre(f, a2, b2, i, j)) {
       var d = function (p, q) { return Math.hypot(p.x - q.x, p.y - q.y); };
       v = Math.abs(d(A.a, B.a) + d(A.b, B.b) - d(A.a, B.b) - d(A.b, B.a)) / 2; // = L_i F_ij
     } else {
       v = 0;
       for (var p = 0; p < m; p++) for (var gi = 0; gi < 4; gi++) {
-        var ti = (p + (G4[gi][0] + 1) / 2) / m, P = pt(A, ti), wi = G4[gi][1] / 2 / m * L[i];
+        var ti = (p + (GAUSS_CAV[gi][0] + 1) / 2) / m, P = pt(A, ti), wi = GAUSS_CAV[gi][1] / 2 / m * L[i];
         for (var q = 0; q < m; q++) for (var gj = 0; gj < 4; gj++) {
-          var tj = (q + (G4[gj][0] + 1) / 2) / m, Q = pt(B, tj), wj = G4[gj][1] / 2 / m * L[j], dx = Q.x - P.x, dy = Q.y - P.y, rr = Math.hypot(dx, dy);
+          var tj = (q + (GAUSS_CAV[gj][0] + 1) / 2) / m, Q = pt(B, tj), wj = GAUSS_CAV[gj][1] / 2 / m * L[j], dx = Q.x - P.x, dy = Q.y - P.y, rr = Math.hypot(dx, dy);
           var c1 = (dx * ni.x + dy * ni.y) / rr, c2 = -(dx * nj.x + dy * nj.y) / rr;
-          if (c1 <= 0 || c2 <= 0 || !libre(f, P, Q, i, j)) continue;
+          if (c1 <= 0 || c2 <= 0 || !vueLibre(f, P, Q, i, j)) continue;
           v += wi * wj * c1 * c2 / (2 * rr);
         }
       }
