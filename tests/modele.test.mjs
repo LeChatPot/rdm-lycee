@@ -205,3 +205,30 @@ test('exemples : tous calculables, aucune solive de référence', () => {
   assert.equal(D.EXEMPLES.length, 8);
   D.EXEMPLES.forEach(x => { const e = x.creer(); assert.equal(D.resoudre(e).etat, 'ok', x.nom); assert.notEqual(D.longueur(e), 5.905); });
 });
+
+// Degré d'hyperstaticité (RDM classique : h = inconnues de liaison − équations de la statique ;
+// poutre plane, efforts horizontaux ignorés : 2 équations, + 1 par rotule).
+test('degré d\'hyperstaticité : cas classiques', () => {
+  const poutre = (xs, liaisons) => {
+    const e = D.etudeVide(); D.creerNoeuds(e, xs);
+    liaisons.forEach(([k, t]) => D.poserLiaison(e, e.noeuds[k].id, t));
+    return D.degreHyperstatique(e);
+  };
+  assert.deepEqual(poutre([0, 4], [[0, 'appui'], [1, 'appui']]), { inconnues: 2, equations: 2, degre: 0 }); // deux appuis simples
+  assert.equal(poutre([0, 4], [[0, 'encastrement']]).degre, 0); // console
+  assert.equal(poutre([0, 4, 8], [[0, 'appui'], [1, 'appui'], [2, 'appui']]).degre, 1); // poutre continue, deux travées
+  assert.equal(poutre([0, 0.7, 2.7, 4.7, 5], [[0, 'encastrement'], [4, 'encastrement']]).degre, 2); // bi-encastrée
+  assert.equal(poutre([0, 2, 4], [[0, 'encastrement'], [1, 'rotule'], [2, 'appui']]).degre, 0); // poutre Gerber
+  assert.equal(poutre([0, 4], [[0, 'appui']]).degre, -1); // mécanisme
+  assert.equal(D.texteHyperstatique({ inconnues: 3, equations: 2, degre: 1 }), 'hyperstatique de degré 1 (3 inconnues, 2 équations)');
+});
+test('contrainte admissible : saisie, comparaison et fichier', () => {
+  const e = solive();
+  assert.deepEqual(D.contrainteLimite(e), { valeur: 235e6, nom: 'limite élastique' });
+  D.poserContrainteAdmissible(e, 200e6);
+  assert.deepEqual(D.contrainteLimite(e), { valeur: 200e6, nom: 'contrainte admissible' });
+  assert.equal(D.depuisFichier(D.versFichier(e)).sigmaAdm, 200e6);
+  assert.throws(() => D.poserContrainteAdmissible(e, -5), /positif/);
+  D.poserContrainteAdmissible(e, null);
+  assert.equal(e.sigmaAdm, undefined);
+});

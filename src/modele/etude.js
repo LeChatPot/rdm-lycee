@@ -168,6 +168,36 @@ export function poserLiaison(e, idNoeud, type, valeur) {
   return l;
 }
 export function supprimerLiaison(e, id) { e.liaisons = e.liaisons.filter(function (l) { return l.id !== id; }); }
+/** Degré d'hyperstaticité de la poutre (flexion plane, efforts horizontaux ignorés).
+ *  RDM classique : h = nombre d'inconnues de liaison − nombre d'équations de la statique.
+ *  Inconnues : 1 par effort bloqué (v ou θ) ; équations : 2 (forces verticales, moments) + 1 par rotule.
+ *  degre < 0 : mécanisme ; 0 : isostatique ; > 0 : hyperstatique. */
+export function degreHyperstatique(e) {
+  var inconnues = 0, rotules = 0;
+  e.liaisons.forEach(function (l) {
+    var g = LIAISONS[l.type].groupe;
+    if (g === 'r') rotules += 1; else inconnues += g.length;
+  });
+  var equations = 2 + rotules;
+  return { inconnues: inconnues, equations: equations, degre: inconnues - equations };
+}
+/** Texte court pour la barre d'état. */
+export function texteHyperstatique(h) {
+  var d = h.inconnues + ' inconnue' + (h.inconnues > 1 ? 's' : '') + ', ' + h.equations + ' équations';
+  if (h.degre < 0) return 'mécanisme (' + d + ')';
+  if (h.degre === 0) return 'isostatique (' + d + ')';
+  return 'hyperstatique de degré ' + h.degre + ' (' + d + ')';
+}
+/** Contrainte admissible fixée par le cahier des charges (Pa) ; null ou vide : on compare à la limite du matériau. */
+export function poserContrainteAdmissible(e, s) {
+  if (s === null || s === undefined || s === '') { delete e.sigmaAdm; return; }
+  if (!(isFinite(s) && s > 0)) throw new Error('La contrainte admissible doit être un nombre positif.');
+  e.sigmaAdm = +s;
+}
+/** Contrainte à laquelle on compare : admissible si elle est fixée, sinon limite du matériau. */
+export function contrainteLimite(e) {
+  return e.sigmaAdm > 0 ? { valeur: e.sigmaAdm, nom: 'contrainte admissible' } : { valeur: e.materiau.sigmaE, nom: 'limite élastique' };
+}
 
 /* ---------------- charges ---------------- */
 /** Charge déjà présente au même endroit (elle sera modifiée, jamais doublée en cachette).
@@ -416,6 +446,7 @@ export function depuisFichier(texte) {
       r.affiche = idk[ch.affiche] || (r.combinaisons.some(function (m) { return m.id === ch.affiche; }) ? ch.affiche : r.actif);
     }
     if (o.alternance) poserAlternance(e, +o.alternance.q);
+    if (o.sigmaAdm) poserContrainteAdmissible(e, +o.sigmaAdm);
   } catch (err) { throw new Error('Le fichier est abîmé : ' + err.message); }
   return e;
 }
