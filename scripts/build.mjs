@@ -22,8 +22,17 @@ const MODULES = {
 
 /** Assemble les modules ES d'un dossier de src/ (imports et exports retirés). */
 function assembler(dossier) {
+  // tous les modules partagent une seule portée : deux noms de premier niveau identiques
+  // s'écraseraient sans bruit (une fonction en remplace une autre), d'où le refus
+  const vus = new Map();
   return MODULES[dossier].map(nom => {
-    const code = lire('src', dossier, nom).replace(/\r\n/g, '\n')
+    const brut = lire('src', dossier, nom).replace(/\r\n/g, '\n');
+    for (const m of brut.matchAll(/^(?:export\s+)?(?:function\s+(\w+)|(?:const|let|var|class)\s+(\w+))/gm)) {
+      const n = m[1] || m[2];
+      if (vus.has(n) && vus.get(n) !== nom) throw new Error(`Nom « ${n} » déclaré dans ${vus.get(n)} et dans ${nom} (page ${dossier}) : renomme l'un des deux.`);
+      vus.set(n, nom);
+    }
+    const code = brut
       .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')   // imports internes
       .replace(/^export\s+\{[^}]*\};?\s*$/gm, '')                      // réexportations
       .replace(/^export\s+default\s+\w+;?\s*$/gm, '')                  // export par défaut
@@ -77,7 +86,7 @@ export function construireSections() {
 }
 /** Produit la page Éléments finis autonome (dist/elements_finis.html). */
 export function construireEf() {
-  MODULES.ef = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/materiaux.js', '../moteur/sections.js', '../section/geometrie.js', '../section/maillage.js', '../section/maillage_mixte.js', '../section/etude.js', '../thermique/materiaux.js', 'solveur.js', 'elasticite.js', 'thermique.js', '../ossature/valeurs_propres.js', 'plaque.js', 'zones.js', 'etude.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/bandes.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/aide_clavier.js', 'app.js'];
+  MODULES.ef = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/placement.js', '../modele/texte_voix.js', '../moteur/materiaux.js', '../moteur/sections.js', '../section/geometrie.js', '../section/maillage.js', '../section/maillage_mixte.js', '../section/etude.js', '../thermique/materiaux.js', 'solveur.js', 'elasticite.js', 'cavite.js', 'thermique.js', '../ossature/valeurs_propres.js', 'plaque.js', 'zones.js', 'etude.js', 'index.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/bandes.js', '../interface/tableau_ab.js', '../interface/voix.js', '../interface/loupe.js', '../interface/aide_clavier.js', 'app.js'];
   const code = `(function () {\n'use strict';\n${assembler('ef')}\n})();\n`;
   if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code éléments finis');
   return lire('src', 'ef', 'index.html')
