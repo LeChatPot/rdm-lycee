@@ -10,6 +10,8 @@
    fk : résistance caractéristique en flexion (Pa).
    kmod, gammaM : coefficients pour la résistance de calcul
                   fd = kmod·fk/γM (kmod = 1 pour les matériaux non bois).
+   kdef : coefficient de fluage du bois (classe de service 1), donné
+          seulement quand la norme le fixe pour ce matériau.
    ------------------------------------------------------------------ */
 export const MATERIAUX = {
   S235: {
@@ -33,16 +35,18 @@ export const MATERIAUX = {
     source: 'NF EN 1993-1-1 (§3.2.6, tab. 3.1, γM0 = 1,0) ; ρ : NF EN 1991-1-1 annexe A'
   },
   C24: {
-    nom: 'Bois massif C24', E: 11000e6, rho: 420, fk: 24e6, kmod: 0.8, gammaM: 1.3,
+    nom: 'Bois massif C24', E: 11000e6, rho: 420, fk: 24e6, kmod: 0.8, gammaM: 1.3, kdef: 0.6,
     nomResistance: 'fm,k', indicatif: false,
+    // kdef = 0,6 (bois massif, classe de service 1) : NF EN 1995-1-1 tab. 3.2 ;
     // E0,mean = 11 000 MPa, fm,k = 24 MPa, ρmean = 420 kg/m³ : NF EN 338:2016 tab. 1 ;
     // kmod = 0,8 (classe de service 1 ou 2, charge de moyenne durée) : NF EN 1995-1-1 tab. 3.1 ;
     // γM = 1,3 (bois massif) : NF EN 1995-1-1 tab. 2.3.
     source: 'NF EN 338 (tab. 1) ; kmod et γM : NF EN 1995-1-1 (tab. 3.1 et 2.3)'
   },
   GL24h: {
-    nom: 'Lamellé-collé GL24h', E: 11500e6, rho: 420, fk: 24e6, kmod: 0.8, gammaM: 1.25,
+    nom: 'Lamellé-collé GL24h', E: 11500e6, rho: 420, fk: 24e6, kmod: 0.8, gammaM: 1.25, kdef: 0.6,
     nomResistance: 'fm,g,k', indicatif: false,
+    // kdef = 0,6 (bois lamellé-collé, classe de service 1) : NF EN 1995-1-1 tab. 3.2 ;
     // E0,g,mean = 11 500 MPa, fm,g,k = 24 MPa, ρg,mean = 420 kg/m³ : NF EN 14080:2013 tab. 5 ;
     // γM = 1,25 (lamellé-collé) : NF EN 1995-1-1 tab. 2.3.
     source: 'NF EN 14080 (tab. 5) ; kmod et γM : NF EN 1995-1-1'

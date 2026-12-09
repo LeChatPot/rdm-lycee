@@ -18,11 +18,11 @@
 import { MATERIAUX } from './materiaux.js';
 import { PROFILES, section } from './sections.js';
 import { calculer, degreHyperstatique } from './calcul.js';
-import { GAMMA, CATEGORIES_Q, combinaisonsNorme, combinerCharges } from './combinaisons.js';
+import { GAMMA, CATEGORIES_Q, combinaisonsNorme, combinerCharges, flecheFinaleBois } from './combinaisons.js';
 import { composantes, versGlobal, contraintesSection, axeNeutre, inertiesTournees, axesPrincipaux, tournerBord, versSection } from './deviee.js';
 
 export const version = '1.0.0';
-export { MATERIAUX, PROFILES, section, calculer, degreHyperstatique, composantes, versGlobal, contraintesSection, axeNeutre, inertiesTournees, axesPrincipaux, tournerBord, versSection, GAMMA, CATEGORIES_Q, combinaisonsNorme, combinerCharges };
+export { MATERIAUX, PROFILES, section, calculer, degreHyperstatique, composantes, versGlobal, contraintesSection, axeNeutre, inertiesTournees, axesPrincipaux, tournerBord, versSection, GAMMA, CATEGORIES_Q, combinaisonsNorme, combinerCharges, flecheFinaleBois };
 
-const MoteurRDM = { version, MATERIAUX, PROFILES, section, calculer, degreHyperstatique, composantes, versGlobal, contraintesSection, axeNeutre, inertiesTournees, axesPrincipaux, tournerBord, versSection, GAMMA, CATEGORIES_Q, combinaisonsNorme, combinerCharges };
+const MoteurRDM = { version, MATERIAUX, PROFILES, section, calculer, degreHyperstatique, composantes, versGlobal, contraintesSection, axeNeutre, inertiesTournees, axesPrincipaux, tournerBord, versSection, GAMMA, CATEGORIES_Q, combinaisonsNorme, combinerCharges, flecheFinaleBois };
 export default MoteurRDM;

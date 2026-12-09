@@ -14,6 +14,7 @@ import { creerHistorique } from './historique.js';
 import { EXEMPLES } from './exemples.js';
 import { manques, versMoteur, estMecanisme, estDeviee, resoudre, massePoutre, longueurReference, valeursEnUnPoint } from './resolution.js';
 import { optimiser, TYPES_OPTIMISER, CRITERES_OPTIMISER } from './optimiser.js';
+import { flecheFinale, essaiSection, kdefMateriau } from './verifications.js';
 import { construireNotice } from './notice.js';
 import { estFle, lireFle, ecrireFle, octetsFle } from './fichier_rdm7.js';
 import {
@@ -45,6 +46,7 @@ const ModeleRDM = {
   tailleTexte, echelle, couleursDessin, couleursInterface, nomsCouleurs, creerPlan, positionsAutour, traitRappel,
   nomLiaison, codeLiaison, decrireNoeud, decrireModele, decrireResultat, tableauxResultat, zonesDeSigne, legende, phraseCharge,
   bulleLiaison, bulleCharge, bulleNoeud, bulleCourbe, annoncer, ETAPES, etapeEnCours, pourVoix,
-  sectionDuFichier, comparerCriteres, texteEcart, bilanCriteres, optimiser, TYPES_OPTIMISER, CRITERES_OPTIMISER
+  sectionDuFichier, comparerCriteres, texteEcart, bilanCriteres, optimiser, TYPES_OPTIMISER, CRITERES_OPTIMISER,
+  flecheFinale, essaiSection, kdefMateriau
 };
 export default ModeleRDM;

@@ -168,3 +168,41 @@ test('export RDM 7 : la combinaison affichée est écrite', () => {
   const g = D.ecrireFle(D.etudeAffichee(e), 'solive.fle', '01/01/2027').split('\r\n');
   assert.equal(g[g.indexOf('$gpesanteur') + 1], (10 * 1.35).toFixed(3));
 });
+
+// ---------------------------------------------------------------------
+// Flèche finale du bois (fluage) et comparaison de sections (menu Outils).
+// Source : NF EN 1995-1-1, 2.2.3, expressions (2.2) à (2.5) :
+//   wfin = winst,G (1 + kdef) + winst,Q (1 + ψ2 kdef) ; kdef = 0,6 (bois massif,
+//   classe de service 1, tableau 3.2) ; ψ2 = 0,3 (NF EN 1990, tableau A1.1, cat. A).
+// Flèches instantanées : 5pL⁴/(384EI) (formule classique, voir en tête).
+// ---------------------------------------------------------------------
+test('flèche finale du bois : wG(1 + kdef) + wQ(1 + ψ2·kdef), au même endroit', () => {
+  assert.equal(M.MATERIAUX.C24.kdef, 0.6); assert.equal(M.MATERIAUX.GL24h.kdef, 0.6);
+  assert.equal(M.flecheFinaleBois(10, 4, 0.6), 12.4);
+  const { e } = solive(), w = D.flecheFinale(e), wG = fleche(G), wQ = fleche(Q);
+  assert.ok(w.disponible, w.raison);
+  proche(w.wfin, wG * 1.6 + wQ * (1 + 0.3 * 0.6));   // 18,0 mm pour la 75 × 175
+  proche(w.fInst, wG + wQ); proche(w.fQp, wG + 0.3 * wQ); proche(w.x, L / 2);
+  assert.equal(w.rapport, Math.floor(L / w.wfin));
+  assert.equal(e.chargement.affiche, e.chargement.cas[1].id, 'l’étude n’est pas modifiée');
+  // acier : pas de kdef dans la norme bois, rien n'est inventé
+  const a = solive().e; a.materiau = D.materiauBibliotheque('S235');
+  assert.equal(D.flecheFinale(a).disponible, false);
+  const s = D.etudeVide(); assert.equal(D.flecheFinale(s).disponible, false);
+});
+
+test('comparer des sections : flèche ELS, contrainte ELU, flèche finale, masse', () => {
+  const { e } = solive();
+  const r = D.essaiSection(e, { type: 'rect', b: 75, h: 200 }), I2 = 0.075 * 0.2 ** 3 / 12, W2 = 0.075 * 0.2 ** 2 / 6;
+  assert.equal(r.etat, 'ok', r.message);
+  proche(r.Iz, I2); proche(r.masse, 0.075 * 0.2 * 420 * L);
+  proche(r.fleche, 5 * 1260 * L ** 4 / (384 * E * I2));          // 9,28 mm
+  proche(r.sigma, 1836 * L ** 2 / 8 / W2);                        // 8,10 MPa
+  proche(r.wfin, 5 * L ** 4 / (384 * E * I2) * (360 * 1.6 + 900 * 1.18)); // 12,1 mm
+  assert.equal(e.section.h, 175, 'l’étude garde sa section');
+  // sans cas de charges : le chargement unique
+  const u = D.etudeVide(); D.creerNoeuds(u, [0, L]); u.materiau = D.materiauBibliotheque('C24'); u.section = { type: 'rect', b: 75, h: 175 };
+  u.noeuds.forEach(n => D.poserLiaison(u, n.id, 'appui')); D.poserRepartie(u, 'uniforme', u.noeuds[0].id, u.noeuds[1].id, -1260);
+  const v = D.essaiSection(u, { type: 'rect', b: 75, h: 175 });
+  proche(v.fleche, fleche(-1260)); proche(v.sigma, sigma(-1260)); assert.equal(v.wfin, null);
+});

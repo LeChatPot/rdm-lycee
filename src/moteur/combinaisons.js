@@ -92,3 +92,14 @@ export function combinerCharges(groupes) {
   });
   return liste.filter(function (c) { return GRANDEURS_CHARGE.some(function (k) { return c[k]; }); });
 }
+
+/** Flèche finale d'une poutre en bois (fluage), à partir de deux flèches instantanées :
+ *  fInst sous la combinaison ELS caractéristique (G + Q), fQp sous l'ELS quasi-permanente (G + ψ2·Q).
+ *  Source : NF EN 1995-1-1, 2.2.3, expressions (2.2) à (2.5) :
+ *    wfin = winst,G (1 + kdef) + winst,Q1 (1 + ψ2,1 kdef) + Σ winst,Qi (ψ0,i + ψ2,i kdef)
+ *         = winst(G + Q1 + Σ ψ0,i Qi) + kdef · winst(G + Σ ψ2,i Qi)   (comportement linéaire)
+ *         = fInst + kdef · fQp. */
+export function flecheFinaleBois(fInst, fQp, kdef) {
+  if (![fInst, fQp, kdef].every(isFinite) || kdef < 0) throw new Error('Flèche finale : données illisibles.');
+  return fInst + kdef * fQp;
+}
