@@ -279,6 +279,16 @@ for (const [nom, adresse, w, h, facile] of [['normal', '', 1366, 768, false], ['
   await p.click('#garderSection'); ok(await p.locator('#tableSections tbody tr').count() === 1, nom + ' : une section gardée');
   ok((await texte(p, '#tableSections')).includes('10,58 MPa'), nom + ' : σ ELU dans le tableau');
   await verifier('09_comparer'); await p.click('[data-action=fermer]');
+  // degré d'hyperstaticité dans la barre d'état (texte, pas de couleur)
+  ok((await texte(p, '#etat')).includes('isostatique (2 inconnues, 2 équations)'), nom + ' : la barre d’état dit isostatique');
+  // poids propre posé alors que G existe : avertissement du double compte, puis Annuler
+  if (!(await p.locator('[data-outil=poids_propre]').isVisible())) await p.click('#g-charges');
+  await p.click('[data-outil=poids_propre]'); ok((await message()).includes('compté deux fois'), nom + ' : avertissement poids propre déjà dans G');
+  await verifier('10_poids_propre'); await p.keyboard.press('Control+z');
+  // contrainte admissible du cahier des charges
+  await p.click('#g-materiau'); await p.fill('#boite [name=sigmaAdm]', '5'); await verifier('11_admissible_boite'); await p.click('[data-action=ok]');
+  ok((await message()).includes('Contrainte admissible dépassée'), nom + ' : contrainte admissible dépassée, ' + (await message()).slice(-80));
+  await verifier('12_admissible');
   Object.entries(defauts).forEach(([n, l]) => ok(false, nom + ' cas ' + n + ' : ' + l.join(' ; ')));
   if (!Object.keys(defauts).length) ok(true, nom + ' : cas de charges, rien de coupé, recouvert ou trop petit');
   await p.context().close();

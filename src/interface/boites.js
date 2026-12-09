@@ -86,7 +86,15 @@ export function boiteNoeud(app, { id, x }) {
 }
 
 /* ---------------- Matériau, section droite ---------------- */
-export function boiteMateriau(app) { boiteChoixMateriau({ materiau: app.etude.materiau, valider: m => app.modifier(e => { e.materiau = m; }) }); }
+export function boiteMateriau(app) {
+  // contrainte admissible du cahier des charges (ex. 200 MPa) : facultative, gardée si on change de matériau
+  const adm = html('div', { class: 'admissible' }, champ('sigmaAdm', 'Contrainte admissible (facultatif)', app.etude.sigmaAdm ? D.pourChamp(app.etude.sigmaAdm / 1e6) : '', 'MPa'),
+    html('p', { class: 'aide' }, 'Valeur du cahier des charges. Si elle est remplie, la barre de résultats compare la contrainte à cette valeur au lieu de la limite du matériau.'));
+  boiteChoixMateriau({ materiau: app.etude.materiau, apres: adm, valider: (m, bo) => {
+    const s = bo.querySelector('[name=sigmaAdm]').value.trim() === '' ? null : lire(bo, 'sigmaAdm', 'Contrainte admissible', { positif: true }) * 1e6;
+    app.modifier(e => { e.materiau = m; D.poserContrainteAdmissible(e, s); });
+  } });
+}
 export function boiteSection(app) {
   const s0 = app.etude.section, nd = app.etude.noeuds, choixNoeuds = nd.map((q, i) => [q.id, 'nœud ' + (i + 1) + '  (x = ' + app.aff.x.txt(q.x) + ')']);
   // comme dans RDM 7 : la première section va à toute la poutre, les suivantes du nœud origine au nœud extrémité

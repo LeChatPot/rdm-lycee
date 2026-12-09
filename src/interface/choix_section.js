@@ -23,7 +23,7 @@ export function boiteChoixMateriau(o) {
     champ('nom', 'Nom', m0.nom), champ('E', 'Module de Young E', D.pourChamp(m0.E / 1e6), 'MPa'),
     champ('rho', 'Masse volumique ρ', D.pourChamp(m0.rho), 'kg/m³'),
     champ('sigmaE', 'Limite élastique', D.pourChamp(m0.sigmaE / 1e6), 'MPa'),
-    o.alpha ? champ('alpha', 'Dilatation α (facultatif)', m0.alpha ? D.pourChamp(m0.alpha * 1e6) : '', '10⁻⁶/K') : null, source))];
+    o.alpha ? champ('alpha', 'Dilatation α (facultatif)', m0.alpha ? D.pourChamp(m0.alpha * 1e6) : '', '10⁻⁶/K') : null, source, o.apres || null))];
   const b = ouvrirBoite({
     id: 'materiau', titre: 'Matériau', large: true, corps,
     valider: bo => {

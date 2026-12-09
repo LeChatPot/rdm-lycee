@@ -5,6 +5,9 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 ## [Non publié]
 
 ### Ajouté
+- Flexion : la barre d'état dit si la poutre est **isostatique, hyperstatique (et de quel degré) ou un mécanisme**, avec le nombre d'inconnues de liaison et d'équations de la statique (2, plus 1 par rotule ; efforts horizontaux ignorés). Testé sur les cas classiques : deux appuis, console, poutre continue, bi-encastrée, poutre Gerber.
+- Flexion, boîte Matériau : **contrainte admissible du cahier des charges** (facultative, ex. 200 MPa). Si elle est remplie, la barre de résultats compare la contrainte à cette valeur au lieu de la limite du matériau, et dit quand elle est dépassée ; elle est gardée si on change de matériau, enregistrée dans le fichier et écrite dans la notice.
+- Flexion : avec des cas de charges, poser le **poids propre** prévient qu'il ne doit pas être compté deux fois si G comprend déjà le poids de la poutre.
 - Flexion, menu Outils : **flèche finale du bois (fluage)** dans la boîte « Cas de charges et combinaisons », repliée par défaut : w_fin = f(G + Q) + k_def · f(G + ψ2·Q) (NF EN 1995-1-1, 2.2.3), k_def = 0,6 pour le bois massif et le lamellé-collé (tableau 3.2) ; rien n'est calculé pour les autres matériaux.
 - Flexion, menu Outils : **Comparer des sections**. Garde la section actuelle, change-la, et compare I, masse, flèche ELS, L/f, σ ELU et flèche finale sous les mêmes charges ; « Utiliser » remet une section sur la poutre.
 - Flexion : avec des cas de charges, une liste **Chargement** dans la barre d'outils choisit le cas ou la combinaison affichés sans rouvrir la boîte.

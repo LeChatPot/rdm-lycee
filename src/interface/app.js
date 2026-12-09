@@ -180,7 +180,10 @@ function horsCombinaison() {
 function poserPoidsPropre() {
   app.choisirOutil(null);
   if (D.chargesDuCas(app.etude).some(c => c.type === 'poids_propre')) { app.signaler('Le poids propre est déjà pris en compte. Clique sur son texte, en haut à droite du dessin, pour le modifier ou le supprimer.', 'info'); return; }
-  app.essayer(e => D.poserPoidsPropre(e));
+  if (app.essayer(e => D.poserPoidsPropre(e)) === undefined || !app.etude.chargement) return;
+  // avec des cas de charges, G compte souvent déjà le poids des poutres : on prévient le double compte
+  const k = app.etude.chargement.cas.find(q => q.id === app.etude.chargement.actif);
+  app.signaler('Poids propre ajouté au cas ' + D.sigleCas(app.etude, k) + '. Si ta valeur de G compte déjà le poids de la poutre, retire-le : sinon il est compté deux fois.', 'attention');
 }
 
 /* ---------------- barres et menus ---------------- */
@@ -349,6 +352,7 @@ function afficher() {
   et.innerHTML = '';
   const pa = D.partiesSection(e), s = !e.section ? 'à choisir' : (pa.length > 1 ? pa.length + ' sections différentes' : M.section(pa[0].section).description.replace(/(\d)\.(\d)/g, '$1,$2')) + (e.orientation ? ', inclinée de ' + D.fr(e.orientation) + '°' : '');
   [['Nœuds', String(e.noeuds.length)], ['Matériau', e.materiau.nom], ['Section', s], ['Unités', app.aff.x.nom + ', ' + app.aff.force.nom + ', ' + app.aff.pente.nom + ', mm, MPa'], ['g', D.fr(e.g) + ' m/s²']]
+    .concat(e.liaisons.length ? [['Structure', D.texteHyperstatique(D.degreHyperstatique(e))]] : [])
     .concat(e.chargement ? [['Chargement', D.nomChargement(e)]] : [])
     .forEach(([a, b]) => et.append(html('span', {}, html('em', {}, a + ' : '), b)));
   afficherMessage();
@@ -384,16 +388,16 @@ function afficherMessage() {
     else if (r.deviee) texte = 'Calcul à jour (flexion déviée)' + ch + '.  Flèche totale maximale : ' + a.fleche.txt(x.f.max) + ' à x = ' + a.x.txt(x.f.xmax) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
       '   |   Mfz : ' + a.moment.txt(x.Mf.abs.val) + ', Mfy : ' + a.moment.txt(x.My.abs.val) +
       (r.deviee.materiaux ? '   |   Contraintes maximales : ' + r.deviee.materiaux.map(q => q.nom + ' : ' + a.contrainte.txt(q.max) + ' (' + q.nomF + ' = ' + D.fr(q.f / 1e6) + ' MPa)').join(', ')
-        : '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)');
+        : '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (' + D.contrainteLimite(e).nom + ' ' + D.fr(D.contrainteLimite(e).valeur / 1e6) + ' MPa)');
     else texte = 'Calcul à jour' + (r.alternance ? ' (q sur toutes les travées)' : '') + ch + '.  Flèche maximale : ' + a.fleche.txt(x.v.abs.val) + ' à x = ' + a.x.txt(x.v.abs.x) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
       '   |   Mf maximal : ' + a.moment.txt(x.Mf.abs.val) + ' à x = ' + a.x.txt(x.Mf.abs.x) +
-      '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)';
+      '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (' + D.contrainteLimite(e).nom + ' ' + D.fr(D.contrainteLimite(e).valeur / 1e6) + ' MPa)';
     genre = 'ok';
     if (r.alternance) texte += (affichage.reg.facile ? ' ' : '   |   ') + D.resumeAlternance(r, affichage.reg.facile ? null : a) + ', contrainte jusqu’à ' + a.contrainte.txt(r.alternance.sigmaMax) + (affichage.reg.facile ? '.' : '');
     if (r.alternanceRefusee) { texte += ' ' + r.alternanceRefusee; genre = 'attention'; }
     const trop = r.deviee && r.deviee.materiaux ? r.deviee.materiaux.find(q => q.max > q.f) : null;
     if (trop) { texte += (affichage.reg.facile ? ' ' : '. ') + trop.nom + ' : la contrainte dépasse ' + trop.nomF + '.'; genre = 'attention'; }
-    else if (!(r.deviee && r.deviee.materiaux) && Math.max(r.sigmaMax, r.alternance ? r.alternance.sigmaMax : 0) > e.materiau.sigmaE) { texte += (affichage.reg.facile ? ' ' : '. ') + 'La limite élastique est dépassée.'; genre = 'attention'; }
+    else if (!(r.deviee && r.deviee.materiaux) && Math.max(r.sigmaMax, r.alternance ? r.alternance.sigmaMax : 0) > D.contrainteLimite(e).valeur) { const nl = D.contrainteLimite(e).nom; texte += (affichage.reg.facile ? ' ' : '. ') + nl.charAt(0).toUpperCase() + nl.slice(1) + ' dépassée.'; genre = 'attention'; }
   } else if (r.etat === 'incomplet') { texte = r.message; genre = 'info'; }
   else { texte = r.message; genre = 'erreur'; }
   m.textContent = texte;
