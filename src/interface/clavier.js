@@ -30,7 +30,7 @@ export function deplacerSelection(e, sel, touche) {
 }
 /** Phrase qui décrit l'élément choisi. */
 export function decrireObjet(app, o) {
-  const e = app.etude, noms = D.nomsCouleurs(affichage.reg);
+  const e = app.affichee(), noms = D.nomsCouleurs(affichage.reg);
   if (o.genre === 'noeud') {
     const n = D.noeud(e, o.id), v = app.vue !== 'modele' && app.res.etat === 'ok' ? app.res.valeur(n.x) : null;
     return D.decrireNoeud(e, n) + (v && geo.diag ? '. ' + geo.diag.grandeur + ' = ' + geo.diag.aff.txt(v[geo.diag.cle]) : '');
@@ -39,7 +39,7 @@ export function decrireObjet(app, o) {
 }
 /** Point du dessin où se trouve l'élément (pour la loupe, la bulle et les menus). */
 export function pointObjet(app, o) {
-  const e = app.etude, id = o.genre === 'noeud' ? o.id : o.noeud;
+  const e = app.affichee(), id = o.genre === 'noeud' ? o.id : o.noeud;
   if (!id) return [geo.W / 2, 20];
   return [xPix(D.noeud(e, id).x), geo.yP > 0 ? geo.yP : geo.H / 2];
 }

@@ -214,3 +214,14 @@ svg .discret.petit { font-size: 11px; } .flecheCoupe { stroke: var(--courbe); st
 }
 @media (max-width: 1100px) { .agrandi .deux, .agrandi .trois { grid-template-columns: 1fr; } }
 @media print { html { font-size: 87.5% !important; } .selection { display: none; } }
+/* boîte Cas de charges et combinaisons (Flexion, menu Outils) */
+#boite[data-boite="cas"] .tableCas { border-collapse: collapse; width: 100%; margin-bottom: 0.5rem; }
+#boite[data-boite="cas"] .tableCas caption { text-align: left; font-weight: 600; padding: 0.3rem 0; }
+#boite[data-boite="cas"] .tableCas th, #boite[data-boite="cas"] .tableCas td { border: 1px solid var(--bord); padding: 0.25rem 0.45rem; text-align: left; }
+#boite[data-boite="cas"] .tableCas input:not([type=radio]), #boite[data-boite="cas"] .tableCas select { width: 100%; min-width: 7rem; }
+#boite[data-boite="cas"] .defile { overflow-x: auto; }
+#boite[data-boite="cas"] fieldset { border: 1px solid var(--bord); margin: 0.5rem 0; padding: 0.4rem 0.7rem; }
+#boite[data-boite="cas"] legend { font-weight: 600; padding: 0 0.3rem; }
+#boite[data-boite="cas"] .ligneChoix { display: block; padding: 0.2rem 0; }
+/* écran très étroit : les sept menus tiennent sur une ligne (le dessin garde sa hauteur) */
+@media (max-width: 600px) { #menus button { padding-left: 0.5rem; padding-right: 0.5rem; } }

@@ -5,7 +5,7 @@
    ===================================================================== */
 import M from '../moteur/index.js';
 import { fr, frCourt } from './nombres.js';
-import { LIAISONS, CHARGES, longueur, numero, partiesSection } from './etude.js';
+import { LIAISONS, CHARGES, longueur, numero, partiesSection, etudeAffichee, nomChargement } from './etude.js';
 import { travees } from './alternance.js';
 
 /** Lettre de chaque liaison ; le numéro est celui du nœud (A1 = appui du nœud 1). */
@@ -55,7 +55,9 @@ export function phraseCharge(e, c) {
 /** Description complète du modèle : une phrase par élément, de gauche à droite. */
 export function decrireModele(e) {
   if (e.noeuds.length < 2) return ['Aucune étude ouverte.'];
+  e = etudeAffichee(e); // cas de charges : les charges du cas ou de la combinaison affichés
   var t = ['Poutre de ' + enMetres(longueur(e)) + '.'];
+  if (e.chargement) t.push('Chargement affiché : ' + nomChargement(e) + '.');
   e.noeuds.forEach(function (n) { t.push(decrireNoeud(e, n) + '.'); });
   e.charges.filter(function (c) { return c.type !== 'force'; }).forEach(function (c) { t.push(phraseCharge(e, c) + '.'); });
   t.push('Matériau : ' + e.materiau.nom + '. Section : ' + (e.section ? nomSection(e) : 'à choisir') + '.');

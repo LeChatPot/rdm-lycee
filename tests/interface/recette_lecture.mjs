@@ -222,6 +222,63 @@ console.log('\nUne information à la fois, loupe, infobulles, voix');
   ok((await texte(p, '#b-lire')) === 'Arrêter la lecture', 'bouton : ' + await texte(p, '#b-lire')); await p.keyboard.press('v'); await p.waitForTimeout(50); ok((await texte(p, '#b-lire')) === 'Lire', 'V arrête la lecture');
   await c.close();
 }
+// ------------------------------------------------ cas de charges et combinaisons (menu Outils), TP 3
+console.log('\nCas de charges et combinaisons');
+for (const [nom, adresse, w, h, facile] of [['normal', '', 1366, 768, false], ['facile200', '?mode=facile&taille=200', 1366, 768, true], ['facile_etroit', '?mode=facile&fond=sombre', 800, 1280, true]]) {
+  const p = await ouvrir(w, h, adresse), defauts = {};
+  const verifier = async n => { await photo(p, prive, 'cas_' + nom + '_' + n); const d = await controler(p, facile); if (d.length) defauts[n] = d; };
+  const outils = async () => { await p.click('[data-menu="Outils"]'); await p.click('#menu button:has-text("Cas de charges")'); };
+  const message = async () => texte(p, '#message');
+  if (await p.locator('#b-nouvelle').isVisible()) await p.click('#b-nouvelle'); else { await p.click('[data-menu="Fichier"]'); await p.click('#menu button:has-text("Nouvelle étude")'); }
+  await p.fill('[name=x1]', '4.2'); await p.click('[data-action=ok]');
+  await p.click('#g-materiau'); await p.click('[data-code=C24]'); await p.click('[data-action=ok]');
+  await p.click('#g-section'); await p.click('[data-forme=rect]'); await p.fill('[name=b]', '75'); await p.fill('[name=h]', '175'); await p.click('[data-action=ok]');
+  await p.click('#g-liaisons'); await p.click('[data-outil=appui]'); await noeud(p, 1); await noeud(p, 2); await p.keyboard.press('Escape');
+  await outils(); await verifier('01_sans_cas'); await p.click('#creerCas'); await verifier('02_cas_crees');
+  ok(await p.locator('#boite .tableCas tbody tr').count() === 2, nom + ' : deux cas, G et Q'); await p.click('[data-action=fermer]');
+  const charges = async () => { if (!(await p.locator('[data-outil=uniforme]').isVisible())) await p.click('#g-charges'); await p.click('[data-outil=uniforme]'); };
+  await charges(); await p.fill('[name=p1]', '-360'); await p.click('[data-action=ok]');
+  ok((await texte(p, '#outil')).includes('dans le cas G'), nom + ' : l’outil dit dans quel cas va la charge'); await noeud(p, 1); await p.keyboard.press('Escape');
+  await outils(); await p.check('#boite [name=actif] >> nth=1'); await p.click('[data-action=fermer]');
+  await charges(); await p.fill('[name=p1]', '-900'); await p.click('[data-action=ok]'); await noeud(p, 1); await p.keyboard.press('Escape');
+  const mQ = await message();
+  ok(facile ? /9,9 mm/.test(mQ) : mQ.includes('−9,897 mm'), nom + ' : cas Q seul, ' + mQ.slice(0, 100));
+  await outils(); await verifier('03_boite'); if (nom === 'normal') await photo(p, cap, 'L06_cas_boite');
+  await p.check('#boite [name=affiche][value=ELS]'); await p.click('[data-action=fermer]');
+  const mE = await message();
+  ok(mE.includes('ELS caractéristique : G + Q') && (facile ? /13,9 mm/.test(mE) : mE.includes('−13,855 mm')), nom + ' : ELS sans ressaisie, ' + mE.slice(0, 110));
+  ok((await texte(p, '#dessin')).includes('Chargement : ELS caractéristique') && (await texte(p, '#dessin')).includes('1 260 N/m'), nom + ' : le dessin dit le chargement et montre −1 260 N/m');
+  await verifier('04_ELS'); if (nom === 'normal') await photo(p, cap, 'L05_cas_ELS');
+  await outils(); await p.check('#boite [name=affiche][value=ELU]'); await p.click('[data-action=fermer]');
+  const mU = await message();
+  ok(facile ? /ELU : 1,35 G \+ 1,5 Q/.test(mU) : mU.includes('10,58 MPa'), nom + ' : ELU, ' + mU.slice(0, 160));
+  await voir(p, 'Moment fléchissant'); await verifier('05_ELU_Mf');
+  // une charge d'une combinaison ne se modifie pas en cachette
+  await voir(p, 'Modèle'); await p.click('#dessin [data-charge]'); ok((await message()).includes('ses charges se modifient dans leur cas'), nom + ' : clic sur une charge de la combinaison');
+  // Annuler / Rétablir
+  await p.keyboard.press('Control+z'); ok((await message()).includes('ELS caractéristique'), nom + ' : Ctrl+Z revient à l’ELS');
+  await p.keyboard.press('Control+y'); ok((await message()).includes('ELU'), nom + ' : Ctrl+Y revient à l’ELU');
+  if (facile) {
+    if (!(await p.locator('#panneau').isVisible())) await p.click('#b-description');
+    ok((await texte(p, '#panneau')).includes('Chargement affiché : ELU : 1,35 G + 1,5 Q.'), nom + ' : la description dit le chargement');
+    await verifier('06_description');
+  }
+  Object.entries(defauts).forEach(([n, l]) => ok(false, nom + ' cas ' + n + ' : ' + l.join(' ; ')));
+  if (!Object.keys(defauts).length) ok(true, nom + ' : cas de charges, rien de coupé, recouvert ou trop petit');
+  await p.context().close();
+}
+{ // au clavier : menu Outils, boîte, choix de la combinaison
+  const p = await ouvrir(1366, 768, '?mode=facile'), T = k => p.keyboard.press(k);
+  await p.click('[data-menu="Fichier"]'); await p.click('#menu button:has-text("Exemples")'); await p.click('[data-exemple^="Poutre continue"]');
+  await p.evaluate(() => document.querySelector('[data-menu="Outils"]').focus()); await T('ArrowDown');
+  ok(await p.evaluate(() => document.activeElement.textContent.startsWith('Cas de charges')), 'clavier : flèche bas ouvre le menu Outils'); await T('Enter');
+  ok(await p.evaluate(() => document.activeElement.id === 'creerCas'), 'clavier : le bouton Créer les cas a le focus'); await T('Enter');
+  ok(await p.evaluate(() => document.activeElement.id === 'creerCas' || document.querySelector('#boite').contains(document.activeElement)), 'clavier : le focus reste dans la boîte');
+  await p.focus('#boite [name=affiche][value=ELU]'); await T('Space');
+  ok((await texte(p, '#message')).includes('ELU'), 'clavier : ELU choisi au clavier');
+  await T('Escape'); await p.context().close();
+}
+
 // ------------------------------------------------ dessins chargés, zoom du navigateur
 console.log('\nDessins chargés et zoom');
 for (const [nom, adresse, w, h] of [['facile', '?mode=facile', 1366, 768], ['facile200', '?mode=facile&taille=200', 1366, 768], ['normal', '', 1366, 768]]) {

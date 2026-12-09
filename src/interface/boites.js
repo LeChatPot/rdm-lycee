@@ -292,3 +292,58 @@ export function boiteValeur(app) {
   b.querySelector('[name=x]').addEventListener('input', maj);
   maj();
 }
+
+/* ---------------- cas de charges et combinaisons (menu Outils) ---------------- */
+const categoriesQ = () => Object.entries(M.CATEGORIES_Q).map(([k, c]) => [k, c.nom + ' (ψ0 = ' + D.fr(c.psi0) + ', ψ2 = ' + D.fr(c.psi2) + ')']);
+const AIDE_CAS = 'Les charges que tu poses vont dans le cas actif. Choisis ensuite le chargement à afficher : un cas seul, ou une combinaison. Coefficients de la norme NF EN 1990 : ELU 1,35 G + 1,5 Q (6.10), ELS G + Q (6.14b), ELS quasi-permanente G + ψ2·Q (6.16b), ψ du tableau A1.1 selon la catégorie. Les charges permanentes sont comptées défavorables.';
+export function boiteCas(app) {
+  const b = ouvrirBoite({ id: 'cas', titre: 'Cas de charges et combinaisons', large: true, sansOK: true, corps: [html('div', { id: 'listeCas' })] });
+  const erreur = b.querySelector('.erreur');
+  // chaque action passe par app.modifier : Annuler / Rétablir la couvrent ; le focus revient au même contrôle
+  const refaire = (f, info) => {
+    const cle = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.cle : null;
+    erreur.textContent = '';
+    try { const r = app.modifier(f); remplir(); if (info) erreur.textContent = info(r); } catch (err) { erreur.textContent = err.message; }
+    // le contrôle a disparu (cas créés, retirés, supprimés) : le focus va au cas actif
+    const q = (cle && b.querySelector('[data-cle="' + cle + '"]')) || b.querySelector('[name=actif]:checked') || b.querySelector('#creerCas');
+    if (q && b.open) q.focus();
+  };
+  function remplir() {
+    const e = app.etude, ch = e.chargement, z = b.querySelector('#listeCas');
+    if (!ch) {
+      z.replaceChildren(
+        html('p', {}, 'Pour l’instant, toutes les charges forment un seul chargement. Tu peux les séparer en deux cas : charges permanentes G et charges d’exploitation Q. Les charges déjà posées vont dans G.'),
+        liste('categorie', 'Catégorie des charges d’exploitation Q', categoriesQ(), 'A'),
+        html('p', {}, html('button', { type: 'button', id: 'creerCas', 'data-cle': 'creer', onclick: () => refaire(q => D.creerCasDeCharges(q, b.querySelector('[name=categorie]').value)) }, 'Créer les cas G et Q')),
+        e.alternance ? html('p', { class: 'aide' }, 'Retire d’abord la charge variable, travée par travée (palette Charges) : elle ne se combine pas avec les cas.') : null,
+        html('p', { class: 'aide' }, AIDE_CAS));
+      return;
+    }
+    const nb = k => { const n = D.chargesDuCas(e, k.id).length; return n + (n > 1 ? ' charges' : ' charge'); };
+    const lignesCas = ch.cas.map(k => html('tr', {},
+      html('td', {}, html('label', {}, html('input', { type: 'radio', name: 'actif', value: k.id, 'data-cle': 'actif-' + k.id, checked: k.id === ch.actif, onchange: () => refaire(q => D.choisirCasActif(q, k.id)) }), ' actif')),
+      html('th', { scope: 'row' }, D.sigleCas(e, k)),
+      html('td', {}, html('input', { value: k.nom, 'aria-label': 'Nom du cas ' + D.sigleCas(e, k), 'data-cle': 'nom-' + k.id, onchange: ev => refaire(q => D.modifierCasDeCharges(q, k.id, { nom: ev.currentTarget.value })) })),
+      html('td', {}, k.nature === 'Q'
+        ? html('select', { 'aria-label': 'Catégorie du cas ' + D.sigleCas(e, k), 'data-cle': 'cat-' + k.id, onchange: ev => refaire(q => D.modifierCasDeCharges(q, k.id, { categorie: ev.currentTarget.value })) },
+          categoriesQ().map(([v, t]) => html('option', { value: v, selected: v === k.categorie }, t)))
+        : 'permanentes'),
+      html('td', {}, nb(k)),
+      html('td', {}, html('button', { type: 'button', 'data-cle': 'suppr-' + k.id, disabled: ch.cas.length < 2, 'aria-label': 'Supprimer le cas ' + D.sigleCas(e, k) + ' et ses charges',
+        onclick: () => refaire(q => D.supprimerCasDeCharges(q, k.id), n => 'Cas supprimé' + (n ? ', avec ' + n + (n > 1 ? ' charges' : ' charge') : '') + '. Ctrl+Z pour revenir en arrière.') }, 'Supprimer'))));
+    const choix = (id, texte) => html('label', { class: 'ligneChoix' }, html('input', { type: 'radio', name: 'affiche', value: id, 'data-cle': 'aff-' + id, checked: id === ch.affiche, onchange: () => refaire(q => D.afficherChargement(q, id)) }), ' ' + texte);
+    z.replaceChildren(
+      html('div', { class: 'defile' }, html('table', { class: 'tableCas' }, html('caption', {}, 'Cas de charges'),
+        html('thead', {}, html('tr', {}, ['Cas actif', 'Sigle', 'Nom', 'Catégorie', 'Charges', 'Action'].map(t => html('th', { scope: 'col' }, t)))), html('tbody', {}, lignesCas))),
+      html('p', { class: 'boutonsCas' }, html('button', { type: 'button', id: 'ajouterG', 'data-cle': 'ajG', onclick: () => refaire(q => D.ajouterCasDeCharges(q, 'G')) }, 'Ajouter un cas G'), ' ',
+        html('button', { type: 'button', id: 'ajouterQ', 'data-cle': 'ajQ', onclick: () => refaire(q => D.ajouterCasDeCharges(q, 'Q', 'A')) }, 'Ajouter un cas Q')),
+      html('fieldset', { class: 'chargementAffiche' }, html('legend', {}, 'Chargement affiché et calculé'),
+        ch.cas.map(k => choix(k.id, 'Cas ' + D.sigleCas(e, k) + ' seul : ' + k.nom)), ch.combinaisons.map(m => choix(m.id, m.nom))),
+      html('p', {}, html('button', { type: 'button', id: 'retirerCas', 'data-cle': 'retirer', onclick: () => refaire(q => D.retirerCasDeCharges(q), () => 'Les charges de tous les cas sont réunies en un seul chargement. Ctrl+Z pour revenir en arrière.') }, 'Revenir à un seul chargement')),
+      html('p', { class: 'aide' }, AIDE_CAS));
+  }
+  remplir();
+  // premier contrôle utile : créer les cas, sinon le cas actif
+  const premier = b.querySelector('#creerCas') || b.querySelector('[name=actif]:checked');
+  if (premier) premier.focus();
+}

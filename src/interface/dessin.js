@@ -105,6 +105,7 @@ export function dessiner(ctx) {
   if (avecCharges) e.charges.forEach(c => { if (c.type === 'force') force(g, ctx, c); });
   const pp = e.charges.find(c => c.type === 'poids_propre');
   if (pp && avecCharges) poidsPropre(g, ctx, pp);
+  if (e.chargement) etiquetteChargement(g, ctx);
   noeuds(g, ctx, resultat);
   if (e.section && (e.orientation || (ctx.res && ctx.res.deviee))) encartCoupe(g, ctx, resultat ? Hs : H);
   attente.sort((a, b) => a[0] - b[0]).forEach(a => a[1]());
@@ -421,10 +422,17 @@ function encartCoupe(g, ctx, Hzone) {
 }
 function poidsPropre(g, ctx, c) {
   const bulle = D.bulleCharge(ctx.etude, c, D.nomsCouleurs(affichage.reg)), k = svg('g', { class: 'objet', 'data-charge': c.id, 'data-bulle': bulle }, g), x = geo.W - 14;
-  const t = 'Poids propre, g = ' + D.fr(ctx.etude.g) + ' m/s²', l = largeur(t, st.txt);
+  const t = 'Poids propre' + (c.coef !== undefined && c.coef !== 1 ? ' × ' + D.fr(c.coef) : '') + ', g = ' + D.fr(ctx.etude.g) + ' m/s²', l = largeur(t, st.txt);
   texteSvg(k, x, 20, t, { class: 'valeurCharge', 'text-anchor': 'end' });
   svg('rect', { x: x - l, y: 4, width: l + 4, height: 24, class: 'prise' }, k);
   plan.rect([x - l, 4, x + 4, 26]);
+}
+
+/** Cas de charges ou combinaison affiché (menu Outils), en haut à gauche : jamais caché. */
+function etiquetteChargement(g, ctx) {
+  const t = 'Chargement : ' + D.nomChargement(ctx.etude), l = largeur(t, st.txt);
+  texteSvg(g, 14, 20, t, { class: 'valeurCharge', id: 'nomChargement', 'data-bulle': 'texte : cas de charges ou combinaison affiché et calculé (menu Outils, Cas de charges et combinaisons)' });
+  plan.rect([10, 4, 18 + l, 26]);
 }
 
 /* ---------------- diagrammes ---------------- */

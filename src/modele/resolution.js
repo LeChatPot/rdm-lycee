@@ -3,7 +3,7 @@
    nœuds de l'étude. Le moteur n'est pas modifié. Module sans DOM.
    ===================================================================== */
 import M from '../moteur/index.js';
-import { longueur, numero, noeud, sectionElement, partiesSection, LIAISONS } from './etude.js';
+import { longueur, numero, noeud, sectionElement, partiesSection, LIAISONS, etudeAffichee } from './etude.js';
 import { avecNoeuds, avecCharge, enveloppeAlternance, resumeEnveloppe, travees } from './alternance.js';
 
 /** Ce qu'il reste à faire avant de pouvoir calculer (dans l'ordre de la démarche). */
@@ -105,6 +105,7 @@ export function estMecanisme(e) {
 
 /** Résout l'étude. Retourne { etat: 'incomplet' | 'mecanisme' | 'erreur' | 'ok', message, ... } */
 export function resoudre(e) {
+  e = etudeAffichee(e); // cas de charges : on calcule le cas ou la combinaison affichés
   var m = manques(e);
   if (m.length) return { etat: 'incomplet', manques: m, message: 'Pour calculer, il manque : ' + m.join(', ') + '.' };
   if (estDeviee(e)) { var d = resoudreDeviee(e); if (e.alternance && e.alternance.q && d.etat === 'ok') d.alternanceRefusee = 'La charge variable travée par travée n’est calculée qu’en flexion plane : elle n’est pas comptée ici.'; return d; }

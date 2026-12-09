@@ -6,7 +6,7 @@
    ===================================================================== */
 import M from '../moteur/index.js';
 import { afficheurs, fr, frCourt } from './nombres.js';
-import { longueur, decrireLiaison, decrireCharge, partiesSection } from './etude.js';
+import { longueur, decrireLiaison, decrireCharge, partiesSection, etudeAffichee, nomChargement, chargesDuCas, sigleCas } from './etude.js';
 import { phrasePrincipale, phraseMateriaux } from './description.js';
 
 export function construireNotice(e, res) {
@@ -30,7 +30,16 @@ export function construireNotice(e, res) {
     ]);
   });
   partie('Données – Liaisons', e.liaisons.length ? trier(e, e.liaisons).map(function (l) { return decrireLiaison(e, l); }) : ['Aucune liaison.']);
-  partie('Données – Charges', e.charges.length ? e.charges.map(function (c) { return decrireCharge(e, c, a); }) : ['Aucune charge.']);
+  if (e.chargement) {
+    // cas de charges : chaque cas, puis le chargement calculé (cas seul ou combinaison)
+    var brute = e;
+    partie('Données – Cas de charges', brute.chargement.cas.map(function (k) {
+      var l = chargesDuCas(brute, k.id);
+      return 'Cas ' + sigleCas(brute, k) + ' (' + k.nom + ') : ' + (l.length ? l.map(function (c) { return decrireCharge(brute, c, a); }).join(' ; ') : 'aucune charge') + '.';
+    }));
+    e = etudeAffichee(e);
+    partie('Données – Chargement calculé : ' + nomChargement(e), e.charges.length ? e.charges.map(function (c) { return decrireCharge(e, c, a); }).concat(['Coefficients de la norme NF EN 1990 (6.10, 6.14b, 6.16b ; ψ du tableau A1.1).']) : ['Aucune charge.']);
+  } else partie('Données – Charges', e.charges.length ? e.charges.map(function (c) { return decrireCharge(e, c, a); }) : ['Aucune charge.']);
   if (!res || res.etat !== 'ok') {
     partie('Résultats', [res ? res.message : 'Calcul non effectué.']);
     return n;

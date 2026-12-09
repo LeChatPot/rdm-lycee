@@ -328,7 +328,7 @@ export function nomChargement(e, id) {
   if (!e.chargement) return '';
   id = id || e.chargement.affiche;
   var k = e.chargement.cas.find(function (c) { return c.id === id; });
-  if (k) return 'cas ' + k.nom + ' (' + sigleCas(e, k) + ')';
+  if (k) return 'cas ' + sigleCas(e, k) + ' : ' + k.nom;
   var m = e.chargement.combinaisons.find(function (c) { return c.id === id; });
   return m ? m.nom : '';
 }
@@ -342,8 +342,8 @@ export function chargesDuCas(e, id) {
  *  ou celles de la combinaison affichée (cas multipliés par leur coefficient et additionnés).
  *  Sans cas de charges, l'étude elle-même. L'étude reçue n'est pas modifiée. */
 export function etudeAffichee(e) {
-  if (!e.chargement) return e;
-  var m = combinaisonAffichee(e), v = Object.assign({}, e);
+  if (!e.chargement || e.estAffichee) return e;
+  var m = combinaisonAffichee(e), v = Object.assign({}, e, { estAffichee: true });
   if (!m) v.charges = chargesDuCas(e, e.chargement.affiche);
   else v.charges = M.combinerCharges(Object.keys(m.coefs).map(function (k) { return { coef: m.coefs[k], charges: chargesDuCas(e, k) }; }))
     .map(function (c) { c.id = 'combinaison-' + c.id; return c; });

@@ -14,7 +14,7 @@ import { deplacerSelection, decrireObjet, pointObjet, objetsDessin, memeObjet } 
 import { annoncerTexte, montrerBulle, cacherBulle, clavierMenu } from './aide_clavier.js';
 import {
   boiteNouvelleEtude, boiteAbscisses, boiteNoeud, boiteMateriau, boiteSection, boiteOptimiser, boiteLiaison,
-  boiteForce, boiteRepartie, boitePesanteur, boiteAlternance, boiteValeur, boiteValeurLiaison, boiteValeurForce, boiteValeurRepartie
+  boiteForce, boiteRepartie, boitePesanteur, boiteAlternance, boiteValeur, boiteValeurLiaison, boiteValeurForce, boiteValeurRepartie, boiteCas
 } from './boites.js';
 
 const historique = D.creerHistorique(D.etudeVide());
@@ -35,12 +35,14 @@ const app = {
     try { return app.modifier(operation); } catch (err) { app.signaler(err.message); return undefined; }
   },
   signaler(texte, genre) { app.message = { texte, genre: genre || 'erreur' }; afficherMessage(); },
+  /** Étude telle qu'elle est dessinée et calculée : avec des cas de charges, le cas ou la combinaison affichés. */
+  affichee() { return D.etudeAffichee(app.etude); },
   /** Le panneau demandé par l'élève, sinon celui des réglages quand la place le permet. */
   panneauVisible() { return app.panneau === null ? affichage.reg.description && placePanneau() !== 'seul' : app.panneau; },
   actualiser() {
     app.etude = historique.courant();
     app.aff = D.afficheurs(app.etude.unites);
-    app.res = D.resoudre(app.etude);
+    app.res = D.resoudre(app.etude); // avec des cas de charges : le chargement affiché
     afficher();
     const x = app.res.extrema;
     prevenir({ type: 'etat', etude: JSON.stringify(app.etude), resume: app.res.etat === 'ok' ? { v: x.v.abs.val, Mf: x.Mf.abs.val, sigma: app.res.sigmaMax, taux: app.res.sigmaMax / app.etude.materiau.sigmaE, rapport: app.res.rapport ? app.res.rapport.n : null, masse: D.massePoutre(app.etude) } : null });
@@ -103,7 +105,7 @@ const OUTILS = {
   ajouter_noeud: { id: 'ajouter_noeud', nom: 'ajouter un nœud', attente: 'clique sur la poutre à l\'endroit voulu', cible: 'poutre', agir: x => boiteNoeud(app, { x }) },
   supprimer_noeud: { id: 'supprimer_noeud', nom: 'supprimer un nœud', attente: 'clique sur le nœud à supprimer', cible: 'noeud', agir: id => retirerNoeud(id) },
   supprimer_liaison: { id: 'supprimer_liaison', nom: 'supprimer une liaison', attente: 'clique sur la liaison à supprimer', cible: 'liaison', agir: id => app.essayer(e => D.supprimerLiaison(e, id)) },
-  supprimer_charge: { id: 'supprimer_charge', nom: 'supprimer une charge', attente: 'clique sur la charge à supprimer', cible: 'charge', agir: id => app.essayer(e => D.supprimerCharge(e, id)) },
+  supprimer_charge: { id: 'supprimer_charge', nom: 'supprimer une charge', attente: 'clique sur la charge à supprimer', cible: 'charge', agir: id => { if (!horsCombinaison()) app.essayer(e => D.supprimerCharge(e, id)); } },
   force: {
     id: 'force', nom: 'force nodale', attente: 'clique sur le nœud', cible: 'noeud',
     valeurDabord: suite => boiteValeurForce(app, v => suite(Object.assign(v, { texte: [v.Fy ? 'Fy = ' + app.aff.force.donnee(v.Fy) : '', v.Fz ? 'Fz = ' + app.aff.force.donnee(v.Fz) : '', v.Mz ? 'Mz = ' + app.aff.moment.donnee(v.Mz) : ''].filter(Boolean).join(', ') }))),
@@ -169,9 +171,15 @@ const PALETTES = {
     ['alternance', 'Charge variable, travée par travée', () => { app.choisirOutil(null); if (pret()) boiteAlternance(app); }],
     ['supprimer', 'Supprimer une charge', () => prendre('supprimer_charge')]] }
 };
+/** Une combinaison se regarde : ses charges se modifient dans leur cas. Vrai (et message) si une combinaison est affichée. */
+function horsCombinaison() {
+  const m = D.combinaisonAffichee(app.etude);
+  if (m) app.signaler('Tu regardes la combinaison ' + m.nom + ' : ses charges se modifient dans leur cas. Choisis un cas dans Outils, Cas de charges et combinaisons.', 'info');
+  return !!m;
+}
 function poserPoidsPropre() {
   app.choisirOutil(null);
-  if (app.etude.charges.some(c => c.type === 'poids_propre')) { app.signaler('Le poids propre est déjà pris en compte. Clique sur son texte, en haut à droite du dessin, pour le modifier ou le supprimer.', 'info'); return; }
+  if (D.chargesDuCas(app.etude).some(c => c.type === 'poids_propre')) { app.signaler('Le poids propre est déjà pris en compte. Clique sur son texte, en haut à droite du dessin, pour le modifier ou le supprimer.', 'info'); return; }
   app.essayer(e => D.poserPoidsPropre(e));
 }
 
@@ -210,6 +218,7 @@ const MENUS = [
   ['Résultats', () => ['modele'].concat(vuesDisponibles(app.res)).map(v => [v === 'modele' ? 'Modèle' : nomVue(v, app.res), () => app.montrerVue(v), '', app.vue === v])
     .concat([['Valeur en un point', valeurEnUnPoint]])],
   ['Optimiser', () => [['Optimiser la section droite…', optimiserSection]]],
+  ['Outils', () => [['Cas de charges et combinaisons…', () => { app.choisirOutil(null); if (pret()) boiteCas(app); }]]],
   ['Unités', () => [].concat(...Object.entries({ longueur: 'Abscisses', force: 'Forces', pente: 'Pentes' }).map(([g, nom]) =>
     Object.entries(D.UNITES[g]).map(([k, u]) => [nom + ' en ' + u.nom, () => app.essayer(e => { e.unites[g] = k; }), '', app.etude.unites[g] === k])))]
 ];
@@ -314,7 +323,9 @@ function afficher() {
   o.classList.toggle('actif', !!app.outil);
   o.innerHTML = '';
   if (app.outil) {
-    o.append(html('strong', {}, 'Outil : ' + app.outil.nom + (app.outil.valeur ? ' ' + app.outil.valeur.texte : '')), ' – ' + app.outil.attente + '. ', html('span', { class: 'fin' }, 'Échap ou clic droit pour arrêter.'),
+    // charge posée avec des cas de charges : on dit dans quel cas elle va
+    const k = e.chargement && etapeOutil(app.outil) === 'charges' && app.outil.id !== 'supprimer_charge' ? e.chargement.cas.find(q => q.id === e.chargement.actif) : null;
+    o.append(html('strong', {}, 'Outil : ' + app.outil.nom + (app.outil.valeur ? ' ' + app.outil.valeur.texte : '') + (k ? ', dans le cas ' + D.sigleCas(e, k) : '')), ' – ' + app.outil.attente + '. ', html('span', { class: 'fin' }, 'Échap ou clic droit pour arrêter.'),
       html('button', { type: 'button', id: 'arreter', onclick: () => app.choisirOutil(null) }, 'Arrêter'));
   } else if (affichage.reg.facile) o.append(html('strong', {}, 'Étape ' + (D.ETAPES.indexOf(etape) + 1) + ' sur 6, ' + DEMARCHE.find(q => q[0] === etape)[1]), ' : ' + (e.noeuds.length ? CONSIGNES[etape] : 'clique sur Nouvelle étude') + '.');
   else if (e.noeuds.length) o.append('Aucun outil. Choisis une étape à gauche, ou clique sur un nœud, une liaison ou une charge pour modifier ou supprimer.');
@@ -324,6 +335,7 @@ function afficher() {
   et.innerHTML = '';
   const pa = D.partiesSection(e), s = !e.section ? 'à choisir' : (pa.length > 1 ? pa.length + ' sections différentes' : M.section(pa[0].section).description.replace(/(\d)\.(\d)/g, '$1,$2')) + (e.orientation ? ', inclinée de ' + D.fr(e.orientation) + '°' : '');
   [['Nœuds', String(e.noeuds.length)], ['Matériau', e.materiau.nom], ['Section', s], ['Unités', app.aff.x.nom + ', ' + app.aff.force.nom + ', ' + app.aff.pente.nom + ', mm, MPa'], ['g', D.fr(e.g) + ' m/s²']]
+    .concat(e.chargement ? [['Chargement', D.nomChargement(e)]] : [])
     .forEach(([a, b]) => et.append(html('span', {}, html('em', {}, a + ' : '), b)));
   afficherMessage();
   // panneau Description
@@ -335,7 +347,7 @@ function afficher() {
   majBoutonLire();
   if (vis) remplirPanneau(app);
   // l'élément choisi au clavier existe encore ?
-  if (app.selection && !objetsDessin(e).some(q => memeObjet(q, app.selection))) app.selection = null;
+  if (app.selection && !objetsDessin(app.affichee()).some(q => memeObjet(q, app.selection))) app.selection = null;
   redessiner();
   // la palette et la consigne sont refaites : rendre le focus au même bouton
   if (cleFocus && !document.contains(fo)) { const q = cleFocus === 'arreter' ? $('#arreter') : $('[data-outil="' + cleFocus + '"]'); (q || $('#dessin')).focus({ preventScroll: true }); }
@@ -344,22 +356,22 @@ function redessiner() {
   dessiner(contexte());
   copierDessin();
 }
-function contexte() { return { etude: app.etude, res: app.res, vue: app.vue, outil: app.outil, aff: app.aff, etape: D.etapeEnCours(app.etude, app.palette || etapeOutil(app.outil), app.vue), selection: app.auClavier && document.activeElement === $('#dessin') ? app.selection : null }; }
+function contexte() { return { etude: app.affichee(), res: app.res, vue: app.vue, outil: app.outil, aff: app.aff, etape: D.etapeEnCours(app.etude, app.palette || etapeOutil(app.outil), app.vue), selection: app.auClavier && document.activeElement === $('#dessin') ? app.selection : null }; }
 /** Étape à laquelle appartient un outil. */
 function etapeOutil(o) { return o ? Object.keys(PALETTES).find(p => PALETTES[p].articles.some(a => a[0] === o.id || (a[0] === 'supprimer' && o.id === 'supprimer_' + p.replace(/s$/, '')))) : null; }
 function afficherMessage() {
-  const m = $('#message'), r = app.res, e = app.etude;
+  const m = $('#message'), r = app.res, e = app.etude, ch = e.chargement ? ' (' + D.nomChargement(e) + ')' : '';
   let texte = '', genre = '';
   if (app.message) { texte = app.message.texte; genre = app.message.genre; }
   else if (!e.noeuds.length) texte = '';
   else if (r.etat === 'ok') {
     const x = r.extrema, a = app.aff;
-    if (affichage.reg.facile) texte = 'Calcul à jour. ' + D.decrireResultat(e, r, app.vue === 'modele' ? (r.deviee ? 'f' : 'deformee') : app.vue)[0];
-    else if (r.deviee) texte = 'Calcul à jour (flexion déviée).  Flèche totale maximale : ' + a.fleche.txt(x.f.max) + ' à x = ' + a.x.txt(x.f.xmax) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
+    if (affichage.reg.facile) texte = 'Calcul à jour' + ch + '. ' + D.decrireResultat(app.affichee(), r, app.vue === 'modele' ? (r.deviee ? 'f' : 'deformee') : app.vue)[0];
+    else if (r.deviee) texte = 'Calcul à jour (flexion déviée)' + ch + '.  Flèche totale maximale : ' + a.fleche.txt(x.f.max) + ' à x = ' + a.x.txt(x.f.xmax) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
       '   |   Mfz : ' + a.moment.txt(x.Mf.abs.val) + ', Mfy : ' + a.moment.txt(x.My.abs.val) +
       (r.deviee.materiaux ? '   |   Contraintes maximales : ' + r.deviee.materiaux.map(q => q.nom + ' : ' + a.contrainte.txt(q.max) + ' (' + q.nomF + ' = ' + D.fr(q.f / 1e6) + ' MPa)').join(', ')
         : '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)');
-    else texte = 'Calcul à jour' + (r.alternance ? ' (q sur toutes les travées)' : '') + '.  Flèche maximale : ' + a.fleche.txt(x.v.abs.val) + ' à x = ' + a.x.txt(x.v.abs.x) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
+    else texte = 'Calcul à jour' + (r.alternance ? ' (q sur toutes les travées)' : '') + ch + '.  Flèche maximale : ' + a.fleche.txt(x.v.abs.val) + ' à x = ' + a.x.txt(x.v.abs.x) + (r.rapport ? ' (L/' + r.rapport.n + ')' : '') +
       '   |   Mf maximal : ' + a.moment.txt(x.Mf.abs.val) + ' à x = ' + a.x.txt(x.Mf.abs.x) +
       '   |   Contrainte maximale : ' + a.contrainte.txt(r.sigmaMax) + ' (limite élastique ' + D.fr(e.materiau.sigmaE / 1e6) + ' MPa)';
     genre = 'ok';
@@ -432,6 +444,7 @@ function menuObjet(c, ev) {
     e.liaisons.filter(l => l.noeud === n.id).forEach(l => { articles = articles.concat(articlesLiaison(l)); });
   } else if (c.liaison) articles = articlesLiaison(e.liaisons.find(l => l.id === c.liaison));
   else {
+    if (horsCombinaison()) return;
     const q = c.charge === 'alternance' ? { id: 'alternance', type: 'alternance' } : e.charges.find(x => x.id === c.charge), nom = q.type === 'alternance' ? 'charge variable, travée par travée' : D.CHARGES[q.type].nom.toLowerCase();
     articles = [['Modifier : ' + nom, () => {
       if (q.type === 'force') boiteForce(app, q.noeud, q);
@@ -483,12 +496,13 @@ function clavier(ev) {
 /** Dessin au clavier : flèches, Entrée, Suppr. */
 function clavierDessin(ev) {
   if (!app.etude.noeuds.length) return false;
-  if (/^(Arrow|Home$|End$)/.test(ev.key)) { choisirObjet(deplacerSelection(app.etude, app.selection, ev.key)); return true; }
+  if (/^(Arrow|Home$|End$)/.test(ev.key)) { choisirObjet(deplacerSelection(app.affichee(), app.selection, ev.key)); return true; }
   if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'Delete') return false;
-  if (!app.selection) { choisirObjet(deplacerSelection(app.etude, null, 'Home')); return true; }
-  const s = app.selection, o = app.outil, n = s.genre === 'noeud' ? s.id : objetsDessin(app.etude).find(q => memeObjet(q, s)).noeud;
+  if (!app.selection) { choisirObjet(deplacerSelection(app.affichee(), null, 'Home')); return true; }
+  const s = app.selection, o = app.outil, n = s.genre === 'noeud' ? s.id : objetsDessin(app.affichee()).find(q => memeObjet(q, s)).noeud;
   if (ev.key === 'Delete') {
     if (s.genre === 'noeud') retirerNoeud(s.id);
+    else if (s.genre === 'charge' && horsCombinaison()) return true;
     else app.essayer(e => (s.genre === 'liaison' ? D.supprimerLiaison : D.supprimerCharge)(e, s.id));
     return true;
   }
@@ -500,7 +514,7 @@ function clavierDessin(ev) {
     o.agir(+((l[i].x + l[i + 1].x) / 2).toPrecision(6));
   } else {
     const q = o.cible === 'liaison' ? app.etude.liaisons.find(x => x.id === s.id || (s.genre === 'noeud' && x.noeud === n))
-      : app.etude.charges.find(x => x.id === s.id || (s.genre === 'noeud' && x.noeud === n));
+      : app.affichee().charges.find(x => x.id === s.id || (s.genre === 'noeud' && x.noeud === n));
     if (q) o.agir(q.id); else app.signaler('Choisis ' + (o.cible === 'liaison' ? 'une liaison' : 'une charge') + ' avec les flèches haut et bas.', 'info');
   }
   return true;
@@ -534,7 +548,9 @@ function enregistrerFle() {
   if (!pret()) return;
   try {
     const nom = nomFichier() + '.fle';
-    telecharger(D.octetsFle(D.ecrireFle(app.etude, nom, new Date().toLocaleDateString('fr-FR'))), 'application/octet-stream', nom);
+    // RDM 7 – Flexion n'a pas de cas de charges : on écrit le chargement affiché (cas seul ou combinaison)
+    telecharger(D.octetsFle(D.ecrireFle(app.affichee(), nom, new Date().toLocaleDateString('fr-FR'))), 'application/octet-stream', nom);
+    if (app.etude.chargement) app.signaler('Étude enregistrée pour RDM 7 : ' + nom + ' (dossier Téléchargements), avec les charges de ' + D.nomChargement(app.etude) + '. RDM 7 – Flexion n’a pas de cas de charges : pour un autre chargement, affiche-le puis enregistre de nouveau.', 'info');
   } catch (err) { app.signaler(err.message); }
 }
 /** Image PNG du dessin, pour un compte rendu : les styles calculés sont recopiés dans le dessin. */
@@ -630,7 +646,7 @@ $('#dessin').addEventListener('mousemove', ev => {
   montrerBulle(q ? q.dataset.bulle : '', ev.clientX, ev.clientY);
 });
 $('#dessin').addEventListener('mouseleave', () => { lireSurvol(contexte(), -1, -1); cacherBulle(); });
-$('#dessin').addEventListener('focus', () => { if (app.auClavier && app.etude.noeuds.length) choisirObjet(app.selection || deplacerSelection(app.etude, null, 'Home')); });
+$('#dessin').addEventListener('focus', () => { if (app.auClavier && app.etude.noeuds.length) choisirObjet(app.selection || deplacerSelection(app.affichee(), null, 'Home')); });
 $('#dessin').addEventListener('blur', () => { cacherBulle(); if ($('#dessin .selection')) redessiner(); });
 // l'élève se sert-il du clavier ou de la souris ? (contour de l'élément choisi)
 document.addEventListener('keydown', ev => { if (/^(Tab|Enter| |Home|End|Arrow.*)$/.test(ev.key)) app.auClavier = true; }, true);
