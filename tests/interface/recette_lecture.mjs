@@ -234,7 +234,9 @@ for (const [nom, adresse, w, h, facile] of [['normal', '', 1366, 768, false], ['
   await p.click('#g-materiau'); await p.click('[data-code=C24]'); await p.click('[data-action=ok]');
   await p.click('#g-section'); await p.click('[data-forme=rect]'); await p.fill('[name=b]', '75'); await p.fill('[name=h]', '175'); await p.click('[data-action=ok]');
   await p.click('#g-liaisons'); await p.click('[data-outil=appui]'); await noeud(p, 1); await noeud(p, 2); await p.keyboard.press('Escape');
-  await outils(); await verifier('01_sans_cas'); await p.click('#creerCas'); await verifier('02_cas_crees');
+  await outils(); await verifier('01_sans_cas');
+  ok(!/\bnull\b/.test(await texte(p, '#boite')), nom + ' : la boîte n’affiche pas « null »');
+  await p.click('#creerCas'); await verifier('02_cas_crees');
   ok(await p.locator('#boite .tableCas tbody tr').count() === 2, nom + ' : deux cas, G et Q'); await p.click('[data-action=fermer]');
   const charges = async () => { if (!(await p.locator('[data-outil=uniforme]').isVisible())) await p.click('#g-charges'); await p.click('[data-outil=uniforme]'); };
   await charges(); await p.fill('[name=p1]', '-360'); await p.click('[data-action=ok]');

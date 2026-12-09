@@ -311,12 +311,13 @@ export function boiteCas(app) {
   function remplir() {
     const e = app.etude, ch = e.chargement, z = b.querySelector('#listeCas');
     if (!ch) {
-      z.replaceChildren(
+      // replaceChildren écrirait « null » en toutes lettres : on retire les éléments absents
+      z.replaceChildren(...[
         html('p', {}, 'Pour l’instant, toutes les charges forment un seul chargement. Tu peux les séparer en deux cas : charges permanentes G et charges d’exploitation Q. Les charges déjà posées vont dans G.'),
         liste('categorie', 'Catégorie des charges d’exploitation Q', categoriesQ(), 'A'),
         html('p', {}, html('button', { type: 'button', id: 'creerCas', 'data-cle': 'creer', onclick: () => refaire(q => D.creerCasDeCharges(q, b.querySelector('[name=categorie]').value)) }, 'Créer les cas G et Q')),
         e.alternance ? html('p', { class: 'aide' }, 'Retire d’abord la charge variable, travée par travée (palette Charges) : elle ne se combine pas avec les cas.') : null,
-        html('p', { class: 'aide' }, AIDE_CAS));
+        html('p', { class: 'aide' }, AIDE_CAS)].filter(Boolean));
       return;
     }
     const nb = k => { const n = D.chargesDuCas(e, k.id).length; return n + (n > 1 ? ' charges' : ' charge'); };

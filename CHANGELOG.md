@@ -33,6 +33,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 - Ossatures 3D : **flambement** (coefficients critiques, formes, effort normal critique et longueur de flambement de chaque poutre comprimée) et **modes propres** (fréquences, périodes, formes ; calculés même sans charge). Formes animées seulement à la demande. Exercices F7, F8, D3, D5 et D6 du manuel RDM – Ossatures retrouvés ; pour D5 et D6, mêmes fréquences que RDM 7 avec chaque maillage.
 
 ### Corrigé
+- Flexion, boîte « Cas de charges et combinaisons » : le mot « null » ne s’affiche plus sous le bouton « Créer les cas G et Q ».
 - Construction : deux modules d'une même page ne peuvent plus déclarer le même nom de premier niveau (l'un écrasait l'autre sans bruit) ; `npm run build` le refuse en nommant les deux fichiers.
 - Éléments finis : le bord d'une zone se lit sur toutes les couleurs de la carte (trait double, blanc puis noir tireté).
 - Boîtes de dialogue : dans un champ de plusieurs lignes (points d'un polygone), Entrée passe à la ligne et Ctrl+Entrée valide.
