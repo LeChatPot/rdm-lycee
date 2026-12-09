@@ -340,6 +340,7 @@ export function boiteCas(app) {
         html('button', { type: 'button', id: 'ajouterQ', 'data-cle': 'ajQ', onclick: () => refaire(q => D.ajouterCasDeCharges(q, 'Q', 'A')) }, 'Ajouter un cas Q')),
       html('fieldset', { class: 'chargementAffiche' }, html('legend', {}, 'Chargement affiché et calculé'),
         ch.cas.map(k => choix(k.id, 'Cas ' + D.sigleCas(e, k) + ' seul : ' + k.nom)), ch.combinaisons.map(m => choix(m.id, m.nom))),
+      detailsFluage(app),
       html('p', {}, html('button', { type: 'button', id: 'retirerCas', 'data-cle': 'retirer', onclick: () => refaire(q => D.retirerCasDeCharges(q), () => 'Les charges de tous les cas sont réunies en un seul chargement. Ctrl+Z pour revenir en arrière.') }, 'Revenir à un seul chargement')),
       html('p', { class: 'aide' }, AIDE_CAS));
   }
@@ -347,4 +348,60 @@ export function boiteCas(app) {
   // premier contrôle utile : créer les cas, sinon le cas actif
   const premier = b.querySelector('#creerCas') || b.querySelector('[name=actif]:checked');
   if (premier) premier.focus();
+}
+
+/** Flèche finale du bois (fluage), repliée par défaut : l'élève fait d'abord le calcul. */
+let fluageOuvert = false;
+function detailsFluage(app) {
+  const w = D.flecheFinale(app.etude), a = app.aff;
+  const corps = !w.disponible ? [html('p', {}, w.raison)] : [
+    html('p', {}, 'Flèche instantanée, ' + w.nomEls + ' : f = ' + a.fleche.txt(w.fInst) + '.'),
+    html('p', {}, 'Flèche sous l’ELS quasi-permanente (la part de la charge qui reste des années) : f_qp = ' + a.fleche.txt(w.fQp) + '.'),
+    html('p', {}, 'Coefficient de fluage du matériau : k_def = ' + D.fr(w.kdef) + ' (classe de service 1).'),
+    html('p', { id: 'resultatFluage' }, html('strong', {}, 'Flèche finale : w_fin = f + k_def × f_qp = ' + a.fleche.txt(w.wfin)), ' à x = ' + a.x.txt(w.x) + (w.rapport ? ' (L/' + w.rapport + ')' : '') + '.')];
+  return html('details', { class: 'fluage', id: 'fluage', open: fluageOuvert, ontoggle: ev => { fluageOuvert = ev.currentTarget.open; } }, html('summary', {}, 'Flèche finale du bois (fluage)'), corps,
+    html('p', { class: 'aide' }, 'NF EN 1995-1-1, 2.2.3 : w_fin = w_G (1 + k_def) + w_Q (1 + ψ2·k_def), c’est-à-dire f(G + Q) + k_def · f(G + ψ2·Q). k_def : tableau 3.2. Pour un autre matériau, la norme ne donne pas ce coefficient ici.'));
+}
+
+/* ---------------- comparer des sections (menu Outils) ---------------- */
+/** Sections gardées pour la comparaison : en mémoire, le temps de la séance (pas dans le fichier). */
+const sectionsGardees = [];
+const cleSection = s => JSON.stringify(s);
+export function boiteComparerSections(app) {
+  const b = ouvrirBoite({ id: 'comparer', titre: 'Comparer des sections', large: true, sansOK: true, corps: [html('div', { id: 'listeSections' })] });
+  const erreur = b.querySelector('.erreur');
+  function remplir() {
+    const e = app.etude, a = app.aff, z = b.querySelector('#listeSections'), actuelle = e.section && !Object.keys(e.troncons || {}).length ? e.section : null;
+    const avecCas = !!(e.chargement && e.chargement.combinaisons.length);
+    const lignes = (actuelle && !sectionsGardees.some(s => cleSection(s) === cleSection(actuelle)) ? [actuelle] : []).concat(sectionsGardees);
+    const essais = lignes.map(s => D.essaiSection(e, s));
+    const fluage = essais.some(r => r.wfin !== null);
+    const entetes = ['Section', 'I (cm⁴)', 'Masse (kg)', avecCas ? 'Flèche ELS' : 'Flèche', 'L/f', avecCas ? 'σ ELU' : 'σ max'].concat(fluage ? ['Flèche finale'] : []).concat(['Action']);
+    const ligne = (r, i) => {
+      const s = lignes[i], estActuelle = actuelle && cleSection(s) === cleSection(actuelle), gardee = sectionsGardees.some(q => cleSection(q) === cleSection(s));
+      const action = [];
+      if (!estActuelle) action.push(html('button', { type: 'button', 'data-cle': 'utiliser-' + i, onclick: () => { erreur.textContent = ''; try { app.modifier(q => D.poserSection(q, s)); remplir(); } catch (err) { erreur.textContent = err.message; } } }, 'Utiliser'), ' ');
+      if (gardee) action.push(html('button', { type: 'button', 'data-cle': 'retirer-' + i, 'aria-label': 'Retirer ' + r.nom + ' de la liste', onclick: () => { sectionsGardees.splice(sectionsGardees.findIndex(q => cleSection(q) === cleSection(s)), 1); remplir(); } }, 'Retirer'));
+      const v = r.etat === 'ok';
+      return html('tr', { class: estActuelle ? 'actuelle' : '' },
+        html('th', { scope: 'row' }, r.nom + (estActuelle ? ' (section actuelle)' : '')),
+        html('td', {}, D.frCourt(r.Iz * 1e8, 5)), html('td', {}, D.frCourt(r.masse, 3)),
+        html('td', {}, v ? a.fleche.txt(r.fleche) : '–'), html('td', {}, v && r.rapport ? 'L/' + r.rapport : '–'), html('td', {}, v ? a.contrainte.txt(r.sigma) : '–'),
+        fluage ? html('td', {}, r.wfin !== null ? a.fleche.txt(r.wfin) : '–') : null,
+        html('td', {}, action));
+    };
+    const peutGarder = actuelle && !sectionsGardees.some(s => cleSection(s) === cleSection(actuelle));
+    z.replaceChildren(...[
+      html('p', {}, 'Les charges, les appuis et le matériau restent ceux de l’étude ; seule la section change. ' + (avecCas ? 'Flèche : la plus forte des combinaisons ELS ; contrainte : la plus forte des combinaisons ELU.' : 'Les valeurs sont celles du chargement de l’étude.')),
+      lignes.length ? html('div', { class: 'defile' }, html('table', { class: 'tableCas', id: 'tableSections' }, html('caption', {}, 'Sections comparées'),
+        html('thead', {}, html('tr', {}, entetes.map(t => html('th', { scope: 'col' }, t)))), html('tbody', {}, essais.map(ligne))))
+        : html('p', {}, 'Choisis d’abord une section droite (une seule pour toute la poutre).'),
+      html('p', {}, html('button', { type: 'button', id: 'garderSection', disabled: !peutGarder, onclick: () => { sectionsGardees.push(actuelle); remplir(); b.querySelector('#garderSection').focus(); } }, 'Garder la section actuelle dans la liste')),
+      essais.some(r => r.etat !== 'ok') ? html('p', { class: 'aide' }, essais.find(r => r.etat !== 'ok').message) : null,
+      html('p', { class: 'aide' }, 'Pour ajouter une section : garde la section actuelle, ferme, change la section (étape Section), puis rouvre Outils, Comparer des sections. « Utiliser » remet une section sur la poutre (Ctrl+Z pour revenir en arrière).')
+    ].filter(Boolean));
+  }
+  remplir();
+  const p = b.querySelector('#garderSection:not([disabled])') || b.querySelector('[data-action=fermer]');
+  if (p) p.focus();
 }

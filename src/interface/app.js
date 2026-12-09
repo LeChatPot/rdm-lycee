@@ -14,7 +14,7 @@ import { deplacerSelection, decrireObjet, pointObjet, objetsDessin, memeObjet } 
 import { annoncerTexte, montrerBulle, cacherBulle, clavierMenu } from './aide_clavier.js';
 import {
   boiteNouvelleEtude, boiteAbscisses, boiteNoeud, boiteMateriau, boiteSection, boiteOptimiser, boiteLiaison,
-  boiteForce, boiteRepartie, boitePesanteur, boiteAlternance, boiteValeur, boiteValeurLiaison, boiteValeurForce, boiteValeurRepartie, boiteCas
+  boiteForce, boiteRepartie, boitePesanteur, boiteAlternance, boiteValeur, boiteValeurLiaison, boiteValeurForce, boiteValeurRepartie, boiteCas, boiteComparerSections
 } from './boites.js';
 
 const historique = D.creerHistorique(D.etudeVide());
@@ -218,7 +218,8 @@ const MENUS = [
   ['Résultats', () => ['modele'].concat(vuesDisponibles(app.res)).map(v => [v === 'modele' ? 'Modèle' : nomVue(v, app.res), () => app.montrerVue(v), '', app.vue === v])
     .concat([['Valeur en un point', valeurEnUnPoint]])],
   ['Optimiser', () => [['Optimiser la section droite…', optimiserSection]]],
-  ['Outils', () => [['Cas de charges et combinaisons…', () => { app.choisirOutil(null); if (pret()) boiteCas(app); }]]],
+  ['Outils', () => [['Cas de charges et combinaisons…', () => { app.choisirOutil(null); if (pret()) boiteCas(app); }],
+    ['Comparer des sections…', () => { app.choisirOutil(null); if (pret()) boiteComparerSections(app); }]]],
   ['Unités', () => [].concat(...Object.entries({ longueur: 'Abscisses', force: 'Forces', pente: 'Pentes' }).map(([g, nom]) =>
     Object.entries(D.UNITES[g]).map(([k, u]) => [nom + ' en ' + u.nom, () => app.essayer(e => { e.unites[g] = k; }), '', app.etude.unites[g] === k])))]
 ];
@@ -255,6 +256,9 @@ function construireBarres() {
     onmouseenter: () => { if (menuOuvert !== null) ouvrirMenu(i); }
   }, nom)));
   BARRE.forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: 'b-' + b[0], title: b[3] || false, onclick: b[2] }, b[1]) : html('span', { class: 'sep' })));
+  // chargement affiché (cas de charges créés dans Outils) : un seul choix, sans rouvrir la boîte
+  $('#barre').append(html('label', { id: 'choixChargement', hidden: true }, 'Chargement',
+    html('select', { id: 'selChargement', onchange: ev => app.essayer(q => D.afficherChargement(q, ev.currentTarget.value)) })));
   DEMARCHE.forEach(([nom, lib, f], i) => $('#gauche').append(html('button', { type: 'button', id: 'g-' + nom, onclick: f }, nom === 'resultats' ? null : icone(nom), html('span', {}, html('span', { class: 'rang' }, (i + 1) + ' '), lib))));
 }
 let menuOuvert = null;
@@ -285,6 +289,15 @@ function fermerMenus() {
 }
 
 /* ---------------- affichage ---------------- */
+/** Liste « Chargement » de la barre : cas seuls et combinaisons, visible seulement avec des cas de charges. */
+function majChoixChargement(e) {
+  const z = $('#choixChargement'), s = $('#selChargement'), ch = e.chargement;
+  z.hidden = !ch;
+  if (!ch) { s.replaceChildren(); return; }
+  const options = ch.cas.map(k => [k.id, 'Cas ' + D.sigleCas(e, k) + ' seul']).concat(ch.combinaisons.map(m => [m.id, m.nom]));
+  if (s.dataset.cle !== JSON.stringify(options)) { s.replaceChildren(...options.map(([v, t]) => html('option', { value: v }, t))); s.dataset.cle = JSON.stringify(options); }
+  s.value = ch.affiche;
+}
 function afficher() {
   const e = app.etude;
   if (app.vue !== 'modele' && app.res.etat !== 'ok') app.vue = 'modele';
@@ -305,6 +318,7 @@ function afficher() {
     $('#g-' + nom).classList.toggle('enCours', nom === etape);
     if (nom === etape) $('#g-' + nom).setAttribute('aria-current', 'step'); else $('#g-' + nom).removeAttribute('aria-current');
   });
+  majChoixChargement(e);
   $('#b-voir').textContent = 'Voir : ' + (app.vue === 'modele' ? 'Modèle' : nomVue(app.vue, app.res).replace('Contrainte, fibre', 'σ fibre')) + ' ▾';
   document.body.classList.toggle('sansEtude', !e.noeuds.length); document.body.classList.toggle('paletteOuverte', !!app.palette);
   // palette

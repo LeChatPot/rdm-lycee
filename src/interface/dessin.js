@@ -430,9 +430,12 @@ function poidsPropre(g, ctx, c) {
 
 /** Cas de charges ou combinaison affiché (menu Outils), en haut à gauche : jamais caché. */
 function etiquetteChargement(g, ctx) {
-  const t = 'Chargement : ' + D.nomChargement(ctx.etude), l = largeur(t, st.txt);
-  texteSvg(g, 14, 20, t, { class: 'valeurCharge', id: 'nomChargement', 'data-bulle': 'texte : cas de charges ou combinaison affiché et calculé (menu Outils, Cas de charges et combinaisons)' });
-  plan.rect([10, 4, 18 + l, 26]);
+  // une combinaison (ELU, ELS…) est encadrée, en couleur de réaction, et son nom le dit : jamais la couleur seule
+  const combi = !!D.combinaisonAffichee(ctx.etude);
+  const t = (combi ? 'Combinaison : ' : 'Chargement : ') + D.nomChargement(ctx.etude), l = largeur(t, st.txt);
+  if (combi) svg('rect', { x: 8, y: 3, width: l + 12, height: 25, class: 'cadreCombinaison' }, g);
+  texteSvg(g, 14, 20, t, { class: combi ? 'valeurCombinaison' : 'valeurCharge', id: 'nomChargement', 'data-bulle': 'texte : ' + (combi ? 'combinaison de cas, calculée par le logiciel' : 'cas de charges seul') + ', affiché et calculé (menu Outils, Cas de charges et combinaisons)' });
+  plan.rect([6, 2, 22 + l, 29]);
 }
 
 /* ---------------- diagrammes ---------------- */

@@ -249,7 +249,8 @@ for (const [nom, adresse, w, h, facile] of [['normal', '', 1366, 768, false], ['
   await p.check('#boite [name=affiche][value=ELS]'); await p.click('[data-action=fermer]');
   const mE = await message();
   ok(mE.includes('ELS caractéristique : G + Q') && (facile ? /13,9 mm/.test(mE) : mE.includes('−13,855 mm')), nom + ' : ELS sans ressaisie, ' + mE.slice(0, 110));
-  ok((await texte(p, '#dessin')).includes('Chargement : ELS caractéristique') && (await texte(p, '#dessin')).includes('1 260 N/m'), nom + ' : le dessin dit le chargement et montre −1 260 N/m');
+  ok((await texte(p, '#dessin')).includes('Combinaison : ELS caractéristique') && (await texte(p, '#dessin')).includes('1 260 N/m'), nom + ' : le dessin dit que c’est une combinaison et montre −1 260 N/m');
+  ok(await p.locator('#dessin .cadreCombinaison').count() === 1, nom + ' : la combinaison est encadrée (pas la couleur seule)');
   await verifier('04_ELS'); if (nom === 'normal') await photo(p, cap, 'L05_cas_ELS');
   await outils(); await p.check('#boite [name=affiche][value=ELU]'); await p.click('[data-action=fermer]');
   const mU = await message();
@@ -265,6 +266,19 @@ for (const [nom, adresse, w, h, facile] of [['normal', '', 1366, 768, false], ['
     ok((await texte(p, '#panneau')).includes('Chargement affiché : ELU : 1,35 G + 1,5 Q.'), nom + ' : la description dit le chargement');
     await verifier('06_description');
   }
+  // liste « Chargement » de la barre : même choix sans rouvrir la boîte
+  ok(await p.locator('#selChargement').isVisible(), nom + ' : la liste Chargement est dans la barre');
+  await p.selectOption('#selChargement', 'ELS'); ok((await message()).includes('ELS caractéristique'), nom + ' : la liste de la barre affiche l’ELS');
+  await verifier('07_liste_barre');
+  // flèche finale du bois, repliée
+  await outils(); ok(!(await p.locator('#resultatFluage').isVisible()), nom + ' : la flèche finale est repliée');
+  await p.click('#fluage summary'); ok((await texte(p, '#resultatFluage')).includes(facile ? '18,0' : '18,012 mm'), nom + ' : flèche finale 18,0 mm');
+  await verifier('08_fluage'); await p.click('[data-action=fermer]');
+  // comparer des sections
+  await p.click('[data-menu="Outils"]'); await p.click('#menu button:has-text("Comparer des sections")');
+  await p.click('#garderSection'); ok(await p.locator('#tableSections tbody tr').count() === 1, nom + ' : une section gardée');
+  ok((await texte(p, '#tableSections')).includes('10,58 MPa'), nom + ' : σ ELU dans le tableau');
+  await verifier('09_comparer'); await p.click('[data-action=fermer]');
   Object.entries(defauts).forEach(([n, l]) => ok(false, nom + ' cas ' + n + ' : ' + l.join(' ; ')));
   if (!Object.keys(defauts).length) ok(true, nom + ' : cas de charges, rien de coupé, recouvert ou trop petit');
   await p.context().close();

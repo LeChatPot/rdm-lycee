@@ -138,6 +138,8 @@ svg .valeurLiaison { fill: var(--liaison); font-size: 12px; }
 .enveloppe { fill: none; stroke: var(--courbe); stroke-width: 1.6; stroke-dasharray: 8 5; opacity: .85; } .facile .enveloppe { stroke-width: 2.6; }
 svg .valeurCharge { fill: var(--charge); } .remplCharge { fill: var(--charge); } .remplAxe { fill: var(--discret); } .remplReac { fill: var(--reaction); }
 svg .reaction { fill: var(--reaction); font-size: 12px; }
+svg .valeurCombinaison { fill: var(--reaction); font-weight: 600; } svg .cadreCombinaison { fill: none; stroke: var(--reaction); stroke-width: 1.5; }
+#choixChargement { display: inline-flex; align-items: center; gap: 0.286rem; } #choixChargement[hidden] { display: none; }
 .axe { stroke: var(--discret); } .fond { fill: var(--nuit); opacity: .8; }
 .separateur { stroke: var(--discret); opacity: .45; } svg .titreDiagramme { font-weight: 600; }
 /* flexion déviée : encart Coupe (section inclinée, verticale, direction de la flèche) */
@@ -215,6 +217,11 @@ svg .discret.petit { font-size: 11px; } .flecheCoupe { stroke: var(--courbe); st
 @media (max-width: 1100px) { .agrandi .deux, .agrandi .trois { grid-template-columns: 1fr; } }
 @media print { html { font-size: 87.5% !important; } .selection { display: none; } }
 /* boîte Cas de charges et combinaisons (Flexion, menu Outils) */
+#boite[data-boite="comparer"] .tableCas { border-collapse: collapse; width: 100%; margin-bottom: 0.5rem; }
+#boite[data-boite="comparer"] .tableCas caption { text-align: left; font-weight: 600; padding: 0.3rem 0; }
+#boite[data-boite="comparer"] .tableCas th, #boite[data-boite="comparer"] .tableCas td { border: 1px solid var(--bord); padding: 0.25rem 0.45rem; text-align: left; }
+#boite[data-boite="comparer"] tr.actuelle th { border-left: 4px solid var(--accent); }
+#boite[data-boite="cas"] details.fluage { border: 1px solid var(--bord); padding: 0.3rem 0.6rem; margin: 0.5rem 0; } #boite[data-boite="cas"] details.fluage summary { font-weight: 600; cursor: pointer; }
 #boite[data-boite="cas"] .tableCas { border-collapse: collapse; width: 100%; margin-bottom: 0.5rem; }
 #boite[data-boite="cas"] .tableCas caption { text-align: left; font-weight: 600; padding: 0.3rem 0; }
 #boite[data-boite="cas"] .tableCas th, #boite[data-boite="cas"] .tableCas td { border: 1px solid var(--bord); padding: 0.25rem 0.45rem; text-align: left; }
