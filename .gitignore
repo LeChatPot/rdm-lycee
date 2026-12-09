@@ -14,3 +14,7 @@ desktop.ini
 .idea/
 *.log
 __pycache__/
+# TP et corrigés des enseignants : uniquement sur le Drive, jamais dans le dépôt public
+docs/fiches/TP_*/
+*_Corrige.*
+*_Corrige_*
