@@ -54,6 +54,25 @@ test('pièce plane : disque chauffé dans un trou, ne perdant sa chaleur que par
   pres(-r.entrees.filter(e => e.b.cle.startsWith('2-')).reduce((a, e) => a + e.W, 0), P, 'chaleur rayonnée par le disque', 2e-3);
 });
 
+test('pièce plane : disque chauffé dans un trou, rayonnement et air immobile (lame d’air NF EN ISO 6946)', () => {
+  // même pièce ; l'air du trou échange 2·h_a avec chaque paroi, à la température Ta qui équilibre l'air :
+  // conductance de l'air G = 1 / (1/(2 h_a A1) + 1/(2 h_a A2)) en parallèle du rayonnement (Incropera, tableau 13.3)
+  const s = { contours: [rect(-100, -100, 200, 200), { type: 'cercle', x: 0, y: 0, r: 60, trou: true }, { type: 'cercle', x: 0, y: 0, r: 30 }] };
+  const m = mailler(s, 1200, 40000 - Math.PI * 2700), e1 = 0.8, e2 = 0.5, T2 = 20, Q = 1e5, r1 = 30, r2 = 60, ha = 2.5;
+  const trou = m.bord.filter(b => b.cle.startsWith('1-')), disque = m.bord.filter(b => b.cle.startsWith('2-'));
+  const imposees = [...new Set(trou.flatMap(b => [b.a, b.m, b.b]))].map(n => ({ n, T: T2 }));
+  const r = calculerThermique({ type: 'TH', maillage: m, lambda: 50, t: 1, Q, imposees, bords: trou.map(b => ({ b, eps: e2, cavite: true, ha })).concat(disque.map(b => ({ b, eps: e1, cavite: true, ha }))) });
+  assert.ok(r.ok, r.message);
+  const P = Q * Math.PI * r1 * r1 * 1e-9, A1 = 2 * Math.PI * r1 * 1e-6, A2 = 2 * Math.PI * r2 * 1e-6, G = 1 / (1 / (2 * ha * A1) + 1 / (2 * ha * A2));
+  const sortie = T1 => SIGMA * A1 * ((T1 + 273.15) ** 4 - (T2 + 273.15) ** 4) / (1 / e1 + r1 / r2 * (1 / e2 - 1)) + G * (T1 - T2);
+  let a = T2, b = T2 + 500; for (let i = 0; i < 200; i++) { const c = (a + b) / 2; if (sortie(c) > P) b = c; else a = c; }
+  const T1 = (a + b) / 2, n1 = [...new Set(disque.flatMap(b => [b.a, b.b]))];
+  pres(n1.reduce((s, n) => s + r.T[n], 0) / n1.length, T1, 'température de surface du disque');
+  pres(-r.entrees.filter(e => e.b.cle.startsWith('2-')).reduce((s, e) => s + e.W, 0), P, 'chaleur cédée par le disque', 2e-3);
+  // l'air ne garde rien : la paroi du trou reçoit ce que cède le disque
+  pres(r.entrees.filter(e => e.b.cle.startsWith('1-')).reduce((s, e) => s + e.W, 0), P, 'chaleur reçue par la paroi du trou', 2e-3);
+});
+
 test('cavité : refusée en révolution, et ne fixe pas la température à elle seule', () => {
   const s = { contours: [rect(0, 0, 100, 100), Object.assign(rect(30, 30, 40, 40), { trou: true })] }, m = mailler(s, 200, 8400);
   const cav = m.bord.filter(b => b.cle.startsWith('1-')).map(b => ({ b, eps: 0.9, cavite: true }));
@@ -83,9 +102,23 @@ test('page Éléments finis : rayonnement dans un trou, posé sur tout le trou, 
   // avec le rayonnement de l'alvéole, il passe nettement plus de chaleur que par la seule terre cuite
   assert.ok(W(R) > 1.5 * W(R2), W(R) + ' contre ' + W(R2));
   const l = E.lignesPlaque(e, R);
-  assert.ok(l.some(x => x[0] === 'Rayonnement à travers le trou 1'));
+  assert.ok(l.some(x => x[0] === 'Chaleur à travers le trou 1'));
+  const ray = l.find(x => x[0] === 'dont rayonnement'), air = l.find(x => x[0] === 'dont air de la lame');
+  assert.ok(ray && air, 'part du rayonnement et part de l’air');
   assert.ok(!l.some(x => x[0].startsWith('Chaleur reçue, côté 1–2 du trou')));
-  assert.match(E.phrasePlaque(e, R), /dont .* W rayonnés à travers le trou/);
+  assert.match(E.phrasePlaque(e, R), /dont .* W à travers le trou \(rayonnement et air\)/);
+  // une seule ligne par trou dans la description, qui donne h_a
+  const d = E.decrirePlaque(e).join(' ');
+  assert.equal(d.split('Rayonnement dans le trou 1').length, 2, d);
+  assert.match(d, /lame d'air de 160 mm \(h_a = 1,25 W/);
+  // sans l'air (d = 0), il passe moins de chaleur et le texte reprend « rayonnés »
+  const sansAir = E.EXEMPLES_EF[k].creer(); E.poserCharge(sansAir, 'cavite', '1-0s', { eps: 0.9, d: 0 });
+  const R3 = E.resoudrePlaque(sansAir); assert.ok(W(R3) < W(R) && W(R3) > W(R2));
+  assert.ok(E.lignesPlaque(sansAir, R3).some(x => x[0] === 'Rayonnement à travers le trou 1'));
+  assert.match(E.phrasePlaque(sansAir, R3), /dont .* W rayonnés à travers le trou/);
+  assert.throws(() => E.poserCharge(sansAir, 'cavite', '1-0s', { eps: 0.9, d: -5 }), /négative/);
+  // h_a de NF EN ISO 6946 (flux horizontal) : max(1,25 ; 0,025/d)
+  assert.equal(E.haLame(0), 0); assert.equal(E.haLame(160), 1.25); assert.ok(Math.abs(E.haLame(10) - 2.5) < 1e-12);
   // refus : bord extérieur, révolution, trou laissé ouvert
   assert.throws(() => E.poserCharge(sans, 'cavite', '0-0s', { eps: 0.9 }), /bord d'un trou/);
   assert.throws(() => E.poserCharge(sans, 'cavite', '1-0s', { eps: 1.2 }), /émissivité/);

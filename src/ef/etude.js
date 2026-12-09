@@ -151,7 +151,7 @@ export const CHARGES_EF = {
   force: { nom: 'Force en un point', sur: 'point', champs: [['Fx', 'Fx', 'N'], ['Fy', 'Fy', 'N']], aide: 'Fy négatif : vers le bas. Sous une force ponctuelle, la contrainte théorique est infinie.' },
   temperature: { nom: 'Température d\'un côté', sur: 'cote', champs: [['T', 'Température', '°C']], aide: 'La température se calcule dans toute la pièce (régime permanent).' },
   convection: { nom: 'Convection (air)', sur: 'cote', champs: [['h', 'Coefficient d\'échange h', 'W/(m²·K)'], ['Tf', 'Température de l\'air Tf', '°C']], aide: 'φ = h (Tf − T). Mur : h = 7,69 à l\'intérieur et 25 à l\'extérieur (NF EN ISO 6946 : Rsi = 0,13 et Rse = 0,04 m²·K/W).', famille: 'th' },
-  cavite: { nom: 'Rayonnement dans un trou', sur: 'cote', champs: [['eps', 'Émissivité ε des parois du trou (0 à 1)', '']], aide: 'Les parois du trou rayonnent les unes vers les autres (surfaces grises et diffuses, facteurs de forme calculés). Se pose d\'un coup sur tous les côtés du trou. Pièce plane seulement.', famille: 'th' },
+  cavite: { nom: 'Rayonnement dans un trou', sur: 'cote', champs: [['eps', 'Émissivité ε des parois du trou (0 à 1)', ''], ['d', 'Épaisseur de la lame d\'air dans le sens du flux (0 : air ignoré)', 'mm', 0]], aide: 'Les parois du trou rayonnent les unes vers les autres (surfaces grises et diffuses, facteurs de forme calculés). Avec une épaisseur d, l\'air immobile du trou conduit aussi la chaleur (NF EN ISO 6946, lame d\'air non ventilée, flux horizontal). Se pose d\'un coup sur tous les côtés du trou. Pièce plane seulement.', famille: 'th' },
   rayonnement: { nom: 'Rayonnement', sur: 'cote', champs: [['eps', 'Émissivité ε (0 à 1)', ''], ['Tinf', 'Température du milieu T∞', '°C']], aide: 'φ = ε σ (T∞⁴ − T⁴), températures en kelvins (T + 273,15), σ = 5,67·10⁻⁸ W/(m²·K⁴). Avec une convection sur le même côté, les deux s\'ajoutent. Le calcul se refait jusqu\'à ce que les températures ne bougent plus.', famille: 'th' },
   flux: { nom: 'Flux imposé', sur: 'cote', champs: [['q', 'Densité de flux q', 'W/m²']], aide: 'Positif : la chaleur entre dans la pièce. Un côté sans condition est isolé (flux nul).', famille: 'th' },
   source: { nom: 'Source en un point', sur: 'point', champs: [['P', 'Puissance P', 'W']], aide: 'Pièce plane : pour toute l\'épaisseur. Révolution : pour tout le tour.', famille: 'th' },
@@ -265,10 +265,11 @@ export function poserCharge(e, type, sur, v) {
   if (t.famille !== familleEf(e.type)) throw new Error('Cette charge ne va pas avec ce type de problème.');
   if (s.genre !== t.sur) throw new Error(t.sur === 'cote' ? 'Cette charge se pose sur un côté.' : 'Cette charge se pose sur un point.');
   var n = {};
-  t.champs.forEach(function (c) { var x = v[c[0]]; if (typeof x !== 'number' || !isFinite(x)) throw new Error('Il manque une valeur : ' + c[1] + '.'); n[c[0]] = x; });
+  t.champs.forEach(function (c) { var x = v[c[0]]; if ((x === undefined || x === '') && c[3] !== undefined) x = c[3]; if (typeof x !== 'number' || !isFinite(x)) throw new Error('Il manque une valeur : ' + c[1] + '.'); n[c[0]] = x; });
   if (type !== 'temperature' && Object.keys(n).every(function (k) { return n[k] === 0; })) throw new Error('La charge est nulle : écris une valeur.');
   if (type === 'convection' && !(n.h > 0)) throw new Error('Le coefficient d\'échange h doit être plus grand que 0.');
   if ((type === 'rayonnement' || type === 'cavite') && !(n.eps > 0 && n.eps <= 1)) throw new Error('L\'émissivité ε doit être entre 0 (exclu) et 1.');
+  if (type === 'cavite' && !(n.d >= 0)) throw new Error('L\'épaisseur de la lame d\'air ne peut pas être négative (0 : air ignoré).');
   if (type === 'rayonnement' && !(n.Tinf > -273.15)) throw new Error('La température du milieu doit être au-dessus du zéro absolu (−273,15 °C).');
   if (e.type === 'AXI' && (type === 'force' || type === 'repartie') && n.Fx) throw new Error('Pièce de révolution : une force horizontale n\'a pas de sens, utilise une pression.');
   if (type === 'cavite') {
@@ -287,6 +288,9 @@ export function poserCharge(e, type, sur, v) {
   e.compteur += 1; e.charges.push(Object.assign({ id: e.compteur, type: type, sur: sur }, n));
   return true;
 }
+/** Coefficient h_a (W/(m²·K)) de conduction-convection d'une lame d'air non ventilée d'épaisseur d (mm), flux horizontal :
+ *  h_a = max(1,25 ; 0,025/d), d en m (NF EN ISO 6946:2017, annexe D, lames d'air non ventilées). 0 si d = 0 ou absent (air ignoré). */
+export function haLame(d) { return d > 0 ? Math.max(1.25, 0.025 / (d * 1e-3)) : 0; }
 /** Clés des côtés du contour k. */
 function cotesTrou(e, k) { return supports(e).filter(function (q) { return q.genre === 'cote' && q.cle.split('-')[0] === String(k); }).map(function (q) { return q.cle; }); }
 export function supprimerCharge(e, id) {
@@ -489,16 +493,16 @@ function resoudreTh(e) {
   e.blocages.forEach(function (b) { noeudsDe(e, m, b.sur).forEach(function (i) { p.imposees.push({ n: i, T: b.v || 0 }); }); });
   e.charges.forEach(function (q) {
     if (q.type === 'source') { p.sources.push({ n: noeudsDe(e, m, q.sur)[0], P: q.P }); return; }
-    m.bord.forEach(function (b) { if (b.cle === q.sur) p.bords.push(q.type === 'cavite' ? { b: b, eps: q.eps, cavite: true, enceinte: +q.sur.split('-')[0] } : q.type === 'rayonnement' ? { b: b, eps: q.eps, Tinf: q.Tinf } : { b: b, h: q.type === 'convection' ? q.h : 0, Tf: q.type === 'convection' ? q.Tf : 0, q: q.type === 'flux' ? q.q : 0 }); });
+    m.bord.forEach(function (b) { if (b.cle === q.sur) p.bords.push(q.type === 'cavite' ? { b: b, eps: q.eps, cavite: true, enceinte: +q.sur.split('-')[0], ha: haLame(q.d) } : q.type === 'rayonnement' ? { b: b, eps: q.eps, Tinf: q.Tinf } : { b: b, h: q.type === 'convection' ? q.h : 0, Tf: q.type === 'convection' ? q.Tf : 0, q: q.type === 'flux' ? q.q : 0 }); });
   });
   var r = calculerThermique(p);
   if (!r.ok) return { ok: false, message: r.message, mouvements: [] };
   // chaleur reçue par chaque côté (W) et par m² de côté
-  var par = {}, vu = new Set(), N = m.noeuds;
-  r.entrees.forEach(function (z) { par[z.b.cle] = (par[z.b.cle] || 0) + z.W; });
+  var par = {}, parAir = {}, vu = new Set(), N = m.noeuds;
+  r.entrees.forEach(function (z) { par[z.b.cle] = (par[z.b.cle] || 0) + z.W; if (z.air) parAir[z.b.cle] = (parAir[z.b.cle] || 0) + z.W; });
   if (r.recu) e.blocages.forEach(function (b) { var W = 0; noeudsDe(e, m, b.sur).forEach(function (i) { if (!vu.has(i)) { vu.add(i); W += r.recu[i]; } }); par[b.sur] = (par[b.sur] || 0) + W; });
   var aire = function (cle) { var S = 0; m.bord.forEach(function (b) { if (b.cle !== cle) return; var A = N[b.a], B = N[b.b], l = Math.hypot(B.x - A.x, B.y - A.y) * 1e-3; S += l * (e.type === 'THA' ? 2 * Math.PI * (A.x + B.x) / 2 * 1e-3 : e.epaisseur * 1e-3); }); return S; };
-  var entrees = Object.keys(par).map(function (k) { var s = supportEf(e, k); return { sur: k, W: par[k], S: s && s.genre === 'cote' ? aire(k) : 0, cavite: e.charges.some(function (q) { return q.type === 'cavite' && q.sur === k; }) }; });
+  var entrees = Object.keys(par).map(function (k) { var s = supportEf(e, k); return { sur: k, W: par[k], S: s && s.genre === 'cote' ? aire(k) : 0, cavite: e.charges.some(function (q) { return q.type === 'cavite' && q.sur === k; }), Wair: parAir[k] || 0 }; });
   var R0 = { ok: true, famille: 'th', m: m, p: p, r: r, sing: sing, rayon: rayon, c: c, entrees: entrees, source: r.source, instants: r.histoire.map(function (h) { return h.t; }), instant: r.histoire.length - 1, nulle: false, precision: null };
   instantEf(R0, R0.instant);
   var vol = e.type === 'THA' ? 2 * Math.PI * c.A * c.x : c.A * e.epaisseur;
@@ -634,12 +638,16 @@ export function texteCharge(e, c) {
   if (c.type === 'temperature') return 'Température ' + fr(c.T) + ' °C, ' + ou;
   if (c.type === 'convection') return 'Convection h = ' + fr(c.h) + ' W/(m²·K), air à ' + fr(c.Tf) + ' °C, ' + ou;
   if (c.type === 'flux') return 'Flux ' + fr(c.q) + ' W/m², ' + ou;
-  if (c.type === 'cavite') return 'Rayonnement dans le trou, parois d\'émissivité ε = ' + fr(c.eps) + ', ' + ou;
+  if (c.type === 'cavite') return 'Rayonnement dans le ' + nomTrou(e, c.sur) + ', parois d\'émissivité ε = ' + fr(c.eps) + (c.d > 0 ? ', lame d\'air de ' + fr(c.d) + ' mm (h_a = ' + frCourt(haLame(c.d), 3) + ' W/(m²·K))' : ', air ignoré');
   if (c.type === 'rayonnement') return 'Rayonnement ε = ' + fr(c.eps) + ', milieu à ' + fr(c.Tinf) + ' °C, ' + ou;
   if (c.type === 'source') return 'Source ' + fr(c.P) + ' W, ' + ou;
   if (c.type === 'forceZ' || c.type === 'ligneZ') return (c.type === 'forceZ' ? 'Force ' : 'Force répartie ') + 'Fz = ' + fr(c.Fz) + ' N, ' + ou;
   return (c.type === 'force' ? 'Force ' : 'Force répartie ') + [c.Fx ? 'Fx = ' + fr(c.Fx) + ' N' : '', c.Fy ? 'Fy = ' + fr(c.Fy) + ' N' : ''].filter(Boolean).join(', ') + ', ' + ou;
 }
+/** « trou N » pour le côté sur d'un trou. */
+function nomTrou(e, sur) { var k = +String(sur).split('-')[0]; return 'trou ' + e.contours.slice(0, k + 1).filter(function (c) { return c.trou; }).length; }
+/** Charges à montrer : celles d'un même trou (rayonnement dans le trou) ne comptent qu'une fois. */
+export function chargesVues(e) { var vu = {}; return e.charges.filter(function (c) { if (c.type !== 'cavite') return true; var k = c.sur.split('-')[0]; if (vu[k]) return false; vu[k] = true; return true; }); }
 export function texteBlocage(e, b) { if (b.d === 'T') return nomSupport(e, b.sur) + ' : température imposée ' + fr(b.v || 0) + ' °C'; return nomSupport(e, b.sur) + ' : ' + BLOCAGES_EF[b.d][1] + (b.v ? ', déplacement imposé ' + fr(b.v) + ' mm' : ''); }
 export function decrirePlaque(e) {
   if (!e.contours.length || (e.contours[0].pts && !e.contours[0].pts.length)) return ['Aucune pièce dessinée.'];
@@ -650,7 +658,7 @@ export function decrirePlaque(e) {
   if (e.points.length) t.push('Points intérieurs : ' + e.points.map(function (p) { return nomSupport(e, 'i-' + p.id).slice(-1) + ' (' + mmE(p.x) + ' ; ' + mmE(p.y) + ')'; }).join(', ') + '.');
   var nl = { ela: ['Liaisons', 'Aucune liaison.'], th: ['Températures imposées', 'Aucune température imposée.'], pla: ['Appuis', 'Aucun appui.'] }[fa];
   t.push(e.blocages.length ? nl[0] + ' : ' + e.blocages.map(function (b) { return texteBlocage(e, b); }).join(' ; ') + '.' : nl[1]);
-  var ch = e.charges.map(function (c) { return texteCharge(e, c); });
+  var ch = chargesVues(e).map(function (c) { return texteCharge(e, c); });
   if (fa === 'th' && e.Q) ch.push('source dans la matière ' + fr(e.Q) + ' W/m³');
   if (fa === 'pla' && e.q && !e.modes) ch.push('charge sur toute la plaque ' + fr(e.q) + ' kN/m²');
   if (fa === 'th') ch.push(e.transitoire ? 'régime transitoire : ' + fr(e.transitoire.duree) + ' s en ' + fr(e.transitoire.pas) + ' pas, départ à ' + fr(e.transitoire.Ti) + ' °C' : 'régime permanent');
@@ -700,8 +708,12 @@ function wm2(W, S) { return S > 0 ? frCourt(W / S, 4) + ' W/m²' : ''; }
 /** Chaleur rayonnée d'une paroi à l'autre dans chaque trou : somme de ce que reçoivent ses côtés (W). */
 function rayonTrous(e, R0) {
   var par = {};
-  R0.entrees.forEach(function (z) { if (!z.cavite) return; var k = z.sur.split('-')[0]; par[k] = (par[k] || 0) + Math.max(z.W, 0); });
-  return Object.keys(par).map(function (k) { return { k: k, W: par[k], nom: 'trou ' + e.contours.slice(0, +k + 1).filter(function (c) { return c.trou; }).length }; });
+  R0.entrees.forEach(function (z) {
+    if (!z.cavite) return; var k = z.sur.split('-')[0], t = par[k] || (par[k] = { W: 0, ray: 0, air: 0 });
+    t.W += Math.max(z.W, 0); t.ray += Math.max(z.W - z.Wair, 0); t.air += Math.max(z.Wair, 0);
+  });
+  // air : la chaleur que l'air prend aux côtés chauds, rendue aux côtés froids (rayonnement de même)
+  return Object.keys(par).map(function (k) { var air = e.charges.some(function (q) { return q.type === 'cavite' && q.sur.split('-')[0] === k && q.d > 0; }); return { k: k, W: par[k].W, ray: par[k].ray, air: air ? par[k].air : 0, avecAir: air, nom: nomTrou(e, k) }; });
 }
 function lignesTh(e, R0) {
   var x = R0.ext, n4 = function (v) { return frCourt(Math.abs(v) < 1e-9 * (Math.abs(x.T.max) + Math.abs(x.T.min) + 1) ? 0 : v, 4); }, l = [];
@@ -711,7 +723,12 @@ function lignesTh(e, R0) {
   if (!e.transitoire) {
     var tot = 0;
     R0.entrees.forEach(function (z) { if (z.cavite) return; tot += z.W; l.push(['Chaleur reçue, ' + nomSupport(e, z.sur), n4(z.W) + ' W', z.S > 0 ? wm2(z.W, z.S) + (z.W < 0 ? ' (elle sort)' : '') : (z.W < 0 ? 'elle sort' : '')]); });
-    rayonTrous(e, R0).forEach(function (z) { l.push(['Rayonnement à travers le ' + z.nom, n4(z.W) + ' W', 'd\'une paroi du trou à l\'autre ; le trou n\'en garde rien']); });
+    rayonTrous(e, R0).forEach(function (z) {
+      if (!z.avecAir) { l.push(['Rayonnement à travers le ' + z.nom, n4(z.W) + ' W', 'd\'une paroi du trou à l\'autre ; le trou n\'en garde rien']); return; }
+      l.push(['Chaleur à travers le ' + z.nom, n4(z.W) + ' W', 'd\'une paroi du trou à l\'autre ; le trou n\'en garde rien']);
+      l.push(['dont rayonnement', n4(z.ray) + ' W', frCourt(100 * z.ray / (z.ray + z.air), 3) + ' %']);
+      l.push(['dont air de la lame', n4(z.air) + ' W', frCourt(100 * z.air / (z.ray + z.air), 3) + ' %, air immobile (NF EN ISO 6946)']);
+    });
     if (R0.source) { tot += R0.source; l.push(['Chaleur produite dans la pièce', n4(R0.source) + ' W', '']); }
     l.push(['Bilan', n4(Math.abs(tot) < 1e-7 * (Math.abs(R0.source) + R0.entrees.reduce(function (s, z) { return s + Math.abs(z.W); }, 0)) ? 0 : tot) + ' W', 'régime permanent : ce qui entre ressort']);
   }
@@ -768,7 +785,7 @@ function lignesPla(e, R0) {
 export function phrasePlaque(e, R0) {
   if (R0.famille === 'th') {
     var x = R0.ext, f = function (v) { return frCourt(v, 4); }, t = (e.transitoire ? 'À ' + fr(+R0.temps.toPrecision(6)) + ' s : t' : 'T') + 'empérature de ' + f(x.T.min) + ' à ' + f(x.T.max) + ' °C.', ent = R0.entrees.filter(function (z) { return z.W > 0 && !z.cavite; }).reduce(function (s, z) { return s + z.W; }, 0), tr = rayonTrous(e, R0);
-    if (!e.transitoire && ent > 0) t += ' Chaleur qui traverse la pièce : ' + f(ent) + ' W' + (tr.length ? ', dont ' + f(tr.reduce(function (a, z) { return a + z.W; }, 0)) + ' W rayonnés à travers ' + (tr.length > 1 ? 'les trous' : 'le trou') : '') + '.';
+    if (!e.transitoire && ent > 0) t += ' Chaleur qui traverse la pièce : ' + f(ent) + ' W' + (tr.length ? ', dont ' + f(tr.reduce(function (a, z) { return a + z.W; }, 0)) + (tr.some(function (z) { return z.avecAir; }) ? ' W à travers ' + (tr.length > 1 ? 'les trous' : 'le trou') + ' (rayonnement et air)' : ' W rayonnés à travers ' + (tr.length > 1 ? 'les trous' : 'le trou')) : '') + '.';
     return t;
   }
   if (R0.modal) {
@@ -866,5 +883,5 @@ export const EXEMPLES_EF = [
   { nom: 'Console qui vibre dans son plan', aide: 'Poutre d’acier S235 de 1 m × 100 mm, encastrée à gauche : deux modes de flexion, puis un mode de traction-compression.', creer: exemple('Console qui vibre dans son plan', 'rectangle', { L: 1000, H: 100 }, function (e) { poserBlocage(e, '0-3s', 'xy'); definirModesEf(e, { nb: 4 }); }) },
   { nom: 'Cylindre chauffé en deux matériaux', aide: 'Quart de cylindre plein de 1 m de rayon : cœur arrondi de 400 mm (λ = 10), gaine (λ = 1), chaleur produite dans toute la matière, bord à 0 °C. Solution exacte : 214 °C au centre.', famille: 'th', creer: exemple('Cylindre chauffé en deux matériaux', 'disque', { R: 1000 }, function (e) { e.type = 'TH'; e.epaisseur = 1000; thermo(e, 'Gaine', 1); e.Q = 1000; ajouterZoneEf(e, { forme: 'poly', pts: [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 400, r: 400 }, { x: 0, y: 400 }] }, { nom: 'Cœur', lambda: 10 }); poserBlocage(e, '0-2a', 'T', 0); }) },
   { nom: 'Bilame acier-aluminium chauffé', aide: 'Lame de 1 m : 10 mm d’acier dessous, 10 mm d’aluminium dessus, chauffée de 50 °C. L’aluminium se dilate plus : la lame se courbe (formule de Timoshenko).', creer: exemple('Bilame acier-aluminium chauffé', 'rectangle', { L: 1000, H: 20 }, function (e) { e.materiau = materiauEf('S235'); ajouterZoneEf(e, { x: 0, y: 10, b: 1000, h: 10 }, 'ALU'); poserBlocage(e, '0-p0', 'xy'); poserBlocage(e, '0-p1', 'y'); e.dT = 50; }) },
-  { nom: 'Bloc creux : lame d\'air qui rayonne', aide: 'Alvéole de 160 × 80 mm dans de la terre cuite (λ = 0,69 W/(m·K), Th-Bat 2020, fascicule Matériaux, § 2.2.4), 20 °C dedans, 0 °C dehors (NF EN ISO 6946 : Rsi = 0,13, Rse = 0,04 m²·K/W). Les parois de l\'alvéole rayonnent entre elles, ε = 0,9 (valeur indicative des matériaux de construction courants). L\'air de l\'alvéole n\'est pas compté.', famille: 'th', creer: exemple('Bloc creux : lame d\'air qui rayonne', 'cadre', { L: 200, H: 120, t: 20, r: 0 }, function (e) { e.type = 'TH'; e.epaisseur = 1000; thermo(e, 'Terre cuite (1700 à 1800 kg/m³)', 0.69); poserCharge(e, 'convection', '0-3s', { h: 7.69, Tf: 20 }); poserCharge(e, 'convection', '0-1s', { h: 25, Tf: 0 }); poserCharge(e, 'cavite', '1-0s', { eps: 0.9 }); }) },
+  { nom: 'Bloc creux : lame d\'air qui rayonne et conduit', aide: 'Alvéole de 160 × 80 mm dans de la terre cuite (λ = 0,69 W/(m·K), Th-Bat 2020, fascicule Matériaux, § 2.2.4), 20 °C dedans, 0 °C dehors (NF EN ISO 6946 : Rsi = 0,13, Rse = 0,04 m²·K/W). Les parois de l\'alvéole rayonnent entre elles, ε = 0,9 (valeur indicative des matériaux de construction courants), et l\'air immobile conduit : lame de 160 mm dans le sens du flux, h_a = 1,25 W/(m²·K) (NF EN ISO 6946, annexe D). Mets d = 0 pour voir la part de l\'air.', famille: 'th', creer: exemple('Bloc creux : lame d\'air qui rayonne et conduit', 'cadre', { L: 200, H: 120, t: 20, r: 0 }, function (e) { e.type = 'TH'; e.epaisseur = 1000; thermo(e, 'Terre cuite (1700 à 1800 kg/m³)', 0.69); poserCharge(e, 'convection', '0-3s', { h: 7.69, Tf: 20 }); poserCharge(e, 'convection', '0-1s', { h: 25, Tf: 0 }); poserCharge(e, 'cavite', '1-0s', { eps: 0.9, d: 160 }); }) },
 ];

@@ -96,6 +96,22 @@ export function calculerThermique(p) {
         var Tk = Math.pow(T4[k], 0.25), hk = d * SIGMA * (Tk * Tk + Ti * Ti) * (Tk + Ti);
         l.push(elementBord(o, function () { return hk; }, function (h) { return h * Tic; }));
       });
+      // air immobile du trou (NF EN ISO 6946, lame d'air non ventilée) : chaque côté échange avec l'air à Ta sous 2·h_a,
+      // ce qui met h_a entre deux faces égales ; Ta = moyenne des côtés pondérée par leur longueur, si bien que l'air
+      // ne garde rien : Σ 2 h_a L_k (T_k − Ta) = 0
+      var ha = E.o.filter(function (o) { return o.ha > 0; });
+      if (!ha.length) return;
+      var Lt = 0, Ta = 0;
+      ha.forEach(function (o) {
+        var l = [o.b.a, o.b.m, o.b.b], N = m.noeuds;
+        PB.forEach(function (g) {
+          var dx = 0, dy = 0, x = 0, t = 0;
+          for (var i = 0; i < 3; i++) { dx += g.d[i] * N[l[i]].x; dy += g.d[i] * N[l[i]].y; x += g.N[i] * N[l[i]].x; t += g.N[i] * Tc[l[i]]; }
+          var w = o.ha * g.w * Math.hypot(dx, dy) * poidsTh(p, x); Lt += w; Ta += w * t;
+        });
+      });
+      Ta /= Lt;
+      ha.forEach(function (o) { l.push(elementBord(Object.assign({}, o, { air: true }), function () { return 2 * o.ha; }, function (h) { return h * Ta; })); });
     });
     return l;
   }
@@ -193,7 +209,7 @@ export function calculerThermique(p) {
   // chaleur reçue aux nœuds imposés (régime permanent) : K·T − F
   var recu = null;
   if (!tr) { var KT = produit(1, 0, T); recu = new Float64Array(n); fixe.forEach(function (v, j) { recu[j] = KT[j] - Fn[j]; }); }
-  var entrees = el.filter(function (e) { return e.bord; }).map(function (e) { var W = 0; e.t.forEach(function (j, a) { var s = e.F[a]; e.t.forEach(function (q, b) { s -= e.K[a][b] * T[q]; }); W += s; }); return { b: e.bord.b, W: W }; });
+  var entrees = el.filter(function (e) { return e.bord; }).map(function (e) { var W = 0; e.t.forEach(function (j, a) { var s = e.F[a]; e.t.forEach(function (q, b) { s -= e.K[a][b] * T[q]; }); W += s; }); return e.bord.air ? { b: e.bord.b, W: W, air: true } : { b: e.bord.b, W: W }; });
   var fl = flux(p, m, T);
   return { ok: true, type: p.type, T: T, histoire: histoire, passages: passages, qx: fl.qx, qy: fl.qy, entrees: entrees, recu: recu, source: el.reduce(function (a, e) { return e.bord ? a : a + e.F.reduce(function (s, v) { return s + v; }, 0); }, 0) + (p.sources || []).reduce(function (a, s) { return a + s.P; }, 0), noeuds: n, triangles: m.tri.length };
 }
