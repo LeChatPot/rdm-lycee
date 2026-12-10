@@ -70,9 +70,10 @@ export const COULEURS = {
 };
 /** Couleurs de l'interface (texte, boutons, messages). */
 export const COULEURS_INTERFACE = {
-  normal: { fond: '#e9edf2', surface: '#ffffff', surface2: '#f6f8fa', bord: '#b4bfcc', texte: '#1c2733', gris: '#5b6978', inactif: '#95a1ae', accent: '#3e5c76', accentTexte: '#ffffff', accentClair: '#d5dfe9', consigne: '#ffe9a8', neutre: '#dfe6ee', ok: '#dff2e5', info: '#e3ecf7', attention: '#ffe9a8', erreurFond: '#fbdcd7', erreur: '#a1231b', focus: '#1d6fc4' },
-  clair: { fond: '#f2f2f2', surface: '#ffffff', surface2: '#ffffff', bord: '#333333', texte: '#000000', gris: '#2b2b2b', inactif: '#404040', accent: '#12314d', accentTexte: '#ffffff', accentClair: '#d6e4f2', consigne: '#ffe9a8', neutre: '#e6edf5', ok: '#e3eefb', info: '#e3eefb', attention: '#ffe9a8', erreurFond: '#ffffff', erreur: '#7d0d08', focus: '#0000c8' },
-  sombre: { fond: '#000000', surface: '#101010', surface2: '#101010', bord: '#ffffff', texte: '#ffffff', gris: '#e0e0e0', inactif: '#d6d6d6', accent: '#ffe45c', accentTexte: '#000000', accentClair: '#3a3a3a', consigne: '#3d3300', neutre: '#1c1c1c', ok: '#0a2440', info: '#0a2440', attention: '#3d3300', erreurFond: '#330000', erreur: '#ffd0c8', focus: '#ffffff' }
+  // style « Atelier » (crème, bleu roi), comme les diaporamas de formation ; fonce : texte d'un bouton choisi
+  normal: { fond: '#faf9f6', surface: '#ffffff', surface2: '#f7f5f0', bord: '#e3e0d8', bordFort: '#d6d2c8', texte: '#1c1f23', gris: '#5e636b', inactif: '#8a8e95', accent: '#2b50c8', accentTexte: '#ffffff', accentClair: '#e8eefb', fonce: '#1f3c9e', consigne: '#fff1c7', neutre: '#f1efe9', ok: '#e6f2ea', info: '#e8eefb', attention: '#fff1c7', erreurFond: '#fbe4e0', erreur: '#a1231b', focus: '#2b50c8' },
+  clair: { fond: '#f4f2ec', surface: '#ffffff', surface2: '#ffffff', bord: '#4a4740', bordFort: '#4a4740', texte: '#000000', gris: '#2e2d29', inactif: '#3d3b36', accent: '#1d3796', accentTexte: '#ffffff', accentClair: '#dce4fa', fonce: '#14286e', consigne: '#ffe9a8', neutre: '#ece9e1', ok: '#e3eafa', info: '#e3eafa', attention: '#ffe9a8', erreurFond: '#ffffff', erreur: '#7d0d08', focus: '#0b1f66' },
+  sombre: { fond: '#000000', surface: '#101010', surface2: '#101010', bord: '#ffffff', bordFort: '#ffffff', texte: '#ffffff', gris: '#e0e0e0', inactif: '#d6d6d6', accent: '#ffe45c', accentTexte: '#000000', accentClair: '#3a3a3a', fonce: '#ffe45c', consigne: '#3d3300', neutre: '#1c1c1c', ok: '#0a2440', info: '#0a2440', attention: '#3d3300', erreurFond: '#330000', erreur: '#ffd0c8', focus: '#ffffff' }
 };
 export const NOMS_COULEURS = {
   sombre: { poutre: 'blanc', noeud: 'jaune', liaison: 'violet', charge: 'orange', courbe: 'bleu' },

@@ -69,6 +69,15 @@ test('couleurs : contraste fort à 7:1 partout, dessin normal aussi, pas d\'oppo
   assert.ok(Math.abs(R.contraste('#000000', '#ffffff') - 21) < 1e-9);
 });
 
+test('couleurs : style « Atelier » de l\'affichage normal au niveau AA (WCAG 2.1, 1.4.3 : 4,5:1)', () => {
+  const p = R.COULEURS_INTERFACE.normal;
+  for (const t of ['texte', 'gris']) for (const f of ['fond', 'surface', 'surface2', 'accentClair', 'consigne', 'neutre', 'ok', 'info', 'attention']) assert.ok(R.contraste(p[t], p[f]) >= 4.5, `${t} sur ${f} : ${R.contraste(p[t], p[f])}`);
+  assert.ok(R.contraste(p.accentTexte, p.accent) >= 4.5, 'bouton principal');
+  assert.ok(R.contraste(p.fonce, p.accentClair) >= 4.5 && R.contraste(p.fonce, p.surface) >= 4.5, 'bouton choisi');
+  assert.ok(R.contraste(p.erreur, p.erreurFond) >= 4.5 && R.contraste(p.focus, p.surface) >= 3, 'erreur et focus');
+  for (const k of ['normal', 'clair', 'sombre']) assert.deepEqual(Object.keys(R.COULEURS_INTERFACE[k]).sort(), Object.keys(p).sort(), k + ' : mêmes noms de couleurs');
+});
+
 test('étiquettes : jamais l\'une sur l\'autre ni sur un trait, rappels qui ne croisent rien', () => {
   assert.equal(P.segmentTouche([0, 0, 10, 10], [-5, 5, 15, 5]), true); assert.equal(P.segmentTouche([0, 0, 10, 10], [-5, 11, 15, 11]), false); assert.equal(P.segmentTouche([0, 0, 10, 10], [2, 2, 3, 3]), true);
   let g = 12345; const alea = () => { g = (g * 1103515245 + 12345) % 2147483648; return g / 2147483648; };
