@@ -154,3 +154,25 @@ test('flux et surfaces froides', () => {
   assert.equal(surfacesFroides(r, b, 10).longueur, 0); pres(surfacesFroides(r, b, 18.5).longueur, 1, 1e-9, 'toute la face');
   const p = P.solutionsPont(EXEMPLES_PONT[0].etude())[0].blocs, q = calculerPont(p), s = surfacesFroides(q, p, 14); assert.ok(s.longueur > 0.02 && s.longueur < 0.6, 'autour de la liaison ' + s.longueur); s.segments.forEach(g => assert.ok(temperatureEn(q, p, (g[0] + g[2]) / 2, (g[1] + g[3]) / 2) <= 14 + 1e-6));
 });
+
+test('rupteur de pont thermique dans un plancher intermédiaire', () => {
+  const amb = { Ti: 19, Te: -5 }, l = LP.liaisonNeuve('plancher'), sans = LP.blocsLiaison(l, amb), r0 = calculerPont(sans);
+  // rupteur de même λ que la dalle : la coupe est physiquement la même, ψ identique
+  l.rupteur = [{ nom: 'Béton plein', e: 0.14, lambda: 2 }]; pres(calculerPont(LP.blocsLiaison(l, amb)).psi, r0.psi, 1e-9, 'rupteur en béton');
+  // rupteur idéal (l'isolant du mur prolongé) = dalle arrêtée à la face intérieure de l'isolant, posée à la main
+  l.rupteur = LP.rupteurNeuf(l.mur); assert.deepEqual(l.rupteur, [{ nom: 'Laine de roche', e: 0.14, lambda: 0.042 }]);
+  const main = sans.map(b => b.role === 'dalle' ? Object.assign({}, b, { x: 0.34, l: b.x + b.l - 0.34 }) : b), r1 = calculerPont(LP.blocsLiaison(l, amb));
+  pres(r1.psi, calculerPont(main).psi, 1e-9, 'rupteur idéal'); pres(r1.bilan, 0, 1e-7, 'bilan');
+  // ordre physique : l'isolation intérieure avec rupteur idéal rejoint l'isolation extérieure (0,057, voir plus haut)
+  assert.ok(r1.psi < 0.1 && r1.psi < r0.psi / 10 && r1.Tmin > r0.Tmin, r1.psi + ' ' + r1.Tmin);
+  // un rupteur plus conducteur fait un pont plus fort
+  l.rupteur = [{ nom: 'Rupteur', e: 0.08, lambda: 0.2 }]; const r2 = calculerPont(LP.blocsLiaison(l, amb)); assert.ok(r2.psi > r1.psi && r2.psi < r0.psi);
+  // étude : pose, retrait, fichier, limites
+  const e = P.etudePontVide(); P.choisirLiaison(e, 'plancher'); P.definirRupteur(e, 0, true); assert.equal(e.liaison.rupteur[0].e, 0.14);
+  assert.deepEqual(Object.keys(LP.paroisLiaison(e.liaison)), ['mur', 'dalle', 'rupteur']);
+  assert.throws(() => P.modifierCouchePont(e, 0, 'rupteur', 0, { nom: 'x', e: 0.6, lambda: 0.1 }), /500 mm au plus/);
+  P.modifierCouchePont(e, 0, 'rupteur', 0, { nom: 'Rupteur', e: 0.08, lambda: 0.2 }); assert.deepEqual(P.lireEtudePont(JSON.stringify(e)).liaison.rupteur, e.liaison.rupteur);
+  P.definirRupteur(e, 0, false); assert.equal(e.liaison.rupteur, undefined); assert.deepEqual(Object.keys(LP.paroisLiaison(e.liaison)), ['mur', 'dalle']);
+  P.choisirLiaison(e, 'angle'); assert.throws(() => P.definirRupteur(e, 0, true), /plancher intermédiaire/);
+  P.choisirLiaison(e, 'plancher'); P.remplacerParoi(e, 0, 'mur', [{ nom: 'Béton plein', e: 0.2, lambda: 2 }]); assert.throws(() => P.definirRupteur(e, 0, true), /pas d'isolant/);
+});

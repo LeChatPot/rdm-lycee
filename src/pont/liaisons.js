@@ -18,6 +18,18 @@ export const LIAISONS_PONT = {
   refend: { nom: 'Mur de refend et façade', parois: { mur: 'Façade', dalle: 'Refend' } },
   fenetre: { nom: 'Fenêtre dans un mur (tableau)', parois: { mur: 'Mur', dormant: 'Dormant de la fenêtre' } }
 };
+/** Parois réglables d'une liaison, rupteur compris quand il y en a un. */
+export function paroisLiaison(l) { return Object.assign({}, LIAISONS_PONT[l.type].parois, l.rupteur ? { rupteur: 'Rupteur de pont thermique' } : {}); }
+/** Le rupteur ne se pose que dans un plancher intermédiaire ; il coupe la dalle sur 0,5 m au plus. */
+export const RUPTEUR_MAX = 0.5;
+/** Rupteur idéal proposé : l'isolant du mur, prolongé dans la dalle (même matériau, même épaisseur).
+    Un rupteur réel contient des armatures : son λ équivalent est donné par son Avis technique. */
+export function rupteurNeuf(mur) {
+  var iso = mur.filter(estIsolant);
+  if (!iso.length) throw new Error('Le mur n\'a pas d\'isolant : un rupteur prolonge l\'isolant du mur dans la dalle.');
+  var e = Math.min(RUPTEUR_MAX, iso.reduce(function (t, c) { return t + c.e; }, 0));
+  return [{ nom: iso[0].nom, e: +e.toFixed(9), lambda: iso[0].lambda }];
+}
 /** Couche isolante au sens des Règles Th-Bat (λ ≤ 0,065 W/(m·K)). */
 export function estIsolant(c) { return c.lambda <= 0.065; }
 export function coucheBiblio(nom, e) {
@@ -94,6 +106,11 @@ export function blocsLiaison(l, amb) {
     murPlein(0, H);
     // la couche porteuse traverse l'isolant intérieur et s'appuie sur la couche porteuse du mur
     l.dalle.forEach(function (c, i) { y -= c.e; if (i === q) bloc(c, xs[kp], y, X - xs[kp], c.e, 'dalle'); else bloc(c, E, y, X - E, c.e, 'dalle'); });
+    // rupteur : coupe la couche porteuse de la dalle contre la face intérieure du mur porteur
+    if (l.rupteur && l.type === 'plancher') {
+      var yq = 1 + S - epaisseur(l.dalle.slice(0, q + 1)), xr = xs[kp] + mur[kp].e;
+      bloc(l.rupteur[0], xr, yq, Math.min(l.rupteur[0].e, RUPTEUR_MAX), l.dalle[q].e, 'rupteur');
+    }
     air('ext', -AIR, 0, AIR, H); air('int', E, 0, X - E, 1); air('int', E, 1 + S, X - E, 1);
   } else if (l.type === 'bas' || l.type === 'toiture') {
     // construit en plancher bas (l'extérieur dessous), puis retourné pour une toiture
@@ -139,5 +156,6 @@ export function lireLiaison(o) {
   var l = liaisonNeuve(o.type);
   Object.keys(LIAISONS_PONT[o.type].parois).forEach(function (k) { if (!o[k] || !o[k].length) throw new Error('une paroi est vide'); l[k] = o[k].map(coucheValide); });
   if (o.type === 'fenetre') l.retrait = o.retrait >= 0 ? +o.retrait : 0;
+  if (o.type === 'plancher' && o.rupteur && o.rupteur.length) { l.rupteur = [coucheValide(o.rupteur[0])]; if (l.rupteur[0].e > RUPTEUR_MAX) throw new Error('rupteur trop épais'); }
   return l;
 }

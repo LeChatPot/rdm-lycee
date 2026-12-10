@@ -5,7 +5,7 @@
    Module sans accès au DOM. Deux modes : « liaison » (liaison type dont on
    règle les couches, avec une variante B facultative) et « libre » (blocs).
    ===================================================================== */
-import { lireLiaison, liaisonNeuve, blocsLiaison, coucheValide, placerIsolant, positionIsolant } from './liaisons.js';
+import { lireLiaison, liaisonNeuve, blocsLiaison, coucheValide, placerIsolant, positionIsolant, rupteurNeuf, RUPTEUR_MAX } from './liaisons.js';
 
 export const FORMAT_PONT = 'rdm-lycee-pont';
 export function etudePontVide() { return { format: FORMAT_PONT, version: 2, titre: '', mode: 'liaison', liaison: null, variante: null, amb: { Ti: 19, Te: -5, HRi: 0.5 }, blocs: [], compteur: 0, reference: null }; }
@@ -57,7 +57,18 @@ export function ordonnerBloc(et, id, sens) {
 /* ---------------- liaison type ---------------- */
 function solution(et, k) { var l = k ? et.variante : et.liaison; if (!l) throw new Error('Choisis d\'abord une liaison.'); return l; }
 export function choisirLiaison(et, type) { et.mode = 'liaison'; et.liaison = liaisonNeuve(type); et.variante = null; et.blocs = []; }
-export function modifierCouchePont(et, k, paroi, i, couche) { solution(et, k)[paroi][i] = coucheValide(couche); }
+export function modifierCouchePont(et, k, paroi, i, couche) {
+  var c = coucheValide(couche);
+  if (paroi === 'rupteur' && c.e > RUPTEUR_MAX + 1e-12) throw new Error('Rupteur : ' + Math.round(RUPTEUR_MAX * 1000) + ' mm au plus (il coupe la dalle, il ne la remplace pas).');
+  solution(et, k)[paroi][i] = c;
+}
+/** Pose (actif) ou retire le rupteur d'un plancher intermédiaire. */
+export function definirRupteur(et, k, actif) {
+  var l = solution(et, k);
+  if (!actif) { delete l.rupteur; return; }
+  if (l.type !== 'plancher') throw new Error('Le rupteur se pose dans un plancher intermédiaire.');
+  l.rupteur = rupteurNeuf(l.mur);
+}
 export function ajouterCouchePont(et, k, paroi, couche) { solution(et, k)[paroi].push(coucheValide(couche)); }
 export function supprimerCouchePont(et, k, paroi, i) { var l = solution(et, k)[paroi]; if (l.length < 2) throw new Error('Il faut garder au moins une couche.'); l.splice(i, 1); }
 export function deplacerCouchePont(et, k, paroi, i, sens) {

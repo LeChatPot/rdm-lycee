@@ -12,10 +12,10 @@ import { TYPES_PAROI, SOURCE_RS } from '../thermique/paroi.js';
 import { pressionSaturante, pointDeRosee } from '../thermique/humidite.js';
 import { lireEtudeThermique } from '../thermique/etude.js';
 import { calculerPont, temperatureEn, isotherme, champFlux, surfacesFroides } from './calcul.js';
-import { LIAISONS_PONT, liaisonNeuve, blocsLiaison, cadreLiaison, nomBord, mursTypes, positionIsolant, depuisThermique, estIsolant } from './liaisons.js';
+import { LIAISONS_PONT, paroisLiaison, liaisonNeuve, blocsLiaison, cadreLiaison, nomBord, mursTypes, positionIsolant, depuisThermique, estIsolant } from './liaisons.js';
 import { comparerCriteres, texteEcart, bilanCriteres } from '../modele/criteres.js';
 import { tableauAB } from '../interface/tableau_ab.js';
-import { etudePontVide, garderReference, ajouterBloc, modifierBloc, supprimerBloc, ordonnerBloc, lireEtudePont, choisirLiaison, modifierCouchePont, ajouterCouchePont, supprimerCouchePont, deplacerCouchePont, remplacerParoi, isolerDe, definirRetrait, comparerVariante, definirAmbiancesPont, passerEnLibre, solutionsPont } from './etude.js';
+import { etudePontVide, garderReference, ajouterBloc, modifierBloc, supprimerBloc, ordonnerBloc, lireEtudePont, choisirLiaison, modifierCouchePont, ajouterCouchePont, supprimerCouchePont, deplacerCouchePont, remplacerParoi, isolerDe, definirRetrait, definirRupteur, comparerVariante, definirAmbiancesPont, passerEnLibre, solutionsPont } from './etude.js';
 import { EXEMPLES_PONT, zoneAir } from './exemples.js';
 
 const CLE = 'rdm-lycee-pont', TEINTES = ['#8fa3b8', '#c9b48a', '#d98f7a', '#7fb3a0', '#b59ac9', '#d6c36a'];
@@ -230,11 +230,11 @@ function boiteExemples() {
 }
 
 /* ---------------- dessin ---------------- */
-function clesTeintes() { return [...new Set(sols.flatMap(s => (s.liaison ? Object.keys(LIAISONS_PONT[s.liaison.type].parois).flatMap(p => s.liaison[p]) : s.blocs.filter(q => !q.air)).map(q => q.nom + q.lambda)))]; }
+function clesTeintes() { return [...new Set(sols.flatMap(s => (s.liaison ? Object.keys(paroisLiaison(s.liaison)).flatMap(p => s.liaison[p]) : s.blocs.filter(q => !q.air)).map(q => q.nom + q.lambda)))]; }
 function teinte(b) { return TEINTES[Math.max(0, clesTeintes().indexOf(b.nom + b.lambda)) % TEINTES.length]; }
 function etendue(blocs) { const m = (f, t) => f(...blocs.map(t)); return [m(Math.min, b => b.x), m(Math.max, b => b.x + b.l), m(Math.min, b => b.y), m(Math.max, b => b.y + b.h)]; }
 /** Numéro d'une couche dans la liste : mur d'abord, puis l'autre paroi. */
-function rangCouche(l, role, i) { return i + 1 + (role === 'mur' ? 0 : l.mur.length); }
+function rangCouche(l, role, i) { return i + 1 + (role === 'mur' ? 0 : l.mur.length + (role === 'rupteur' ? l.dalle.length : 0)); }
 function numero(s, b, i) { return s.liaison ? rangCouche(s.liaison, b.role, b.couche) : i + 1; }
 function dessiner() {
   const s = $('#dessin');
@@ -429,7 +429,7 @@ function afficherListes() {
   z.append(html('div', { class: 'ligne' }, html('button', { type: 'button', id: 'b-ambiances', onclick: boiteAmbiancesPont }, 'Air : ' + fr(et.amb.Ti) + ' °C, ' + fr(et.amb.HRi * 100) + ' % / ' + fr(et.amb.Te) + ' °C')));
   [et.liaison, et.variante].filter(Boolean).forEach((l, k) => {
     if (et.variante) z.append(html('h2', { class: 'solution' }, 'Solution ' + 'AB'[k]));
-    const P = LIAISONS_PONT[l.type].parois;
+    const P = paroisLiaison(l);
     Object.keys(P).forEach(p => z.append(tableCouches(l, k, p, P[p]), outilsParoi(l, k, p)));
   });
   z.append(html('div', { class: 'ligne' }, html('button', { type: 'button', id: 'b-liaisons', onclick: () => essayer(q => { q.liaison = null; q.variante = null; }) }, 'Changer de liaison'), html('button', { type: 'button', id: 'b-libre2', title: 'Garde la coupe A sous forme de blocs', onclick: () => essayer(q => passerEnLibre(q)) }, 'Dessin libre')));
@@ -443,8 +443,14 @@ function tableCouches(l, k, p, nom) {
 }
 function outilsParoi(l, k, p) {
   const o = html('div', { class: 'outils' });
+  if (p === 'rupteur') {
+    o.append(html('p', { class: 'aide' }, 'Le rupteur coupe la dalle contre le mur porteur. Proposé : l\'isolant du mur prolongé (rupteur idéal). Un rupteur réel contient des armatures : tape le λ équivalent de son Avis technique (clique son nom).'),
+      html('button', { type: 'button', 'data-rupteur': k + '-non', onclick: () => essayer(q => definirRupteur(q, k, false)) }, 'Retirer le rupteur'));
+    return o;
+  }
   if (p === 'dormant') { o.append('Retrait depuis l\'extérieur ', saisieMm('retrait-' + k, l.retrait, 'Retrait de la fenêtre en millimètres', (q, v) => definirRetrait(q, k, v), 0), ' mm'); return o; }
   o.append(html('button', { type: 'button', 'data-plus': k + '-' + p, onclick: () => boiteCouchePont(k, p) }, '+ Couche'), html('button', { type: 'button', 'data-reprendre': k + '-' + p, onclick: () => boiteMur(k, p) }, 'Reprendre une paroi'));
+  if (p === 'dalle' && l.type === 'plancher' && !l.rupteur) o.append(html('button', { type: 'button', 'data-rupteur': k + '-oui', title: 'Couper la dalle contre le mur porteur', onclick: () => essayer(q => definirRupteur(q, k, true)) }, '+ Rupteur'));
   if (p === 'mur' && l.mur.some(estIsolant)) o.append(html('span', { class: 'isoler' }, 'Isolant : ', ['int', 'ext'].map(c => html('button', { type: 'button', 'data-isoler': k + '-' + c, onclick: () => essayer(q => isolerDe(q, k, c)) }, c === 'int' ? 'intérieur' : 'extérieur'))));
   return o;
 }
@@ -479,7 +485,7 @@ function saisieMm(cle, v, nom, op, mini) {
 function menuCouche(ev, k, p, i) {
   const l = k ? et.variante : et.liaison, c = l[p][i], a = [['Modifier : ' + c.nom, () => boiteCouchePont(k, p, i)]];
   ev.stopPropagation();
-  if (p !== 'dormant') {
+  if (p !== 'dormant' && p !== 'rupteur') {
     if (i > 0) a.push(['Déplacer vers l\'intérieur', () => essayer(q => deplacerCouchePont(q, k, p, i, -1))]);
     if (i < l[p].length - 1) a.push(['Déplacer vers l\'extérieur', () => essayer(q => deplacerCouchePont(q, k, p, i, 1))]);
     a.push(['Supprimer : ' + c.nom, () => essayer(q => supprimerCouchePont(q, k, p, i))]);
@@ -591,7 +597,7 @@ function ligneNotice(l, t) { return html('tr', {}, l.map(v => html(t || 'td', {}
 function donneesNotice(s) {
   if (!s.liaison) return html('section', {}, html('h2', {}, 'Blocs'), html('table', {}, html('thead', {}, ligneNotice(['Bloc', 'x (mm)', 'y (mm)', 'largeur (mm)', 'hauteur (mm)', 'Donnée'], 'th')),
     html('tbody', {}, et.blocs.map((b, i) => ligneNotice([(i + 1) + '. ' + b.nom, fr(b.x * 1000), fr(b.y * 1000), fr(b.l * 1000), fr(b.h * 1000), b.air ? 'T = ' + fr(b.T) + ' °C, Rs = ' + fr(b.Rs) : 'λ = ' + fr(b.lambda)])))));
-  const P = LIAISONS_PONT[s.liaison.type].parois;
+  const P = paroisLiaison(s.liaison);
   return html('section', {}, html('h2', {}, 'Couches'), html('p', {}, 'Air intérieur ' + fr(et.amb.Ti) + ' °C, humidité ' + fr(et.amb.HRi * 100) + ' % ; air extérieur ' + fr(et.amb.Te) + ' °C.'),
     html('table', {}, html('thead', {}, ligneNotice(['Paroi', 'Couche', 'e (mm)', 'λ (W/(m·K))', 'R (m²·K/W)'], 'th')), html('tbody', {}, Object.keys(P).map(p => s.liaison[p].map((c, i) => ligneNotice([P[p], rangCouche(s.liaison, p, i) + '. ' + c.nom, enMm(c.e), fr(c.lambda), fr(c.e / c.lambda, 3)]))).flat())));
 }

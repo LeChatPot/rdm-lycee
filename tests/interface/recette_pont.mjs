@@ -75,6 +75,11 @@ for (const [i, n] of [[0, 'ITI'], [1, 'ITE'], [3, 'angle']]) {
   const t = await texte('#message'); psi.push(+t.match(/ψ = (−?[\d,]+)/)[1].replace('−', '-').replace(',', '.')); ok(/face intérieure la plus froide : [\d,]+ °C/.test(t), n + ' : ' + t.replace(/\n/g, ' '));
 }
 ok(psi[0] > 5 * psi[1] && psi[1] > 0, 'ψ plancher : ' + psi[0] + ' (intérieur) contre ' + psi[1] + ' (extérieur)');
+// rupteur : posé, refusé au-delà de 500 mm, retiré ; le pont baisse puis revient
+await page.click('#b-exemples'); await page.click('[data-exemple="0"]'); await page.click('#onglet-coupe'); const [r0] = await psiDe();
+await page.click('[data-rupteur="0-oui"]'); await page.waitForTimeout(500); const [r1] = await psiDe(); ok(r1 < r0 / 5 && (await texte('#listes')).includes('Rupteur de pont thermique'), 'rupteur : ψ ' + r0 + ' → ' + r1); await photo('P29_rupteur');
+await page.fill('[data-cle="e-0-rupteur-0"]', '600'); await page.press('[data-cle="e-0-rupteur-0"]', 'Enter'); ok((await texte('#message')).includes('500 mm au plus'), 'rupteur trop épais refusé'); await page.keyboard.press('Escape');
+await page.click('[data-rupteur="0-non"]'); await page.waitForTimeout(500); ok(Math.abs((await psiDe())[0] - r0) < 1e-9 && await page.locator('[data-rupteur="0-oui"]').count() === 1, 'rupteur retiré');
 await page.click('#b-exemples'); await page.click('[data-exemple="0"]'); await page.click('#b-libre2'); await page.click('#b-comparer'); ok((await texte('#message')).includes('référence A'), 'référence A : ' + await texte('#message'));
 await page.click('#b-exemples'); await page.click('[data-exemple="1"]'); await page.click('#b-libre2'); await page.click('#onglet-comparaison'); ok(await page.locator('#tableauAB .meilleur').count() === 4 && (await texte('#tableauAB')).includes('B : meilleur choix'), 'comparaison : ' + await texte('#tableauAB .bilanAB')); await photo('P13_comparaison'); await page.click('#b-comparer'); ok(await page.locator('#onglet-comparaison').isHidden(), 'référence oubliée');
 await page.click('#b-exemples'); await page.click('[data-exemple="0"]'); await page.click('#b-libre2'); await page.click('#onglet-isothermes');
