@@ -2,7 +2,7 @@
 .ruban3d { stroke: var(--courbe); stroke-width: 2; stroke-opacity: .8; pointer-events: none; }
 .masse3d { fill: var(--charge); fill-opacity: .55; stroke: var(--charge); stroke-width: 1.5; } .masse3dLigne { stroke: var(--charge); stroke-width: 7; stroke-opacity: .35; stroke-dasharray: 3 5; fill: none; }
 .etapes { display: flex; flex-direction: column; gap: 2px; margin-bottom: .7rem; } .etapes button { text-align: left; } .etapes button.actif { font-weight: 600; }
-.outil3d.actif { background: var(--accent); color: #fff; }
+
 .poses { list-style: none; padding: 0; margin: 0 0 .6rem; } .poses li { display: flex; align-items: flex-start; gap: .4rem; justify-content: space-between; padding: .3rem 0; border-top: 1px solid var(--bord); }
 .oss3d .ligneChamp select { max-width: 10rem; } .oss3d .ligneChamp .unite { width: 3rem; }
 .oss3d .points td.texte { text-align: left; white-space: nowrap; }

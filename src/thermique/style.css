@@ -1,16 +1,16 @@
 
 /* page Thermique */
 .thermique .module { padding: 7px 14px; }
-#listes { width: 320px; flex: none; padding: 8px; border-right: 1px solid var(--bord); background: #f6f8fa; overflow-y: auto; }
-#onglets { display: flex; gap: 2px; padding: 4px 8px 0; background: #dfe6ee; }
-#onglets button { border-bottom: 0; background: #f1f4f7; }
-#onglets button.actif { background: var(--nuit); color: #fff; border-color: var(--nuit); }
+#listes { width: 320px; flex: none; padding: 8px; overflow-y: auto; }
+#onglets { display: flex; gap: 2px; padding: 4px 8px; background: var(--neutre); border-bottom: 1px solid var(--bord); }
+#onglets button { white-space: nowrap; }
+
 .pv { fill: none; stroke: #7cc4ff; stroke-width: 2.6; } .psat { fill: none; stroke: #ff9a8d; stroke-width: 2; stroke-dasharray: 6 4; }
 .eau { fill: #3d8bff; fill-opacity: .6; stroke: #bfe0ff; } .courbe.montant { stroke: #ffd9a8; stroke-width: 1.8; stroke-dasharray: 5 4; }
 svg .lpv { fill: #7cc4ff; } svg .lpsat { fill: #ff9a8d; }
 .montants { border: 1px solid var(--bord); padding: 6px 10px; margin: 4px 0 8px; } .montants summary { cursor: pointer; }
 #tableauAB { flex: 1; min-height: 0; overflow: auto; padding: 14px; background: var(--surface); }
-#listes .ajouter { width: 100%; margin-bottom: 8px; }
+#listes .ajouter { width: 100%; margin-bottom: 8px; background: var(--fond); border-color: var(--bord); border-radius: 6px; }
 .couches { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 13px; background: #fff; }
 .couches caption { text-align: left; font-weight: 600; padding: 2px 0 4px; }
 .couches td { border: 1px solid var(--bord); padding: 4px 6px; } .couches td:nth-child(n+3) { text-align: right; white-space: nowrap; }

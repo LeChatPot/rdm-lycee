@@ -1,7 +1,7 @@
 
 /* page Éléments finis */
 .etapes { display: flex; flex-direction: column; gap: 2px; margin-bottom: .7rem; } .etapes button { text-align: left; } .etapes button.actif { font-weight: 600; }
-.outilEf.actif { background: var(--accent); color: #fff; }
+
 .poses { list-style: none; padding: 0; margin: 0 0 .6rem; } .poses li { display: flex; align-items: flex-start; gap: .4rem; justify-content: space-between; padding: .3rem 0; border-top: 1px solid var(--bord); } .poses li > div { flex: 1; }
 .ligneChamp select { max-width: 9rem; } .ef .ligneChamp .unite { width: 3.4rem; }
 .ef #zone { flex-direction: column; } .ef #zoneDessin { flex: 1; } #graphe { flex: none; height: 40%; min-height: 9rem; background: var(--nuit); border-top: 1px solid var(--discret); width: 100%; font: 13px "Segoe UI", system-ui, sans-serif; } #graphe[hidden] { display: none; }
