@@ -3,7 +3,7 @@
    clavier, fichiers. Organisation de l'écran reprise de RDM 7.
    ===================================================================== */
 import { articlesModules } from '../interface/modules.js';
-import { $, html, svg, icone } from '../interface/base.js';
+import { $, html, svg, icone, remplirBarre } from '../interface/base.js';
 import { ouvrirBoite } from '../interface/boite.js';
 import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
 import { lireVoixHaute, arreterLecture, lectureEnCours } from '../interface/voix.js';
@@ -226,7 +226,7 @@ function lireTout() {
 function majBoutonLire() { const b = $('#b-lire'); if (b) b.textContent = lectureEnCours() ? 'Arrêter la lecture' : 'Lire'; }
 function construireBarres() {
   MENUS.forEach(([nom], i) => $('#menus').append(html('button', { type: 'button', 'data-menu': nom, 'aria-haspopup': 'true', onclick: ev => { ev.stopPropagation(); if (menuOuvert === i) fermerMenus(); else ouvrirMenu(i); }, onmouseenter: () => { if (menuOuvert !== null) ouvrirMenu(i); } }, nom)));
-  BARRE.forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: 'b-' + b[0], title: b[3] || false, onclick: b[2] }, b[1]) : html('span', { class: 'sep' })));
+  remplirBarre($('#barre'), BARRE);
   $('#titre').before(html('span', { id: 'zoneMode', hidden: true }, html('label', {}, 'Mode ', html('select', { id: 'choixMode', onchange: ev => { app.mode = +ev.target.value; afficher(); } })), html('button', { type: 'button', id: 'b-animer', onclick: animer }, 'Animer'), html('label', { id: 'zoneBarres', title: 'Sinon, chaque barre articulée vibre aussi toute seule' }, html('input', { type: 'checkbox', id: 'barres', checked: true, onchange: ev => { app.barres = ev.target.checked; if (app.res.propre) delete app.res.propre.modes; app.mode = 0; app.montrerVue('modes'); } }), ' barres droites')));
   $('#titre').before(html('label', { id: 'zoneChargement' }, 'Chargement ', html('select', { id: 'chargement', onchange: ev => app.essayer(e => afficherChargement(e, ev.target.value)) })));
   DEMARCHE.forEach(([nom, lib, f], i) => $('#gauche').append(html('button', { type: 'button', id: 'g-' + nom, onclick: f }, nom === 'resultats' ? null : icone(ICONES_DEMARCHE[nom]), html('span', {}, html('span', { class: 'rang' }, (i + 1) + ' '), lib))));

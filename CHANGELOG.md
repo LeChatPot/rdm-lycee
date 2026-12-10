@@ -75,6 +75,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 - Flexion : rapport L/flèche, exemples prêts à ouvrir, section en T avec l'aile en bas ou en haut, comparaison de deux études côte à côte.
 
 ### Modifié
+- Toutes les pages : **style « Atelier »**, celui des diaporamas de formation. Fond crème à points, panneaux blancs arrondis (barre d'outils, étapes, palette, zone centrale), boutons sans cadre qui se teintent au survol ; le bouton choisi est bleu pâle à texte bleu roi, l'action principale (OK) en bleu roi plein. Les vues de résultats (Modèle, Déformée, T, Mf, σ…) forment un seul sélecteur arrondi. Les étapes de la démarche portent leur numéro dans une pastille, vide tant que l'étape est à faire, pleine une fois faite. La disposition de RDM 7 et la zone de dessin bleu nuit ne changent pas ; la lecture facilitée garde ses contrastes à 7:1, ses bords épais et ses choix en aplat.
 - Flexion : une combinaison affichée est écrite « Combinaison : ELU… », encadrée et dans une autre couleur ; un cas seul reste « Chargement : cas G… ».
 - Éléments finis : le rayonnement dans un trou ne fait plus qu'**une ligne par trou** dans la liste des échanges posés et dans la description en texte (« Rayonnement dans le trou 1, … ») au lieu d'une ligne par côté.
 - Sections : bandes des cartes nettes ; maillage corrigé près des arcs creux quand il est très fin.

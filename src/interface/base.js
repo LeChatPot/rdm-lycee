@@ -30,6 +30,18 @@ export function html(tag, attrs, ...enfants) {
   enfants.flat().forEach(c => { if (c !== null && c !== undefined) e.append(c); });
   return e;
 }
+/** Remplit la barre d'outils ; les boutons de vues (id « vue-… »), qui s'excluent l'un l'autre,
+    sont regroupés dans un sélecteur (groupeVues). Une entrée null donne un séparateur. */
+export function remplirBarre(barre, entrees) {
+  let groupe = null;
+  entrees.forEach(b => {
+    if (!b) { groupe = null; barre.append(html('span', { class: 'sep' })); return; }
+    const bouton = html('button', { type: 'button', id: 'b-' + b[0], title: b[3] || false, onclick: b[2] }, b[1]);
+    if (!b[0].startsWith('vue-')) { groupe = null; barre.append(bouton); return; }
+    if (!groupe) { groupe = html('span', { class: 'groupeVues', role: 'group', 'aria-label': 'Résultat affiché' }); barre.append(groupe); }
+    groupe.append(bouton);
+  });
+}
 
 /* Icônes au trait (28 × 28), sans emoji. */
 const TRACES = {

@@ -3,7 +3,7 @@
    fichier. Organisation de l'écran reprise de RDM 7 – Flexion.
    ===================================================================== */
 import { articlesModules } from './modules.js';
-import { $, html, icone } from './base.js';
+import { $, html, icone, remplirBarre } from './base.js';
 import { VUES, geo, xPix, xReel, dessiner, lireSurvol, vuesDisponibles, nomVue } from './dessin.js';
 import { ouvrirBoite } from './boite.js';
 import { VOLET, ouvrirComparaison, prevenir, attendreEtude } from './comparaison.js';
@@ -260,7 +260,7 @@ function construireBarres() {
     onclick: ev => { ev.stopPropagation(); if (menuOuvert === i) fermerMenus(); else ouvrirMenu(i); },
     onmouseenter: () => { if (menuOuvert !== null) ouvrirMenu(i); }
   }, nom)));
-  BARRE.forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: 'b-' + b[0], title: b[3] || false, onclick: b[2] }, b[1]) : html('span', { class: 'sep' })));
+  remplirBarre($('#barre'), BARRE);
   // chargement affiché (cas de charges créés dans Outils) : un seul choix, sans rouvrir la boîte
   $('#barre').append(html('label', { id: 'choixChargement', hidden: true }, 'Chargement',
     html('select', { id: 'selChargement', onchange: ev => app.essayer(q => D.afficherChargement(q, ev.currentTarget.value)) })));
