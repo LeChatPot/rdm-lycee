@@ -2,6 +2,7 @@
    Pont thermique – page : barre, dessin de la coupe, isothermes, notice.
    Reprend l'allure et les outils des pages Flexion et Thermique.
    ===================================================================== */
+import { articlesModules } from '../interface/modules.js';
 import { $, svg, texteSvg, html } from '../interface/base.js';
 import { ouvrirBoite, champ, lire } from '../interface/boite.js';
 import { creerHistorique } from '../modele/historique.js';
@@ -630,6 +631,13 @@ $('#fichierMur').addEventListener('change', () => {
     if (m.length === 1) reprendre(m[0], b); else b.querySelector('.corps').replaceChildren(listeMurs(m, () => b));
   }).catch(err => { b.close(); signaler(err.message, 'erreur'); });
 });
+// menu « Modules » : ouvre les autres pages ; au clavier, le premier article prend le focus
+$('#menus').append(html('button', { type: 'button', 'data-menu': 'Modules', 'aria-haspopup': 'true', onclick: ev => {
+  ev.stopPropagation();
+  const r = ev.currentTarget.getBoundingClientRect();
+  menu(articlesModules('pont').map(([t, f]) => [t, f]), r.left, r.bottom);
+  if (ev.detail === 0) $('#menu').querySelector('button').focus();
+} }, 'Modules'));
 document.addEventListener('click', ev => { if (!ev.target.closest('#menu')) $('#menu').hidden = true; });
 document.addEventListener('keydown', ev => {
   if ($('#boite').open) return;

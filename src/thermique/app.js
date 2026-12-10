@@ -2,6 +2,7 @@
    Thermique – page : barres, dessin de la paroi, boîtes, notice.
    Reprend l'allure et les outils de la page Flexion.
    ===================================================================== */
+import { articlesModules } from '../interface/modules.js';
 import { $, svg, texteSvg, html } from '../interface/base.js';
 import { ouvrirBoite, champ, lire } from '../interface/boite.js';
 import { creerHistorique } from '../modele/historique.js';
@@ -505,6 +506,13 @@ BARRE.forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: '
 $('#dessin').addEventListener('click', menuCouche);
 $('#listes').addEventListener('click', menuCouche);
 $('#listes').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('tr')) menuCouche(ev); });
+// menu « Modules » : ouvre les autres pages ; au clavier, le premier article prend le focus
+$('#menus').append(html('button', { type: 'button', 'data-menu': 'Modules', 'aria-haspopup': 'true', onclick: ev => {
+  ev.stopPropagation();
+  const r = ev.currentTarget.getBoundingClientRect();
+  menu(articlesModules('thermique').map(([t, f]) => [t, f]), r.left, r.bottom);
+  if (ev.detail === 0) $('#menu').querySelector('button').focus();
+} }, 'Modules'));
 document.addEventListener('click', ev => { if (!ev.target.closest('#menu')) $('#menu').hidden = true; });
 document.addEventListener('keydown', ev => {
   if ($('#boite').open) return;

@@ -331,6 +331,20 @@ for (const [z, w, h] of [[125, 1093, 614], [150, 911, 512], [200, 683, 384]]) { 
   const d = await p.evaluate(() => ({ page: document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight, texte: Math.min(...[...document.querySelectorAll('#dessin text')].filter(t => !t.closest('#guide')).map(t => parseFloat(getComputedStyle(t).fontSize))) * document.querySelector('#dessin').clientWidth / document.querySelector('#dessin').viewBox.baseVal.width }));
   ok(d.page && d.texte >= 11, 'zoom du navigateur ' + z + ' % : rien ne dépasse, texte du dessin ' + (d.texte * z / 100).toFixed(1) + ' px à l\'écran'); await photo(p, prive, 'zoom_' + z); await p.context().close();
 }
+// menu « Modules » : sur chaque page, page ouverte dite en toutes lettres, focus au clavier, chaque lien mène à la bonne page
+const PAGES = [['flexion', 'index.html'], ['ossature', 'ossatures.html'], ['ossature3d', 'ossatures_3d.html'], ['section', 'sections.html'], ['ef', 'elements_finis.html'], ['thermique', 'thermique.html'], ['pont', 'pont_thermique.html']];
+for (const [i, [, fichier]] of PAGES.entries()) {
+  const p = await ouvrir(1366, 768, ''); await p.goto(URL.replace('index.html', fichier));
+  const b = p.locator('#menus [data-menu="Modules"]');
+  ok((await b.count()) === 1, fichier + ' : menu Modules dans la barre du haut');
+  await b.focus(); await p.keyboard.press('Enter');
+  const art = (await p.locator('#menu button').allInnerTexts()).map(t => t.trim()), auFocus = await p.evaluate(() => !!(document.activeElement && document.activeElement.closest('#menu')));
+  ok(art.length === 7 && art.filter(t => t.includes('(page ouverte)')).length === 1 && art[i].includes('(page ouverte)') && auFocus, fichier + ' : 7 pages, la page ouverte dite en toutes lettres, focus dans le menu au clavier : ' + art.join(' | '));
+  if (i === 0) await photo(p, cap, 'M01_menu_modules');
+  const j = (i + 1) % PAGES.length; await p.locator('#menu button').nth(j).click(); await p.waitForLoadState('load');
+  ok(p.url().endsWith('/' + PAGES[j][1]), fichier + ' : le lien « ' + art[j] + ' » ouvre ' + PAGES[j][1]);
+  await p.context().close();
+}
 await nav.close();
 if (erreursJS.length) console.log('Erreurs JavaScript :', erreursJS);
 if (echecs.length || erreursJS.length) { console.log(`\nÉCHEC : ${echecs.length} vérification(s), ${erreursJS.length} erreur(s) JavaScript`); process.exit(1); }

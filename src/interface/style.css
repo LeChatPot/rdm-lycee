@@ -231,5 +231,5 @@ svg .discret.petit { font-size: 11px; } .flecheCoupe { stroke: var(--courbe); st
 #boite[data-boite="cas"] fieldset { border: 1px solid var(--bord); margin: 0.5rem 0; padding: 0.4rem 0.7rem; }
 #boite[data-boite="cas"] legend { font-weight: 600; padding: 0 0.3rem; }
 #boite[data-boite="cas"] .ligneChoix { display: block; padding: 0.2rem 0; }
-/* écran très étroit : les sept menus tiennent sur une ligne (le dessin garde sa hauteur) */
-@media (max-width: 600px) { #menus button { padding-left: 0.5rem; padding-right: 0.5rem; } }
+/* écran très étroit : les huit menus (avec Modules) tiennent sur une ligne (le dessin garde sa hauteur) */
+@media (max-width: 600px) { #menus button { padding-left: 0.357rem; padding-right: 0.357rem; } }

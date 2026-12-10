@@ -4,6 +4,7 @@
    des efforts (N, TY, TZ, Mt, MfY, MfZ, σ), réactions. Comme RDM 7 –
    Ossatures, type « spatiale » ou « plancher ».
    ===================================================================== */
+import { articlesModules } from '../interface/modules.js';
 import { $, html, svg, texteSvg } from '../interface/base.js';
 import { ouvrirBoite, champ } from '../interface/boite.js';
 import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
@@ -189,6 +190,7 @@ const MENUS = [
   ['Résultats', () => VUES.slice(1).map(([k, n]) => [n, () => montrer(k)])],
   ['Affichage', () => Object.keys(POINTS_DE_VUE).map(k => [POINTS_DE_VUE[k][0], () => pointDeVue(k)]).concat([['Zoom +', () => zoomer(1.4), '+'], ['Zoom −', () => zoomer(1 / 1.4), '−'], ['Tout voir', toutVoir, '0'], ['Numéros des nœuds', () => { voirNumeros = !voirNumeros; afficherCentre(); }, '', voirNumeros], ['Lecture facilitée', () => { if (affichage.reg.facile) reglagesParDefaut(); else changerReglages(D.reglagesFaciles()); }, '', affichage.reg.facile], ['Réglages d\'affichage…', boiteReglages], ['Réglages par défaut', reglagesParDefaut], ['Lire à voix haute', lireTout, 'V'], ['Loupe', loupe, 'L', loupeOuverte()]])]
 ];
+MENUS.push(['Modules', () => articlesModules('ossature3d')]);
 function construire() {
   MENUS.forEach(([nom], i) => $('#menus').append(html('button', { type: 'button', 'data-menu': nom, 'aria-haspopup': 'true', onclick: ev => { ev.stopPropagation(); if (menuOuvert === i) fermerMenus(); else ouvrirMenu(i); }, onmouseenter: () => { if (menuOuvert !== null) ouvrirMenu(i); } }, nom)));
   BARRE.forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: 'b-' + b[0], title: b[3] || false, onclick: b[2] }, b[1]) : html('span', { class: 'sep' })));

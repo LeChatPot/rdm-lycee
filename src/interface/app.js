@@ -2,6 +2,7 @@
    Interface – application : menus, barres, palettes, outils, résultats,
    fichier. Organisation de l'écran reprise de RDM 7 – Flexion.
    ===================================================================== */
+import { articlesModules } from './modules.js';
 import { $, html, icone } from './base.js';
 import { VUES, geo, xPix, xReel, dessiner, lireSurvol, vuesDisponibles, nomVue } from './dessin.js';
 import { ouvrirBoite } from './boite.js';
@@ -226,6 +227,7 @@ const MENUS = [
   ['Unités', () => [].concat(...Object.entries({ longueur: 'Abscisses', force: 'Forces', pente: 'Pentes' }).map(([g, nom]) =>
     Object.entries(D.UNITES[g]).map(([k, u]) => [nom + ' en ' + u.nom, () => app.essayer(e => { e.unites[g] = k; }), '', app.etude.unites[g] === k])))]
 ];
+MENUS.push(['Modules', () => articlesModules('flexion')]);
 function optimiserSection() {
   if (!pret()) return;
   if (app.res.etat !== 'ok') { app.signaler(app.etude.section ? app.res.message : 'Choisis d\'abord une section droite, même approximative : elle sera remplacée.', 'info'); return; }

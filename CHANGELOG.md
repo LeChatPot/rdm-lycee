@@ -5,6 +5,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 ## [Non publié]
 
 ### Ajouté
+- Toutes les pages : **menu « Modules »** dans la barre du haut, qui ouvre en un clic Flexion, Ossatures 2D et 3D, Sections, Éléments finis et les deux pages Thermique. La page ouverte est cochée et dite « (page ouverte) » en toutes lettres ; le menu se commande au clavier ; les liens sont relatifs (hors ligne, clé USB, Moodle, GitHub Pages) et suivent le nommage « RDM_Lycee_… » des pages renommées.
 - Flexion : **flèche admissible L/n** facultative dans la boîte Matériau (300 pour L/300). La barre de résultats compare la flèche de chaque travée et de chaque console à sa propre longueur et dit « convient » ou « Flèche admissible dépassée ».
 - Flexion : **lignes de limite sur les diagrammes**, en tirets longs avec leur valeur écrite : contrainte admissible (ou limite élastique) sur σ sup, σ inf et la contrainte maximale ; flèche admissible de chaque travée sur la déformée. Le dépassement se voit sans dépendre de la couleur.
 - Documentation : **fiche élève « Passer de RDM Lycée à RDM 7 – Flexion »** (docs/fiches/, .docx et .pdf) : les étapes côte à côte et les quatre pièges de RDM 7 pour l'épreuve pratique.

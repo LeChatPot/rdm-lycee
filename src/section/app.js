@@ -2,6 +2,7 @@
    Page Sections – dessiner une section droite, lire ses caractéristiques,
    ses contraintes, et l'envoyer vers Flexion et Ossatures.
    ===================================================================== */
+import { articlesModules } from '../interface/modules.js';
 import { $, html, svg, texteSvg } from '../interface/base.js';
 import { ouvrirBoite, champ } from '../interface/boite.js';
 import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
@@ -164,6 +165,7 @@ const MENUS = [
   ['Section', () => [['Ajouter un point', () => prendre('point')], ['Trou rond', () => essayer(q => ajouterTrou(q, 'cercle'))], ['Trou rectangulaire', () => essayer(q => ajouterTrou(q, 'rect'))], ['Tourner d\'un quart de tour', () => essayer(q => transformer(q, 'tourner'))], ['Retourner haut et bas', () => essayer(q => transformer(q, 'retourner'))], ['Symétrie gauche et droite', () => essayer(q => transformer(q, 'miroir'))]]],
   ['Affichage', () => [['Cotes', () => { cotes = !cotes; afficher(); }, '', cotes], ['Lecture facilitée', () => { if (affichage.reg.facile) reglagesParDefaut(); else changerReglages(D.reglagesFaciles()); }, '', affichage.reg.facile], ['Réglages d\'affichage…', boiteReglages], ['Réglages par défaut', reglagesParDefaut], ['Lire à voix haute', lireTout, 'V'], ['Loupe', loupe, 'L', loupeOuverte()]]]
 ];
+MENUS.push(['Modules', () => articlesModules('section')]);
 function construire() {
   MENUS.forEach(([nom], i) => $('#menus').append(html('button', { type: 'button', 'data-menu': nom, 'aria-haspopup': 'true', onclick: ev => { ev.stopPropagation(); if (menuOuvert === i) fermerMenus(); else ouvrirMenu(i); }, onmouseenter: () => { if (menuOuvert !== null) ouvrirMenu(i); } }, nom)));
   BARRE.forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: 'b-' + b[0], title: b[3] || false, onclick: b[2] }, b[1]) : html('span', { class: 'sep' })));

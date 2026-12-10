@@ -2,6 +2,7 @@
    Page Ossatures – application : menus, barres, palettes, outils, souris,
    clavier, fichiers. Organisation de l'écran reprise de RDM 7.
    ===================================================================== */
+import { articlesModules } from '../interface/modules.js';
 import { $, html, svg, icone } from '../interface/base.js';
 import { ouvrirBoite } from '../interface/boite.js';
 import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
@@ -185,6 +186,7 @@ const MENUS = [
   ['Unités', () => [].concat(...Object.entries({ longueur: 'Longueurs', force: 'Forces', pente: 'Rotations' }).map(([g, nom]) => Object.entries(D.UNITES[g]).map(([k, u]) => [nom + ' en ' + u.nom, () => app.essayer(e => { e.unites[g] = k; }), '', app.etude.unites[g] === k])))],
   ['Affichage', () => [['Lecture facilitée', () => { if (affichage.reg.facile) reglagesParDefaut(); else changerReglages(D.reglagesFaciles()); }, '', affichage.reg.facile], ['Réglages d\'affichage…', boiteReglages], ['Réglages par défaut', reglagesParDefaut], ['Description', basculerPanneau, '', app.panneauVisible()], ['Lire à voix haute', lireTout, 'V'], ['Loupe', loupe, 'L', loupeOuverte()], ['Tout voir', toutVoir], ['Zoom plus', () => zoomer(1.3)], ['Zoom moins', () => zoomer(1 / 1.3)]]]
 ];
+MENUS.push(['Modules', () => articlesModules('ossature')]);
 function poutreResultats() {
   if (app.res.etat !== 'ok') { app.signaler(app.res.message); return; }
   const e = app.etude;

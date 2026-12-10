@@ -3,6 +3,7 @@
    lire la déformée, les cartes de contraintes et une coupe. Aussi :
    thermique (températures, flux) et plaque en flexion (flèche, moments).
    ===================================================================== */
+import { articlesModules } from '../interface/modules.js';
 import { $, html, svg, texteSvg } from '../interface/base.js';
 import { ouvrirBoite, champ, lire } from '../interface/boite.js';
 import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
@@ -270,6 +271,7 @@ const MENUS = [
   ['Résultats', () => VUES.slice(1).filter(([k]) => fam() === 'ela' || (k !== 'deformee' && k !== 'comparaison')).map(([k, n]) => [n, () => montrer(k)])],
   ['Affichage', () => [['Zoom +', () => zoomer(1.6), '+'], ['Zoom −', () => zoomer(1 / 1.6), '−'], ['Tout voir', toutVoir, '0'], ['Maillage', () => { voirMaillage = !voirMaillage; afficher(); }, '', voirMaillage], ['Lecture facilitée', () => { if (affichage.reg.facile) reglagesParDefaut(); else changerReglages(D.reglagesFaciles()); }, '', affichage.reg.facile], ['Réglages d\'affichage…', boiteReglages], ['Réglages par défaut', reglagesParDefaut], ['Lire à voix haute', lireTout, 'V'], ['Loupe', loupe, 'L', loupeOuverte()]]]
 ];
+MENUS.push(['Modules', () => articlesModules('ef')]);
 function construire() {
   MENUS.forEach(([nom], i) => $('#menus').append(html('button', { type: 'button', 'data-menu': nom, 'aria-haspopup': 'true', onclick: ev => { ev.stopPropagation(); if (menuOuvert === i) fermerMenus(); else ouvrirMenu(i); }, onmouseenter: () => { if (menuOuvert !== null) ouvrirMenu(i); } }, nom)));
   BARRE.forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: 'b-' + b[0], title: b[3] || false, onclick: b[2] }, b[1]) : html('span', { class: 'sep' })));
