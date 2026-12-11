@@ -2,10 +2,10 @@
 /* page Pont thermique */
 .pont .blocs td:nth-child(n+2) { white-space: nowrap; }
 .zoneAir { fill: #7cc4ff; fill-opacity: .12; stroke: #7cc4ff; stroke-dasharray: 5 4; } .zoneAir.int { fill: #ffb35c; stroke: #ffb35c; }
-.fondBloc { fill: #0c1f3a; } .bloc { cursor: pointer; } .blocFaible .remplissage { fill-opacity: .28; }
-.iso { stroke-width: 1.8; fill: none; } svg .isoTexte { font-size: 12px; paint-order: stroke; stroke: #0c1f3a; stroke-width: 4px; }
-.point { fill: #ffd24d; stroke: #0c1f3a; stroke-width: 1.5; }
-svg .nomBloc { font-size: 12px; paint-order: stroke; stroke: #0c1f3a; stroke-width: 3px; }
+.fondBloc { fill: var(--nuit); } .bloc { cursor: pointer; } .blocFaible .remplissage { fill-opacity: .28; }
+.iso { stroke-width: 1.8; fill: none; } svg .isoTexte { font-size: 12px; paint-order: stroke; stroke: var(--nuit); stroke-width: 4px; }
+.point { fill: #ffd24d; stroke: var(--nuit); stroke-width: 1.5; }
+svg .nomBloc { font-size: 12px; paint-order: stroke; stroke: var(--nuit); stroke-width: 3px; }
 @media print { .fondBloc { fill: #fff; } svg .isoTexte, svg .nomBloc { stroke: #fff; } .iso { stroke: #b34700 !important; } }
 
 #galerie { flex: 1; min-height: 0; overflow: auto; padding: 14px; background: var(--surface); }
@@ -24,7 +24,7 @@ svg .nomBloc { font-size: 12px; paint-order: stroke; stroke: #0c1f3a; stroke-wid
 #detailPsi { flex: 1; min-height: 0; overflow: auto; padding: 14px; background: var(--surface); } #detailPsi .colonnes { display: flex; flex-wrap: wrap; gap: 24px; } #detailPsi section { flex: 1; min-width: 300px; }
 #detailPsi h2 { font-size: 1.1rem; margin: 0 0 .5rem; } #detailPsi ol { margin: 0; padding-left: 1.4rem; } #detailPsi li { margin-bottom: .6rem; } #detailPsi .formule { font-weight: 600; } #detailPsi .resultatPsi { border: 2px solid var(--accent); padding: .4rem .6rem; }
 .pont .isoler { white-space: nowrap; } .pont .isoler button { margin-left: 4px; }
-svg .titreSolution { font-size: 14px; font-weight: 600; } .flux { fill: #ffd24d; stroke: #0c1f3a; stroke-width: .5; }
-.rosee { stroke: #7cc4ff; stroke-width: 2.4; stroke-dasharray: 8 4; fill: none; } .condense { stroke: #ff5a4d; stroke-width: 7; stroke-linecap: round; } svg .condenseTexte { fill: #ffb3ab; font-weight: 600; font-size: 13px; paint-order: stroke; stroke: #0c1f3a; stroke-width: 4px; }
+svg .titreSolution { font-size: 14px; font-weight: 600; } .flux { fill: #ffd24d; stroke: var(--nuit); stroke-width: .5; }
+.rosee { stroke: #7cc4ff; stroke-width: 2.4; stroke-dasharray: 8 4; fill: none; } .condense { stroke: #ff5a4d; stroke-width: 7; stroke-linecap: round; } svg .condenseTexte { fill: #ffb3ab; font-weight: 600; font-size: 13px; paint-order: stroke; stroke: var(--nuit); stroke-width: 4px; }
 @media (max-width: 760px) { .pont #listes { width: auto; } }
 @media print { .flux { fill: #111; } .rosee { stroke: #1a4f8a; } svg .condenseTexte { fill: #a3271c; stroke: #fff; } .condense { stroke: #a3271c; } }

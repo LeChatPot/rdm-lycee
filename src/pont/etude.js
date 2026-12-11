@@ -5,9 +5,30 @@
    Module sans accès au DOM. Deux modes : « liaison » (liaison type dont on
    règle les couches, avec une variante B facultative) et « libre » (blocs).
    ===================================================================== */
+import { fr } from '../modele/nombres.js';
+import { LIAISONS_PONT, paroisLiaison } from './liaisons.js';
 import { lireLiaison, liaisonNeuve, blocsLiaison, coucheValide, placerIsolant, positionIsolant, rupteurNeuf, RUPTEUR_MAX } from './liaisons.js';
 
 export const FORMAT_PONT = 'rdm-lycee-pont';
+/** Description textuelle de la coupe (lecture facilitée, voix) : une phrase par ligne. */
+export function decrireEtudePont(et) {
+  var l = ['Air intérieur ' + fr(et.amb.Ti) + ' °C et ' + fr(et.amb.HRi * 100) + ' % d\'humidité ; air extérieur ' + fr(et.amb.Te) + ' °C.'];
+  if (et.mode === 'libre') {
+    l.unshift('Dessin libre : ' + et.blocs.length + ' bloc' + (et.blocs.length > 1 ? 's' : '') + '.');
+    et.blocs.forEach(function (b, i) { l.push('Bloc ' + (i + 1) + ', ' + b.nom + ' : ' + fr(b.l * 1000) + ' × ' + fr(b.h * 1000) + ' mm' + (b.air ? ', air à ' + fr(b.T) + ' °C.' : ', λ ' + fr(b.lambda) + ' W/(m·K).')); });
+    return l;
+  }
+  if (!et.liaison) return ['Aucune liaison choisie.'];
+  l.unshift(LIAISONS_PONT[et.liaison.type].nom + ', vue en coupe : l\'extérieur est à gauche.');
+  [et.liaison, et.variante].filter(Boolean).forEach(function (s, k) {
+    var P = paroisLiaison(s), n = 0;
+    Object.keys(P).forEach(function (p) {
+      l.push((et.variante ? 'Solution ' + 'AB'[k] + ', ' : '') + P[p] + (p === 'mur' ? ', de l\'intérieur vers l\'extérieur' : '') + ' : ' +
+        s[p].map(function (c) { n += 1; return n + '. ' + c.nom + ', ' + fr(c.e * 1000) + ' mm, λ ' + fr(c.lambda) + ' W/(m·K)'; }).join(' ; ') + '.');
+    });
+  });
+  return l;
+}
 export function etudePontVide() { return { format: FORMAT_PONT, version: 2, titre: '', mode: 'liaison', liaison: null, variante: null, amb: { Ti: 19, Te: -5, HRi: 0.5 }, blocs: [], compteur: 0, reference: null }; }
 /** Garde les résultats d'une coupe comme référence A ; null pour l'oublier. */
 export function garderReference(et, r) {

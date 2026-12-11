@@ -3,6 +3,8 @@
    Reprend l'allure et les outils des pages Flexion et Thermique.
    ===================================================================== */
 import { articlesModules } from '../interface/modules.js';
+import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
+import { lireVoixHaute } from '../interface/voix.js';
 import { $, svg, texteSvg, html } from '../interface/base.js';
 import { ouvrirBoite, champ, lire } from '../interface/boite.js';
 import { creerHistorique } from '../modele/historique.js';
@@ -15,7 +17,7 @@ import { calculerPont, temperatureEn, isotherme, champFlux, surfacesFroides } fr
 import { LIAISONS_PONT, paroisLiaison, liaisonNeuve, blocsLiaison, cadreLiaison, nomBord, mursTypes, positionIsolant, depuisThermique, estIsolant } from './liaisons.js';
 import { comparerCriteres, texteEcart, bilanCriteres } from '../modele/criteres.js';
 import { tableauAB } from '../interface/tableau_ab.js';
-import { etudePontVide, garderReference, ajouterBloc, modifierBloc, supprimerBloc, ordonnerBloc, lireEtudePont, choisirLiaison, modifierCouchePont, ajouterCouchePont, supprimerCouchePont, deplacerCouchePont, remplacerParoi, isolerDe, definirRetrait, definirRupteur, comparerVariante, definirAmbiancesPont, passerEnLibre, solutionsPont } from './etude.js';
+import { etudePontVide, garderReference, ajouterBloc, modifierBloc, supprimerBloc, ordonnerBloc, lireEtudePont, choisirLiaison, modifierCouchePont, ajouterCouchePont, supprimerCouchePont, deplacerCouchePont, remplacerParoi, isolerDe, definirRetrait, definirRupteur, comparerVariante, definirAmbiancesPont, passerEnLibre, solutionsPont, decrireEtudePont } from './etude.js';
 import { EXEMPLES_PONT, zoneAir } from './exemples.js';
 
 const CLE = 'rdm-lycee-pont', TEINTES = ['#8fa3b8', '#c9b48a', '#d98f7a', '#7fb3a0', '#b59ac9', '#d6c36a'];
@@ -33,7 +35,7 @@ function garder() {
   try { stockage().setItem(CLE, JSON.stringify({ date: Date.now(), etude: JSON.stringify(et) })); garde = true; } catch (err) { garde = false; }
 }
 function relire() { try { const o = JSON.parse(stockage().getItem(CLE)); return o && { date: o.date, etude: lireEtudePont(o.etude) }; } catch (err) { return null; } }
-function signaler(texte, genre) { message = { texte, genre }; afficherMessage(); }
+function signaler(texte, genre) { message = { texte, genre }; afficherMessage(); afficherDescription(); }
 function vide() { return et.mode === 'liaison' ? !et.liaison : !et.blocs.length; }
 /** Calcule les solutions de l'étude (une coupe déjà calculée n'est pas refaite). */
 function calculer() {
@@ -396,10 +398,21 @@ function afficherCentre() {
   if (depart) galerie();
   $('#dessin').style.display = depart || vue === 'comparaison' || vue === 'psi' ? 'none' : '';
   afficherMessage();
+  afficherDescription();
   afficherComparaison();
   afficherPsi();
   if (!depart && vue !== 'comparaison' && vue !== 'psi') dessiner();
 }
+/** Description textuelle : l'étude, puis le message du bas, une phrase par ligne. */
+function lignesDescription() {
+  return decrireEtudePont(et).concat($('#message').textContent.split(/\s+\|\s+|\n/).map(t => t.trim()).filter(Boolean));
+}
+function afficherDescription() {
+  const d = $('#description');
+  d.hidden = !affichage.reg.description;
+  if (!d.hidden) d.replaceChildren(html('h2', {}, 'Description'), html('ul', {}, lignesDescription().map(t => html('li', {}, t))));
+}
+function lireTout() { lireVoixHaute(lignesDescription(), t => signaler(t, 'attention'), () => {}); }
 /** Départ : choisir une liaison type. */
 function galerie() {
   const z = $('#galerie');
@@ -644,6 +657,16 @@ $('#menus').append(html('button', { type: 'button', 'data-menu': 'Modules', 'ari
   menu(articlesModules('pont').map(([t, f]) => [t, f]), r.left, r.bottom);
   if (ev.detail === 0) $('#menu').querySelector('button').focus();
 } }, 'Modules'));
+// menu « Affichage » : lecture facilitée, réglages, voix (mêmes réglages que les autres pages)
+$('#menus').append(html('button', { type: 'button', 'data-menu': 'Affichage', 'aria-haspopup': 'true', onclick: ev => {
+  ev.stopPropagation();
+  const r = ev.currentTarget.getBoundingClientRect();
+  menu([[affichage.reg.facile ? 'Lecture facilitée (activée)' : 'Lecture facilitée', () => { if (affichage.reg.facile) reglagesParDefaut(); else changerReglages(D.reglagesFaciles()); }],
+    ['Réglages d\'affichage…', boiteReglages], ['Réglages par défaut', reglagesParDefaut],
+    [affichage.reg.description ? 'Description (affichée)' : 'Description', () => changerReglages(Object.assign({}, affichage.reg, { description: !affichage.reg.description }))],
+    ['Lire à voix haute', lireTout]], r.left, r.bottom);
+  if (ev.detail === 0) $('#menu').querySelector('button').focus();
+} }, 'Affichage'));
 document.addEventListener('click', ev => { if (!ev.target.closest('#menu')) $('#menu').hidden = true; });
 document.addEventListener('keydown', ev => {
   if ($('#boite').open) return;
@@ -660,3 +683,5 @@ window.addEventListener('resize', () => { if (vue !== 'comparaison' && vue !== '
 window.addEventListener('afterprint', () => { $('#impression').innerHTML = ''; });
 window.addEventListener('beforeunload', ev => { if (!garde) ev.preventDefault(); });
 actualiser();
+affichage.surChangement = () => afficher();
+chargerReglages();

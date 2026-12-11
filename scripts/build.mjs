@@ -55,8 +55,8 @@ function regrouperInterface() {
 }
 /** Page Thermique : tout dans une seule fonction (sans le moteur des poutres). */
 function regrouperThermique() {
-  MODULES.thermique = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', 'materiaux.js', 'paroi.js', 'humidite.js', 'confort.js', 'carbone.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', '../interface/tableau_ab.js', '../interface/modules.js', 'app.js'];
-  return `(function () {\n'use strict';\n${assembler('thermique')}\n})();\n`.replace("'use strict';", "'use strict';\nvar D = { nombreObligatoire: function (a, b, c) { return nombreObligatoire(a, b, c); } };");
+  MODULES.thermique = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/texte_voix.js', 'acces.js', 'materiaux.js', 'paroi.js', 'humidite.js', 'confort.js', 'carbone.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/voix.js', '../interface/tableau_ab.js', '../interface/modules.js', 'app.js'];
+  return `(function () {\n'use strict';\n${assembler('thermique')}\n})();\n`;
 }
 /** Produit la page Thermique autonome (dist/thermique.html). */
 export function construireThermique() {
@@ -104,8 +104,8 @@ export function construireOss3d() {
 }
 /** Produit la page Pont thermique autonome (dist/pont_thermique.html). */
 export function construirePont() {
-  MODULES.pont = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../thermique/materiaux.js', '../thermique/paroi.js', '../thermique/humidite.js', '../thermique/etude.js', 'calcul.js', 'liaisons.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', '../interface/tableau_ab.js', '../interface/modules.js', 'app.js'];
-  const code = `(function () {\n'use strict';\n${assembler('pont')}\n})();\n`.replace("'use strict';", "'use strict';\nvar D = { nombreObligatoire: function (a, b, c) { return nombreObligatoire(a, b, c); } };");
+  MODULES.pont = ['../modele/nombres.js', '../modele/criteres.js', '../modele/historique.js', '../modele/reglages.js', '../modele/texte_voix.js', '../thermique/acces.js', '../thermique/materiaux.js', '../thermique/paroi.js', '../thermique/humidite.js', '../thermique/etude.js', 'calcul.js', 'liaisons.js', 'etude.js', 'exemples.js', '../interface/base.js', '../interface/boite.js', '../interface/affichage.js', '../interface/voix.js', '../interface/tableau_ab.js', '../interface/modules.js', 'app.js'];
+  const code = `(function () {\n'use strict';\n${assembler('pont')}\n})();\n`;
   const css = lire('src', 'interface', 'style.css') + lire('src', 'thermique', 'style.css') + lire('src', 'pont', 'style.css');
   if (/<\/script/i.test(code)) throw new Error('« </script » interdit dans le code pont');
   return lire('src', 'pont', 'index.html')

@@ -176,3 +176,11 @@ test('rupteur de pont thermique dans un plancher intermédiaire', () => {
   P.choisirLiaison(e, 'angle'); assert.throws(() => P.definirRupteur(e, 0, true), /plancher intermédiaire/);
   P.choisirLiaison(e, 'plancher'); P.remplacerParoi(e, 0, 'mur', [{ nom: 'Béton plein', e: 0.2, lambda: 2 }]); assert.throws(() => P.definirRupteur(e, 0, true), /pas d'isolant/);
 });
+
+test('description textuelle de la coupe (lecture facilitée)', () => {
+  const l = P.decrireEtudePont(EXEMPLES_PONT[2].etude());
+  assert.equal(l[0], 'Plancher intermédiaire et mur, vue en coupe : l\'extérieur est à gauche.');
+  assert.ok(l.includes('Solution B, Plancher : 3. Béton plein, 200 mm, λ 2 W/(m·K).'));
+  const et = P.etudePontVide ? P.etudePontVide() : null;
+  if (et) assert.ok(P.decrireEtudePont(et).length >= 1);
+});

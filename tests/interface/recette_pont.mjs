@@ -96,6 +96,32 @@ for (const [n, w, h, o] of [['1024x600', 1024, 600, {}], ['telephone', 412, 850,
   ok(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight)), n + ' : rien ne dépasse');
   ok(await p.evaluate(() => document.querySelector('#dessin').clientHeight >= 150), n + ' : dessin lisible');
 }
+// lecture facilitée : menu Affichage, description textuelle, texte à 200 %, contraste fort
+{
+  const p = await ouvrirPage(1366, 768); const adresse = p.url();
+  await p.click('[data-menu=Affichage]'); await p.click('#menu button:has-text("Lecture facilitée")');
+  ok(await p.evaluate(() => document.body.classList.contains('facile') && !document.querySelector('#description').hidden), 'menu Affichage : lecture facilitée activée, description affichée');
+  await p.keyboard.press('Escape'); await p.focus('[data-menu=Affichage]'); await p.keyboard.press('Enter');
+  ok(await p.evaluate(() => document.activeElement && document.activeElement.closest('#menu') !== null), 'menu Affichage au clavier : le premier article prend le focus'); await p.keyboard.press('Escape');
+  for (const [n, q] of [['facile', '?mode=facile'], ['facile 200 %', '?mode=facile&taille=200'], ['contraste fort', '?mode=facile&contraste=fort&fond=sombre']]) {
+    await p.goto(adresse + q); await p.click('#b-exemples'); await p.click('[data-exemple="2"]'); await p.waitForTimeout(300);
+    for (const v of ["coupe","isothermes","flux","humidite","psi"]) {
+      await p.click('#onglet-' + v); await p.waitForTimeout(200);
+      const y = await p.evaluate(() => {
+        const r = [];
+        if (document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight) r.push('la page dépasse l\'écran');
+        document.querySelectorAll('#barre button, #onglets button, #menus button').forEach(b => { if (b.offsetParent && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)) r.push('bouton coupé : ' + b.textContent); });
+        if (document.querySelector('#dessin').getBoundingClientRect().height < 150 && getComputedStyle(document.querySelector('#dessin')).display !== 'none') r.push('dessin trop petit');
+        return r;
+      });
+      ok(!y.length, n + ', ' + v + ' : rien n\'est coupé ' + y.join(' ; '));
+    }
+    const d = await texte('#description', p);
+    ok(["Plancher intermédiaire et mur","Solution B, Plancher","ψ = 0,889"].every(t => d.includes(t)), n + ' : description textuelle de l\'étude et des résultats');
+    await photo('P30_lecture_' + n.replace(/[^a-z0-9]+/g, '_'), p);
+  }
+  ok(await p.evaluate(() => document.body.classList.contains('contrasteFort') && getComputedStyle(document.body).backgroundColor === 'rgb(0, 0, 0)'), 'contraste fort : fond noir');
+}
 await nav.close();
 if (erreursJS.length) console.log('Erreurs JavaScript :', erreursJS);
 if (echecs.length || erreursJS.length) { console.log(`\nÉCHEC : ${echecs.length} vérification(s), ${erreursJS.length} erreur(s) JavaScript`); process.exit(1); }

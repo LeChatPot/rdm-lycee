@@ -2,7 +2,7 @@
 /* page Thermique */
 .thermique .module { padding: 7px 14px; }
 #listes { width: 320px; flex: none; padding: 8px; overflow-y: auto; }
-#onglets { display: flex; gap: 2px; padding: 4px 8px; background: var(--neutre); border-bottom: 1px solid var(--bord); }
+#onglets { flex: none; flex-wrap: wrap; display: flex; gap: 2px; padding: 4px 8px; background: var(--neutre); border-bottom: 1px solid var(--bord); }
 #onglets button { white-space: nowrap; }
 
 .pv { fill: none; stroke: #7cc4ff; stroke-width: 2.6; } .psat { fill: none; stroke: #ff9a8d; stroke-width: 2; stroke-dasharray: 6 4; }
@@ -11,12 +11,12 @@ svg .lpv { fill: #7cc4ff; } svg .lpsat { fill: #ff9a8d; }
 .montants { border: 1px solid var(--bord); padding: 6px 10px; margin: 4px 0 8px; } .montants summary { cursor: pointer; }
 #tableauAB { flex: 1; min-height: 0; overflow: auto; padding: 14px; background: var(--surface); }
 #listes .ajouter { width: 100%; margin-bottom: 8px; background: var(--fond); border-color: var(--bord); border-radius: 6px; }
-.couches { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 13px; background: #fff; }
+.couches { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: .929rem; background: var(--surface); }
 .couches caption { text-align: left; font-weight: 600; padding: 2px 0 4px; }
 .couches td { border: 1px solid var(--bord); padding: 4px 6px; } .couches td:nth-child(n+3) { text-align: right; white-space: nowrap; }
 .couches tr { cursor: pointer; } .couches tr:hover { background: var(--accentClair); }
 .choixType { display: grid; gap: 4px; margin-bottom: 10px; }
-.bibliotheque strong { margin-top: 6px; font-size: 13px; }
+.bibliotheque strong { margin-top: 6px; font-size: .929rem; }
 .remplissage { fill-opacity: .55; stroke: var(--clair); stroke-width: 1; }
 .courbe.chaud { stroke: #ffb35c; stroke-width: 3; }
 svg .epaisseur { font-size: 12px; } svg .resume { font-weight: 600; }
@@ -25,3 +25,18 @@ svg .epaisseur { font-size: 12px; } svg .resume { font-weight: 600; }
 @media (max-width: 760px) { .thermique main { flex-direction: column; } #listes { width: auto; max-height: 38%; border-right: 0; border-bottom: 1px solid var(--bord); } #centre { min-height: 0; } }
 @media (max-height: 560px) and (min-width: 761px) { #listes { width: 250px; } }
 @media print { .pv { stroke: #1a4f8a; } .psat { stroke: #a3271c; } svg .lpv { fill: #1a4f8a; } svg .lpsat { fill: #a3271c; } .courbe.montant { stroke: #b34700; } .remplissage { fill-opacity: .4; stroke: #111; } .courbe.chaud { stroke: #b34700; } }
+/* description textuelle (lecture facilitée) et lecture facilitée des dessins – pages Thermique et Pont thermique */
+#description { flex: none; max-height: 32vh; overflow: auto; padding: .5rem .9rem; background: var(--surface); border-top: 1px solid var(--bord); }
+#description h2 { font-size: 1.1rem; margin: 0 0 .3rem; } #description ul { margin: 0; padding-left: 1.2rem; } #description li { margin-bottom: .3rem; }
+.facile #dessin { font-size: 15px; letter-spacing: .03em; font-weight: 500; }
+.facile svg .epaisseur, .facile svg .isoTexte, .facile svg .nomBloc, .facile svg .condenseTexte, .facile svg .discret, .facile svg .lpv, .facile svg .lpsat { font-size: 15px; }
+.facile svg .titreSolution { font-size: 17px; }
+.facile .iso { stroke-width: 2.6; } .facile .courbe { stroke-width: 3.4; } .facile .pv { stroke-width: 3.4; } .facile .psat { stroke-width: 3; } .facile .rosee { stroke-width: 3.2; }
+.facile .couches td, .facile .couches th { padding-top: .35rem; padding-bottom: .35rem; }
+/* texte agrandi : sur ces pages la barre est le seul accès aux commandes, elle reste visible (et passe à la ligne) */
+.thermique.agrandi #barre button { display: inline-block; } .thermique.agrandi #barre .sep { display: inline-block; }
+.thermique #message, .thermique #description { flex: none; }
+.thermique.agrandi #listes { width: 36vw; overflow: auto; }
+.thermique.agrandi #centre { overflow-y: auto; } .thermique.agrandi #description { max-height: none; }
+.thermique.agrandi #dessin, .thermique.agrandi #tableauAB, .thermique.agrandi #detailPsi { flex: none; height: 62vh; min-height: 330px; }
+@media (max-width: 760px) { .thermique.agrandi #listes { width: auto; } }

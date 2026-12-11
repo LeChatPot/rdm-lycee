@@ -229,3 +229,14 @@ test('Règles Th-Bat 2020 : béton armé (tableau modifié le 29/04/2026), Rsi e
   assert.deepEqual(['mur', 'plafond', 'plancher'].map(k => [TYPES_PAROI[k].Rsi, TYPES_PAROI[k].Rse]), [[0.13, 0.04], [0.1, 0.04], [0.17, 0.04]]);
   CONDUCTIVITES.forEach(m => assert.match(m.par, /^2\.2\.\d/, m.nom));
 });
+
+test('description textuelle de l\'étude (lecture facilitée)', async () => {
+  const { decrireEtudeThermique } = await import('../src/thermique/etude.js');
+  const { pourVoix } = await import('../src/modele/texte_voix.js');
+  const l = decrireEtudeThermique(EXEMPLES_THERMIQUE[2].etude());
+  assert.equal(l.length, 3);
+  assert.match(l[0], /^Mur \(flux horizontal\)\. Air intérieur 19 °C et 50 % d'humidité/);
+  assert.match(l[2], /^Paroi B, de l'intérieur vers l'extérieur : 1\. Plaque de plâtre, 13 mm, λ 0,25 W\/\(m·K\) ; 2\. Pare-vapeur, membrane, Sd 18 m/);
+  // unités dites en toutes lettres
+  assert.equal(pourVoix('U = 0,274 W/(m²·K) ; R = 3,66 m²·K/W ; ψ = 0,889 W/(m·K)'), 'U égale 0,274 watts par mètre carré et par kelvin ; R égale 3,66 mètres carrés kelvin par watt ; psi égale 0,889 watts par mètre et par kelvin');
+});

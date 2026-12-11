@@ -4,8 +4,21 @@
    Module sans accès au DOM. Unités SI.
    ===================================================================== */
 import { TYPES_PAROI } from './paroi.js';
+import { fr } from '../modele/nombres.js';
 
 export const FORMAT_THERMIQUE = 'rdm-lycee-thermique';
+/** Description textuelle de l'étude (lecture facilitée, voix) : une phrase par ligne. */
+export function decrireEtudeThermique(et) {
+  var type = TYPES_PAROI[et.type] ? TYPES_PAROI[et.type].nom : 'Paroi', l = [type + '. Air intérieur ' + fr(et.Ti) + ' °C et ' + fr(et.HRi * 100) + ' % d\'humidité ; air extérieur ' + fr(et.Te) + ' °C et ' + fr(et.HRe * 100) + ' %.'];
+  et.parois.slice(0, et.comparer ? 2 : 1).forEach(function (p, k) {
+    var debut = (et.comparer ? 'Paroi ' + 'AB'[k] : 'Couches') + ', de l\'intérieur vers l\'extérieur : ';
+    if (!p.couches.length) { l.push(debut + 'aucune couche.'); return; }
+    l.push(debut + p.couches.map(function (c, i) {
+      return (i + 1) + '. ' + c.nom + (c.membrane ? ', membrane, Sd ' + fr(c.sd) + ' m' : ', ' + fr(c.e * 1000) + ' mm, ' + (c.R !== undefined ? 'R ' + fr(c.R) + ' m²·K/W' : 'λ ' + fr(c.lambda) + ' W/(m·K)') + (c.montant ? ', avec montants' : ''));
+    }).join(' ; ') + '.');
+  });
+  return l;
+}
 export function etudeThermiqueVide() {
   return {
     format: FORMAT_THERMIQUE, version: 1, titre: '', type: 'mur', Ti: 19, Te: 0, HRi: 0.5, HRe: 0.8,

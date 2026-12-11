@@ -60,6 +60,7 @@ export function boiteReglages() {
         choix('taille', 'Taille', D.TAILLES.map(t => [t, t + ' %']), r.taille),
         choix('contraste', 'Contraste', [['normal', 'normal'], ['fort', 'fort']], r.contraste),
         choix('fond', 'Fond', [['sombre', 'sombre'], ['clair', 'clair']], r.fond),
+        D.noteFond ? html('p', { class: 'aide' }, D.noteFond) : null,
         choix('quadrillage', 'Traits de repère (quadrillage)', ouiNon, r.quadrillage ? 'oui' : 'non'),
         choix('info', 'Sur le dessin', [['toutes', 'tout'], ['une', 'une seule information à la fois']], r.info),
         choix('description', 'Panneau Description', ouiNon, r.description ? 'oui' : 'non')),

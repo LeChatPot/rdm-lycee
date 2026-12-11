@@ -3,6 +3,8 @@
    Reprend l'allure et les outils de la page Flexion.
    ===================================================================== */
 import { articlesModules } from '../interface/modules.js';
+import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
+import { lireVoixHaute } from '../interface/voix.js';
 import { $, svg, texteSvg, html } from '../interface/base.js';
 import { ouvrirBoite, champ, lire } from '../interface/boite.js';
 import { creerHistorique } from '../modele/historique.js';
@@ -16,7 +18,7 @@ import { SOURCE_CONFORT, calculerConfort } from './confort.js';
 import { SOURCE_CARBONE, calculerCarbone } from './carbone.js';
 import { EXEMPLES_THERMIQUE } from './exemples.js';
 import {
-  etudeThermiqueVide, ajouterCouche, modifierCouche, supprimerCouche, deplacerCouche, definirAmbiances, comparer, pourCalcul, lireEtudeThermique
+  etudeThermiqueVide, ajouterCouche, modifierCouche, supprimerCouche, deplacerCouche, definirAmbiances, comparer, pourCalcul, lireEtudeThermique, decrireEtudeThermique
 } from './etude.js';
 
 const CLE = 'rdm-lycee-thermique', TEINTES = ['#8fa3b8', '#c9b48a', '#d98f7a', '#7fb3a0', '#b59ac9', '#d6c36a'];
@@ -36,7 +38,7 @@ function garder() {
   try { stockage().setItem(CLE, JSON.stringify({ date: Date.now(), etude: JSON.stringify(et) })); garde = true; } catch (err) { garde = false; }
 }
 function relire() { try { const o = JSON.parse(stockage().getItem(CLE)); return o && { date: o.date, etude: lireEtudeThermique(o.etude) }; } catch (err) { return null; } }
-function signaler(texte, genre) { message = { texte, genre }; afficherMessage(); }
+function signaler(texte, genre) { message = { texte, genre }; afficherMessage(); afficherDescription(); }
 function actualiser() {
   et = historique.courant();
   res = [0, 1].map(k => calculerParoi(pourCalcul(et, k)));
@@ -375,6 +377,7 @@ function afficher() {
   [['Type', et.type === 'perso' ? 'autre' : TYPES_PAROI[et.type].nom], ['Ti', fr(et.Ti) + ' °C'], ['Te', fr(et.Te) + ' °C'], ['Rsi', fr(et.Rsi) + ' m²·K/W'], ['Rse', fr(et.Rse) + ' m²·K/W'], ['HR int.', fr(et.HRi * 100) + ' %'], ['HR ext.', fr(et.HRe * 100) + ' %']]
     .forEach(([a, b]) => e.append(html('span', {}, html('em', {}, a + ' : '), b)));
   afficherMessage();
+  afficherDescription();
   afficherComparaison();
   if (vue !== 'comparaison') dessiner();
 }
@@ -422,6 +425,17 @@ function afficherMessage() {
       html('button', { type: 'button', id: 'oublier', onclick: () => { try { stockage().removeItem(CLE); } catch (err) { /* rien */ } afficher(); } }, 'Effacer'));
   }
 }
+/** Description textuelle : l'étude, puis le message du bas, une phrase par ligne. */
+function lignesDescription() {
+  const r = res.slice(0, nombreParois()).map((q, k) => q.ok ? (et.comparer ? 'Paroi ' + 'AB'[k] + ' : ' : 'Résultats : ') + 'R = ' + fr(q.RT, 2) + ' m²·K/W, U = ' + fr(q.U, 3) + ' W/(m²·K), face intérieure à ' + fr(q.Tsi, 1) + ' °C.' : null).filter(Boolean);
+  return decrireEtudeThermique(et).concat(r, $('#message').textContent.split(/\s+\|\s+|\n/).map(t => t.trim()).filter(Boolean));
+}
+function afficherDescription() {
+  const d = $('#description');
+  d.hidden = !affichage.reg.description;
+  if (!d.hidden) d.replaceChildren(html('h2', {}, 'Description'), html('ul', {}, lignesDescription().map(t => html('li', {}, t))));
+}
+function lireTout() { lireVoixHaute(lignesDescription(), t => signaler(t, 'attention'), () => {}); }
 function phraseHumidite(k) {
   const h = hum[k], c = et.parois[k].couches;
   if (!h.ok) return h.message;
@@ -513,6 +527,16 @@ $('#menus').append(html('button', { type: 'button', 'data-menu': 'Modules', 'ari
   menu(articlesModules('thermique').map(([t, f]) => [t, f]), r.left, r.bottom);
   if (ev.detail === 0) $('#menu').querySelector('button').focus();
 } }, 'Modules'));
+// menu « Affichage » : lecture facilitée, réglages, voix (mêmes réglages que les autres pages)
+$('#menus').append(html('button', { type: 'button', 'data-menu': 'Affichage', 'aria-haspopup': 'true', onclick: ev => {
+  ev.stopPropagation();
+  const r = ev.currentTarget.getBoundingClientRect();
+  menu([[affichage.reg.facile ? 'Lecture facilitée (activée)' : 'Lecture facilitée', () => { if (affichage.reg.facile) reglagesParDefaut(); else changerReglages(D.reglagesFaciles()); }],
+    ['Réglages d\'affichage…', boiteReglages], ['Réglages par défaut', reglagesParDefaut],
+    [affichage.reg.description ? 'Description (affichée)' : 'Description', () => changerReglages(Object.assign({}, affichage.reg, { description: !affichage.reg.description }))],
+    ['Lire à voix haute', lireTout]], r.left, r.bottom);
+  if (ev.detail === 0) $('#menu').querySelector('button').focus();
+} }, 'Affichage'));
 document.addEventListener('click', ev => { if (!ev.target.closest('#menu')) $('#menu').hidden = true; });
 document.addEventListener('keydown', ev => {
   if ($('#boite').open) return;
@@ -529,3 +553,5 @@ window.addEventListener('resize', () => { if (vue !== 'comparaison') dessiner();
 window.addEventListener('afterprint', () => { $('#impression').innerHTML = ''; });
 window.addEventListener('beforeunload', ev => { if (!garde) ev.preventDefault(); });
 actualiser();
+affichage.surChangement = () => afficher();
+chargerReglages();
