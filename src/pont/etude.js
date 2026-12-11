@@ -98,7 +98,13 @@ export function deplacerCouchePont(et, k, paroi, i, sens) {
   var c = l[i]; l[i] = l[j]; l[j] = c;
 }
 export function remplacerParoi(et, k, paroi, couches) { if (!couches.length) throw new Error('La paroi est vide.'); solution(et, k)[paroi] = couches.map(coucheValide); }
-export function isolerDe(et, k, cote) { var l = solution(et, k); l.mur = placerIsolant(l.mur, cote); }
+export function isolerDe(et, k, cote) {
+  var l = solution(et, k);
+  l.mur = placerIsolant(l.mur, cote);
+  // un titre d'exemple qui nomme le côté de l'isolant suit le changement (sinon il dirait le contraire de la coupe)
+  var mot = { int: 'isolation intérieure', ext: 'isolation extérieure' }[cote];
+  if (mot && !et.variante && et.titre) et.titre = et.titre.replace(/isolation (intérieure|extérieure)/, mot);
+}
 export function definirRetrait(et, k, v) { if (!(v >= 0)) throw new Error('Retrait : écris un nombre positif ou nul.'); solution(et, k).retrait = v; }
 /** Variante B : copie de A, isolant du mur passé de l'autre côté. */
 export function comparerVariante(et, actif) {

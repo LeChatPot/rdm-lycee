@@ -45,6 +45,7 @@ Ce journal suit le format « Keep a Changelog » ; les versions suivent la numé
 - Ossatures 3D : **flambement** (coefficients critiques, formes, effort normal critique et longueur de flambement de chaque poutre comprimée) et **modes propres** (fréquences, périodes, formes ; calculés même sans charge). Formes animées seulement à la demande. Exercices F7, F8, D3, D5 et D6 du manuel RDM – Ossatures retrouvés ; pour D5 et D6, mêmes fréquences que RDM 7 avec chaque maillage.
 
 ### Corrigé
+- Pont thermique : le titre d'un exemple (« Plancher, isolation intérieure ») suit le bouton Isolant ; il ne dit plus le contraire de la coupe après le passage de l'isolant à l'extérieur.
 - Thermique et Pont thermique : la rangée d'onglets ne s'écrase plus quand la page manque de hauteur ; le tableau des couches n'a plus de fond blanc fixe (illisible en contraste fort).
 - Flexion, boîte « Cas de charges et combinaisons » : le mot « null » ne s’affiche plus sous le bouton « Créer les cas G et Q ».
 - Construction : deux modules d'une même page ne peuvent plus déclarer le même nom de premier niveau (l'un écrasait l'autre sans bruit) ; `npm run build` le refuse en nommant les deux fichiers.

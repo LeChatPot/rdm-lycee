@@ -184,3 +184,11 @@ test('description textuelle de la coupe (lecture facilitée)', () => {
   const et = P.etudePontVide ? P.etudePontVide() : null;
   if (et) assert.ok(P.decrireEtudePont(et).length >= 1);
 });
+
+test('le titre d\'exemple suit le côté de l\'isolant', () => {
+  const et = EXEMPLES_PONT[0].etude();
+  assert.equal(et.titre, 'Plancher, isolation intérieure');
+  P.isolerDe(et, 0, 'ext'); assert.equal(et.titre, 'Plancher, isolation extérieure');
+  P.isolerDe(et, 0, 'int'); assert.equal(et.titre, 'Plancher, isolation intérieure');
+  et.titre = 'Mon étude'; P.isolerDe(et, 0, 'ext'); assert.equal(et.titre, 'Mon étude');
+});
