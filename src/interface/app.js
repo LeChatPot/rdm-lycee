@@ -3,6 +3,7 @@
    fichier. Organisation de l'écran reprise de RDM 7 – Flexion.
    ===================================================================== */
 import { articlesModules } from './modules.js';
+import { brancherAccueil } from './accueil.js';
 import { $, html, icone, remplirBarre } from './base.js';
 import { VUES, geo, xPix, xReel, dessiner, lireSurvol, vuesDisponibles, nomVue } from './dessin.js';
 import { ouvrirBoite } from './boite.js';
@@ -693,3 +694,5 @@ window.addEventListener('afterprint', () => { $('#impression').innerHTML = ''; }
 window.addEventListener('beforeunload', ev => { if (!app.enregistre) ev.preventDefault(); });
 app.actualiser();
 attendreEtude(remplacerEtude);
+// écran d'accueil « Que veux-tu faire ? » et visite guidée (menu Modules)
+brancherAccueil('flexion', { nouvelle: () => boiteNouvelleEtude(app), exemples });

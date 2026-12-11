@@ -3,6 +3,7 @@
    clavier, fichiers. Organisation de l'écran reprise de RDM 7.
    ===================================================================== */
 import { articlesModules } from '../interface/modules.js';
+import { brancherAccueil } from '../interface/accueil.js';
 import { $, html, svg, icone, remplirBarre } from '../interface/base.js';
 import { ouvrirBoite } from '../interface/boite.js';
 import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
@@ -606,3 +607,5 @@ window.addEventListener('resize', () => afficher());
 window.addEventListener('afterprint', () => { $('#impression').innerHTML = ''; });
 window.addEventListener('beforeunload', ev => { if (!app.enregistre) ev.preventDefault(); });
 app.actualiser();
+// écran d'accueil « Que veux-tu faire ? » et visite guidée (menu Modules)
+brancherAccueil('ossature', { nouvelle: () => boiteNouvelleOss(app), exemples: () => boiteExemplesOss(app) });

@@ -18,6 +18,7 @@ Chaque étape n'est considérée comme terminée que lorsque **tous ses critère
   Critère : `recette_lecture.mjs` verte dans 5 configurations et 2 résolutions (daltonisme simulé compris), scénario entièrement au clavier.
 - [ ] Écoute réelle de la voix et essai avec un lecteur d'écran (NVDA) sur un PC du lycée.
 - [x] Lecture facilitée des pages Thermique et Pont thermique.
+- [x] **Prise en main** : écran d'accueil « Que veux-tu faire ? » et visite guidée de chaque page (clavier, lecture facilitée, voix).
 
 ## Module Thermique
 

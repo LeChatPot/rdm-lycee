@@ -5,6 +5,7 @@
    Ossatures, type « spatiale » ou « plancher ».
    ===================================================================== */
 import { articlesModules } from '../interface/modules.js';
+import { brancherAccueil } from '../interface/accueil.js';
 import { $, html, svg, texteSvg } from '../interface/base.js';
 import { ouvrirBoite, champ } from '../interface/boite.js';
 import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
@@ -656,3 +657,5 @@ window.addEventListener('resize', () => { disposer(); if (!$('#zone').hidden) de
 window.addEventListener('afterprint', () => { $('#impression').innerHTML = ''; });
 window.addEventListener('beforeunload', ev => { if (!garde) ev.preventDefault(); });
 actualiser();
+// écran d'accueil « Que veux-tu faire ? » et visite guidée (menu Modules)
+brancherAccueil('ossature3d', { nouvelle: boiteNouvelle, exemples: boiteExemples });

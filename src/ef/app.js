@@ -4,6 +4,7 @@
    thermique (températures, flux) et plaque en flexion (flèche, moments).
    ===================================================================== */
 import { articlesModules } from '../interface/modules.js';
+import { brancherAccueil } from '../interface/accueil.js';
 import { $, html, svg, texteSvg } from '../interface/base.js';
 import { ouvrirBoite, champ, lire } from '../interface/boite.js';
 import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
@@ -871,3 +872,5 @@ window.addEventListener('resize', () => { disposer(); if (!$('#zone').hidden) { 
 window.addEventListener('afterprint', () => { $('#impression').innerHTML = ''; });
 window.addEventListener('beforeunload', ev => { if (!garde) ev.preventDefault(); });
 actualiser();
+// écran d'accueil « Que veux-tu faire ? » et visite guidée (menu Modules)
+brancherAccueil('ef', { nouvelle: boiteNouvelle, exemples: boiteExemples });

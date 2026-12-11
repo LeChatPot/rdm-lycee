@@ -13,7 +13,7 @@
     "build": "node scripts/build.mjs",
     "demo": "npm run build && node scripts/demo.mjs",
     "test": "node --test \"tests/**/*.test.mjs\"",
-    "test:interface": "npm run build && node tests/interface/recette.mjs && node tests/interface/recette_thermique.mjs && node tests/interface/recette_pont.mjs && node tests/interface/recette_ossature.mjs && node tests/interface/recette_section.mjs && node tests/interface/recette_ef.mjs && node tests/interface/recette_ossature3d.mjs && node tests/interface/recette_deviee.mjs && node tests/interface/recette_alternance.mjs && node tests/interface/recette_lecture.mjs",
+    "test:interface": "npm run build && node tests/interface/recette.mjs && node tests/interface/recette_thermique.mjs && node tests/interface/recette_pont.mjs && node tests/interface/recette_ossature.mjs && node tests/interface/recette_section.mjs && node tests/interface/recette_ef.mjs && node tests/interface/recette_ossature3d.mjs && node tests/interface/recette_deviee.mjs && node tests/interface/recette_alternance.mjs && node tests/interface/recette_lecture.mjs && node tests/interface/recette_accueil.mjs",
     "dev": "npm run build && node scripts/serveur.mjs"
   },
   "devDependencies": {

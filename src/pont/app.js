@@ -3,6 +3,7 @@
    Reprend l'allure et les outils des pages Flexion et Thermique.
    ===================================================================== */
 import { articlesModules } from '../interface/modules.js';
+import { brancherAccueil } from '../interface/accueil.js';
 import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
 import { lireVoixHaute } from '../interface/voix.js';
 import { $, svg, texteSvg, html } from '../interface/base.js';
@@ -685,3 +686,5 @@ window.addEventListener('beforeunload', ev => { if (!garde) ev.preventDefault();
 actualiser();
 affichage.surChangement = () => afficher();
 chargerReglages();
+// écran d'accueil « Que veux-tu faire ? » et visite guidée (menu Modules)
+brancherAccueil('pont', { nouvelle: boiteNouvelle, exemples: boiteExemples });

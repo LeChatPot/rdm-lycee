@@ -339,7 +339,7 @@ for (const [i, [, fichier]] of PAGES.entries()) {
   ok((await b.count()) === 1, fichier + ' : menu Modules dans la barre du haut');
   await b.focus(); await p.keyboard.press('Enter');
   const art = (await p.locator('#menu button').allInnerTexts()).map(t => t.trim()), auFocus = await p.evaluate(() => !!(document.activeElement && document.activeElement.closest('#menu')));
-  ok(art.length === 7 && art.filter(t => t.includes('(page ouverte)')).length === 1 && art[i].includes('(page ouverte)') && auFocus, fichier + ' : 7 pages, la page ouverte dite en toutes lettres, focus dans le menu au clavier : ' + art.join(' | '));
+  ok(art.length === 9 && art[7] === 'Que veux-tu faire ? (accueil)' && art[8] === 'Visite guidée de cette page' && art.filter(t => t.includes('(page ouverte)')).length === 1 && art[i].includes('(page ouverte)') && auFocus, fichier + ' : 7 pages puis accueil et visite, la page ouverte dite en toutes lettres, focus dans le menu au clavier : ' + art.join(' | '));
   if (i === 0) await photo(p, cap, 'M01_menu_modules');
   const j = (i + 1) % PAGES.length; await p.locator('#menu button').nth(j).click(); await p.waitForLoadState('load');
   ok(p.url().endsWith('/' + PAGES[j][1]), fichier + ' : le lien « ' + art[j] + ' » ouvre ' + PAGES[j][1]);

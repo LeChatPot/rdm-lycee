@@ -262,3 +262,34 @@ svg .discret.petit { font-size: 11px; } .flecheCoupe { stroke: var(--courbe); st
 #boite[data-boite="cas"] .ligneChoix { display: block; padding: 0.2rem 0; }
 /* écran très étroit : les huit menus (avec Modules) tiennent sur une ligne (le dessin garde sa hauteur) */
 @media (max-width: 600px) { #menus button { padding-left: 0.357rem; padding-right: 0.357rem; } }
+
+/* Accueil « Que veux-tu faire ? » : une carte par module (schéma fixe, phrase, trois boutons) */
+dialog.large.accueil { width: min(78rem, 96vw); max-width: 96vw; }
+.agrandi dialog.large.accueil { width: 96vw; }
+.cartesModules { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0.714rem; margin: 0.571rem 0; }
+.carteModule { display: flex; flex-direction: column; gap: 0.286rem; padding: 0.714rem; background: var(--surface); border: 1px solid var(--bord); border-radius: 12px; box-shadow: 0 2px 8px rgba(28, 31, 35, .08); }
+.carteModule.ici { border: 2px solid var(--accent); }
+.carteModule h3 { margin: 0.143rem 0 0; font-size: 1.07rem; }
+.carteModule p { margin: 0; flex: 1; color: var(--gris); }
+.apercuModule { display: block; background: var(--surface2); border: 1px solid var(--bord); border-radius: 8px; padding: 0.286rem; }
+.apercuModule svg { display: block; width: 100%; height: 3.4rem; fill: none; stroke: var(--texte); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.apercuModule .fort { stroke-width: 3.5; }
+.apercuModule .bleu { stroke: var(--accent); }
+.apercuModule .remplie { fill: var(--accentClair); }
+.actionsModule { display: flex; flex-wrap: wrap; gap: 0.143rem; }
+.actionsModule button { padding: 0.214rem 0.429rem; }
+.plusAccueil { display: inline-flex; align-items: center; gap: 0.429rem; }
+
+/* Visite guidée : la zone expliquée est entourée, le reste de la page est voilé */
+#visite { position: fixed; inset: 0; z-index: 1000; }
+.voileVisite { position: fixed; inset: 0; }
+.voileVisite.sombre { background: rgba(11, 30, 58, .45); }
+.eclairageVisite { position: fixed; border: 3px solid var(--accent); border-radius: 10px; box-shadow: 0 0 0 4px var(--surface), 0 0 0 200vmax rgba(11, 30, 58, .45); pointer-events: none; }
+.bulleVisite { position: fixed; width: min(26rem, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 0.857rem 1rem; background: var(--surface); color: var(--texte); border: 1px solid var(--bordFort); border-radius: 12px; box-shadow: 0 6px 24px rgba(28, 31, 35, .25); }
+.enteteVisite { display: flex; align-items: center; gap: 0.5rem; }
+.pastilleVisite { display: inline-grid; place-items: center; min-width: 1.7rem; height: 1.7rem; padding: 0 0.3rem; border-radius: 999px; background: var(--accent); color: var(--accentTexte); font-weight: 700; }
+.rangVisite { margin: 0; color: var(--gris); }
+.bulleVisite h2 { margin: 0.429rem 0 0.286rem; font-size: 1.21rem; }
+.texteVisite { margin: 0 0 0.286rem; }
+.noteVisite:empty { display: none; }
+.actionsVisite { display: flex; flex-wrap: wrap; gap: 0.286rem; margin-top: 0.571rem; }

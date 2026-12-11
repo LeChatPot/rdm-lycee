@@ -3,6 +3,7 @@
    ses contraintes, et l'envoyer vers Flexion et Ossatures.
    ===================================================================== */
 import { articlesModules } from '../interface/modules.js';
+import { brancherAccueil } from '../interface/accueil.js';
 import { $, html, svg, texteSvg } from '../interface/base.js';
 import { ouvrirBoite, champ } from '../interface/boite.js';
 import { affichage, chargerReglages, changerReglages, reglagesParDefaut, boiteReglages } from '../interface/affichage.js';
@@ -644,3 +645,5 @@ function recevoir() {
 }
 actualiser();
 recevoir();
+// écran d'accueil « Que veux-tu faire ? » et visite guidée (menu Modules)
+brancherAccueil('section', { nouvelle: boiteNouvelle });

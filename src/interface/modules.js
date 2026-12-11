@@ -19,11 +19,18 @@ export function adressesModules(chemin) {
   return PAGES_RDM.map(([cle, titre, page, autre]) => ({ cle, titre, adresse: renomme ? autre : page }));
 }
 /**
+ * Accueil et visite guidée de la page ouverte : branchés par brancherAccueil (accueil.js),
+ * ils ajoutent deux articles en bas du menu « Modules ».
+ */
+export const AIDE_PAGE = { accueil: null, visite: null };
+/**
  * Articles du menu « Modules » : [nom, action, raccourci, coché].
  * La page ouverte est cochée et dite « (page ouverte) » en toutes lettres : la couleur n'est jamais seule.
  */
 export function articlesModules(courante) {
   return adressesModules(window.location.pathname).map(p => p.cle === courante
     ? [p.titre + ' (page ouverte)', () => {}, '', true]
-    : [p.titre, () => { window.location.href = p.adresse; }]);
+    : [p.titre, () => { window.location.href = p.adresse; }])
+    .concat(AIDE_PAGE.accueil ? [['Que veux-tu faire ? (accueil)', AIDE_PAGE.accueil]] : [])
+    .concat(AIDE_PAGE.visite ? [['Visite guidée de cette page', AIDE_PAGE.visite]] : []);
 }
