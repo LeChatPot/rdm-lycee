@@ -159,7 +159,7 @@ function boiteCouche(k, c) {
 }
 function boiteAmbiances() {
   const b = ouvrirBoite({
-    id: 'ambiances', titre: 'Ambiances',
+    id: 'ambiances', titre: 'Paramètres',
     corps: [html('div', { class: 'choixType' }, Object.entries(Object.assign({}, TYPES_PAROI, { perso: { nom: 'Autre (Rsi et Rse à saisir)' } })).map(([c, t]) =>
       html('label', {}, html('input', { type: 'radio', name: 'type', value: c, checked: et.type === c }), ' ' + t.nom))),
     champ('Ti', 'Température intérieure Ti', pourChamp(et.Ti), '°C', { autofocus: true }), champ('Te', 'Température extérieure Te', pourChamp(et.Te), '°C'),
@@ -482,7 +482,7 @@ function ouvrir() { $('#fichier').value = ''; $('#fichier').click(); }
 function contenuNotice() {
   const z = html('div', { class: 'notice' }, html('h1', {}, 'Notice de calcul – Thermique'),
     html('p', {}, (et.titre ? 'Étude : ' + et.titre + '. ' : '') + 'Date : ' + new Date().toLocaleDateString('fr-FR') + '. Régime permanent, paroi plane sans pont thermique.'),
-    html('section', {}, html('h2', {}, 'Données – Ambiances'), html('p', {}, 'Ti = ' + fr(et.Ti) + ' °C ; Te = ' + fr(et.Te) + ' °C ; Rsi = ' + fr(et.Rsi) + ' ; Rse = ' + fr(et.Rse) + ' m²·K/W ; humidité relative : intérieure ' + fr(et.HRi * 100) + ' %, extérieure ' + fr(et.HRe * 100) + ' %'), html('p', { class: 'aide' }, SOURCE_RS)));
+    html('section', {}, html('h2', {}, 'Données – Paramètres'), html('p', {}, 'Ti = ' + fr(et.Ti) + ' °C ; Te = ' + fr(et.Te) + ' °C ; Rsi = ' + fr(et.Rsi) + ' ; Rse = ' + fr(et.Rse) + ' m²·K/W ; humidité relative : intérieure ' + fr(et.HRi * 100) + ' %, extérieure ' + fr(et.HRe * 100) + ' %'), html('p', { class: 'aide' }, SOURCE_RS)));
   for (let k = 0; k < nombreParois(); k++) {
     const r = res[k];
     if (!r.ok) continue;
@@ -515,7 +515,7 @@ function retablir() { if (historique.peutRetablir()) { historique.retablir(); me
 /* ---------------- démarrage ---------------- */
 const BARRE = [['nouvelle', 'Nouvelle paroi', boiteNouvelle], ['exemples', 'Exemples', boiteExemples], ['ouvrir', 'Ouvrir', ouvrir], ['enregistrer', 'Enregistrer', enregistrer], ['editer', 'Éditer', editer], null,
   ['annuler', 'Annuler', annuler], ['retablir', 'Rétablir', retablir], null,
-  ['ambiances', 'Ambiances', boiteAmbiances], ['comparer', 'Comparer deux parois', () => essayer(q => comparer(q, !q.comparer))]];
+  ['ambiances', 'Paramètres', boiteAmbiances, 'Type de paroi, températures, résistances superficielles et humidité'], ['comparer', 'Comparer deux parois', () => essayer(q => comparer(q, !q.comparer))]];
 [['temperature', 'Température'], ['humidite', 'Humidité'], ['confort', 'Confort d\'été'], ['carbone', 'Carbone'], ['comparaison', 'Comparaison A / B']].forEach(([v, t]) => $('#onglets').append(html('button', { type: 'button', role: 'tab', id: 'onglet-' + v, 'data-vue': v, onclick: () => { vue = v; message = null; afficher(); } }, t)));
 BARRE.forEach(b => $('#barre').append(b ? html('button', { type: 'button', id: 'b-' + b[0], onclick: b[2] }, b[1]) : html('span', { class: 'sep' })));
 $('#dessin').addEventListener('click', menuCouche);

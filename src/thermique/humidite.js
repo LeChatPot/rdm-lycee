@@ -4,7 +4,7 @@
    l'année, et les textes officiels de la méthode n'ont pas été relus.
    Sans dépendance ni DOM.
    ===================================================================== */
-export const SOURCE_HUMIDITE = 'Diagramme de Glaser en régime permanent, pour ces ambiances seulement : indicatif, ce n\'est pas un bilan sur l\'année. μ : Règles Th-Bat (valeur « sec »).';
+export const SOURCE_HUMIDITE = 'Diagramme de Glaser en régime permanent, pour ces paramètres seulement : indicatif, ce n\'est pas un bilan sur l\'année. μ : Règles Th-Bat (valeur « sec »).';
 export const DELTA0 = 2e-10; // perméabilité de l'air à la vapeur, kg/(m·s·Pa) (valeur usuelle)
 
 /** Pression de vapeur saturante (Pa), formule de Magnus-Tetens, eau ou glace. */

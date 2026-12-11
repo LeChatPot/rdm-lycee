@@ -78,7 +78,7 @@ export const VISITES = {
     { titre: 'Bienvenue dans Thermique – paroi', texte: 'Cette page calcule la résistance thermique R et le coefficient U d\'une paroi, couche par couche. Échap pour quitter la visite.' },
     { cible: ['#b-nouvelle', '#b-exemples'], titre: 'Nouvelle paroi, Exemples', texte: 'Pars d\'une paroi vide, ou d\'un exemple : mur, toiture, plancher.' },
     { cible: '#listes', titre: 'Les couches', texte: 'Ajoute les couches de l\'intérieur vers l\'extérieur. Pour chacune : le matériau et l\'épaisseur ; λ et R s\'affichent.' },
-    { cible: '#b-ambiances', titre: 'Ambiances', texte: 'Le type de paroi et les températures intérieure et extérieure.' },
+    { cible: '#b-ambiances', titre: 'Paramètres', texte: 'Le type de paroi, les températures intérieure et extérieure, les résistances superficielles et l\'humidité de l\'air.' },
     { cible: '#onglets', titre: 'Les vues', texte: 'Température dans la paroi, humidité (risque de condensation), confort d\'été et carbone.' },
     { cible: '#message', titre: 'Les résultats', texte: 'R, U, densité de flux et température de la face intérieure.', absente: 'Ils s\'affichent dès que la paroi a une couche.' },
     { cible: '#b-comparer', titre: 'Comparer deux parois', texte: 'Compare deux solutions côte à côte.' },
